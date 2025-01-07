@@ -232,6 +232,37 @@ const WorkshopScoreChart = ({ reportData, selectedPhaseOption }) => {
     return phase.scorePercentage;
   };
 
+  // Helper function to determine if a department has green star
+  const hasGreenStar = (dept, avgScore) => {
+    const activePhases = dept.phases.filter((phase, index) => {
+      return !reportData.phases[index]?.inactiveDepartments?.includes(
+        dept.id_department
+      );
+    });
+
+    const totalActivePhases = activePhases.length;
+    const greenPhaseCount = activePhases.filter(
+      (phase) => !phase.has_red_star && phase.scorePercentage >= 80
+    ).length;
+
+    // Nếu chỉ có 1 đợt
+    if (totalActivePhases === 1) {
+      return true; // Luôn xanh
+    }
+    // Nếu có 2 đợt
+    else if (totalActivePhases === 2) {
+      return greenPhaseCount >= 1 && avgScore >= 80;
+    }
+    // Nếu có 3 đợt
+    else if (totalActivePhases === 3) {
+      return greenPhaseCount >= 2 && avgScore >= 80;
+    }
+    // Nếu có 4 đợt trở lên
+    else {
+      return greenPhaseCount >= 3 && avgScore >= 80;
+    }
+  };
+
   const calculateWorkshopPhaseAverage = (departments, phaseId) => {
     const activeDepartments = departments
       .map((dept) => calculatePhaseScore(dept, phaseId))
@@ -406,15 +437,7 @@ const WorkshopScoreChart = ({ reportData, selectedPhaseOption }) => {
 
         if (selectedPhaseOption === "month") {
           score = calculateDepartmentAverage(dept);
-          const greenPhaseCount = dept.phases.filter((phase, index) => {
-            const isInactive = reportData.phases[
-              index
-            ]?.inactiveDepartments?.includes(dept.id_department);
-            return (
-              !isInactive && !phase.has_red_star && phase.scorePercentage >= 80
-            );
-          }).length;
-          isGreen = greenPhaseCount >= 3 && score >= 80;
+          isGreen = hasGreenStar(dept, score);
         } else {
           const phaseId = selectedPhaseOption.split("-")[1];
           score = calculatePhaseScore(dept, parseInt(phaseId));

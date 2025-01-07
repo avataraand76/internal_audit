@@ -33,6 +33,38 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
   const workshops = isSIGPOnly
     ? ["SIGP"]
     : ["XƯỞNG 1", "XƯỞNG 2", "XƯỞNG 3", "XƯỞNG 4"];
+
+  // Helper function to determine if a department has green star
+  const hasGreenStar = (dept, avgScore) => {
+    const activePhases = dept.phases.filter((phase, index) => {
+      return !reportData.phases[index]?.inactiveDepartments?.includes(
+        dept.id_department
+      );
+    });
+
+    const totalActivePhases = activePhases.length;
+    const greenPhaseCount = activePhases.filter(
+      (phase) => !phase.has_red_star && phase.scorePercentage >= 80
+    ).length;
+
+    // Nếu chỉ có 1 đợt
+    if (totalActivePhases === 1) {
+      return true; // Luôn xanh
+    }
+    // Nếu có 2 đợt
+    else if (totalActivePhases === 2) {
+      return greenPhaseCount >= 1 && avgScore >= 80;
+    }
+    // Nếu có 3 đợt
+    else if (totalActivePhases === 3) {
+      return greenPhaseCount >= 2 && avgScore >= 80;
+    }
+    // Nếu có 4 đợt trở lên
+    else {
+      return greenPhaseCount >= 3 && avgScore >= 80;
+    }
+  };
+
   // Calculate total active departments and green star departments
   const calculateTotalStats = () => {
     let totalActiveDepts = 0;
@@ -55,17 +87,6 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
 
           if (isActive) {
             totalActiveDepts++;
-            const greenPhaseCount = dept.phases.filter((phase, index) => {
-              const isPhaseActive = !reportData.phases[
-                index
-              ]?.inactiveDepartments?.includes(dept.id_department);
-              return (
-                isPhaseActive &&
-                !phase.has_red_star &&
-                phase.scorePercentage >= 80
-              );
-            }).length;
-
             const activePhases = dept.phases.filter((phase, index) => {
               return !reportData.phases[index]?.inactiveDepartments?.includes(
                 dept.id_department
@@ -79,10 +100,7 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
                 }, 0) / activePhases.length
               );
 
-              // Bộ phận đạt sao xanh khi:
-              // 1. Có ít nhất 3 đợt đạt màu xanh
-              // 2. Điểm trung bình >= 80%
-              if (greenPhaseCount >= 3 && avgScore >= 80) {
+              if (hasGreenStar(dept, avgScore)) {
                 totalGreenStarDepts++;
               }
             }
@@ -138,18 +156,6 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
           });
 
           if (isActive) {
-            // Logic cũ cho toàn bộ tháng
-            const greenPhaseCount = dept.phases.filter((phase, index) => {
-              const isPhaseActive = !reportData.phases[
-                index
-              ]?.inactiveDepartments?.includes(dept.id_department);
-              return (
-                isPhaseActive &&
-                !phase.has_red_star &&
-                phase.scorePercentage >= 80
-              );
-            }).length;
-
             const activePhases = dept.phases.filter((phase, index) => {
               return !reportData.phases[index]?.inactiveDepartments?.includes(
                 dept.id_department
@@ -163,15 +169,15 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
                 }, 0) / activePhases.length
               );
 
-              // Bộ phận đạt sao xanh khi:
-              // 1. Có ít nhất 3 đợt đạt màu xanh
-              // 2. Điểm trung bình >= 80%
-              if (greenPhaseCount >= 3 && avgScore >= 80) {
+              if (hasGreenStar(dept, avgScore)) {
                 greenStarDepts.push({
                   workshopName: workshopName,
                   deptName: dept.name_department,
                   score: avgScore,
-                  greenPhases: greenPhaseCount,
+                  greenPhases: activePhases.filter(
+                    (phase) =>
+                      !phase.has_red_star && phase.scorePercentage >= 80
+                  ).length,
                 });
               }
             }

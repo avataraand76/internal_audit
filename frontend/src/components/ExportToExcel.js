@@ -34,6 +34,10 @@ const EXCEL_STYLES = {
       pattern: "solid",
       fgColor: { argb: "ffffffff" },
     },
+    font: {
+      bold: true,
+      size: 14,
+    },
     border: {
       top: { style: "thin" },
       left: { style: "thin" },
@@ -88,6 +92,7 @@ const EXCEL_STYLES = {
     },
     font: {
       bold: true,
+      size: 16,
       color: { argb: "ffffffff" },
     },
     alignment: { horizontal: "center", vertical: "middle" },
@@ -344,7 +349,7 @@ export class ExcelExportService {
       ]?.inactiveDepartments?.includes(dept.id_department);
 
       if (isInactive) {
-        deptData.push("", "", "");
+        deptData.push("--", "--", "--");
       } else {
         deptData.push(
           phase.failedCount,
@@ -355,7 +360,7 @@ export class ExcelExportService {
     });
 
     const deptAvg = this.calculations.calculateDepartmentAverage(dept);
-    deptData.push(typeof deptAvg === "number" ? `${deptAvg}%` : "");
+    deptData.push(typeof deptAvg === "number" ? `${deptAvg}%` : "--");
 
     return deptData;
   }
@@ -411,19 +416,37 @@ export class ExcelExportService {
   applyTotalScoreStyle(cell, dept) {
     const deptAvg = this.calculations.calculateDepartmentAverage(dept);
     if (typeof deptAvg === "number") {
-      // Tính số đợt xanh (chỉ tính các đợt đang hoạt động)
-      const greenPhaseCount = dept.phases.filter((phase, index) => {
-        const isInactive = this.reportData.phases[
-          index
-        ]?.inactiveDepartments?.includes(dept.id_department);
-        // Chỉ đếm các đợt đang hoạt động và đạt điều kiện màu xanh
-        return (
-          !isInactive && !phase.has_red_star && phase.scorePercentage >= 80
+      // Tính số đợt hoạt động
+      const activePhases = dept.phases.filter((phase, index) => {
+        return !this.reportData.phases[index]?.inactiveDepartments?.includes(
+          dept.id_department
         );
-      }).length;
+      });
 
-      // Tô màu xanh khi có >= 3 đợt xanh và điểm trung bình >= 80%
-      const isGreen = greenPhaseCount >= 3 && deptAvg >= 80;
+      const totalActivePhases = activePhases.length;
+      const greenPhaseCount = activePhases.filter(
+        (phase) => !phase.has_red_star && phase.scorePercentage >= 80
+      ).length;
+
+      let isGreen = false;
+
+      // Nếu chỉ có 1 đợt
+      if (totalActivePhases === 1) {
+        isGreen = true; // Luôn xanh
+      }
+      // Nếu có 2 đợt
+      else if (totalActivePhases === 2) {
+        isGreen = greenPhaseCount >= 1 && deptAvg >= 80;
+      }
+      // Nếu có 3 đợt
+      else if (totalActivePhases === 3) {
+        isGreen = greenPhaseCount >= 2 && deptAvg >= 80;
+      }
+      // Nếu có 4 đợt trở lên
+      else {
+        isGreen = greenPhaseCount >= 3 && deptAvg >= 80;
+      }
+
       cell.style = isGreen ? EXCEL_STYLES.goodScore : EXCEL_STYLES.badScore;
     }
   }

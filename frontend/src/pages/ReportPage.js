@@ -1175,18 +1175,72 @@ export default function MonthlyReportPage() {
                                     backgroundColor: (theme) => {
                                       const avg =
                                         calculateDepartmentAverage(dept);
-                                      if (greenPhaseCount >= 3 && avg >= 80) {
+                                      const totalActivePhases =
+                                        dept.phases.filter((phase, index) => {
+                                          return !reportData.phases[
+                                            index
+                                          ]?.inactiveDepartments?.includes(
+                                            dept.id_department
+                                          );
+                                        }).length;
+
+                                      // Nếu chỉ có 1 đợt
+                                      if (totalActivePhases === 1) {
                                         return "#e8f5e9";
                                       }
-                                      return "#ffebee";
+                                      // Nếu có 2 đợt
+                                      else if (totalActivePhases === 2) {
+                                        return greenPhaseCount >= 1 && avg >= 80
+                                          ? "#e8f5e9"
+                                          : "#ffebee";
+                                      }
+                                      // Nếu có 3 đợt
+                                      else if (totalActivePhases === 3) {
+                                        return greenPhaseCount >= 2 && avg >= 80
+                                          ? "#e8f5e9"
+                                          : "#ffebee";
+                                      }
+                                      // Nếu có 4 đợt trở lên
+                                      else {
+                                        return greenPhaseCount >= 3 && avg >= 80
+                                          ? "#e8f5e9"
+                                          : "#ffebee";
+                                      }
                                     },
                                     color: (theme) => {
                                       const avg =
                                         calculateDepartmentAverage(dept);
-                                      if (greenPhaseCount >= 3 && avg >= 80) {
+                                      const totalActivePhases =
+                                        dept.phases.filter((phase, index) => {
+                                          return !reportData.phases[
+                                            index
+                                          ]?.inactiveDepartments?.includes(
+                                            dept.id_department
+                                          );
+                                        }).length;
+
+                                      // Nếu chỉ có 1 đợt
+                                      if (totalActivePhases === 1) {
                                         return "#009900";
                                       }
-                                      return "#FF0000";
+                                      // Nếu có 2 đợt
+                                      else if (totalActivePhases === 2) {
+                                        return greenPhaseCount >= 1 && avg >= 80
+                                          ? "#009900"
+                                          : "#FF0000";
+                                      }
+                                      // Nếu có 3 đợt
+                                      else if (totalActivePhases === 3) {
+                                        return greenPhaseCount >= 2 && avg >= 80
+                                          ? "#009900"
+                                          : "#FF0000";
+                                      }
+                                      // Nếu có 4 đợt trở lên
+                                      else {
+                                        return greenPhaseCount >= 3 && avg >= 80
+                                          ? "#009900"
+                                          : "#FF0000";
+                                      }
                                     },
                                     minWidth: "100px",
                                     "& .score-container": {
@@ -1203,10 +1257,42 @@ export default function MonthlyReportPage() {
                               <Box className="score-container">
                                 <StarIconStyled
                                   color={
-                                    greenPhaseCount >= 3 &&
-                                    calculateDepartmentAverage(dept) >= 80
-                                      ? "#009900"
-                                      : "#FF0000"
+                                    // Tính số đợt hoạt động
+                                    (() => {
+                                      const totalActivePhases =
+                                        dept.phases.filter((phase, index) => {
+                                          return !reportData.phases[
+                                            index
+                                          ]?.inactiveDepartments?.includes(
+                                            dept.id_department
+                                          );
+                                        }).length;
+                                      const avg =
+                                        calculateDepartmentAverage(dept);
+
+                                      // Nếu chỉ có 1 đợt
+                                      if (totalActivePhases === 1) {
+                                        return "#009900";
+                                      }
+                                      // Nếu có 2 đợt
+                                      else if (totalActivePhases === 2) {
+                                        return greenPhaseCount >= 1 && avg >= 80
+                                          ? "#009900"
+                                          : "#FF0000";
+                                      }
+                                      // Nếu có 3 đợt
+                                      else if (totalActivePhases === 3) {
+                                        return greenPhaseCount >= 2 && avg >= 80
+                                          ? "#009900"
+                                          : "#FF0000";
+                                      }
+                                      // Nếu có 4 đợt trở lên
+                                      else {
+                                        return greenPhaseCount >= 3 && avg >= 80
+                                          ? "#009900"
+                                          : "#FF0000";
+                                      }
+                                    })()
                                   }
                                 />
                                 {`${calculateDepartmentAverage(dept)}%`}
