@@ -48,6 +48,7 @@ const pool = mysql.createPool({
   connectTimeout: 60000, // 60 seconds
   enableKeepAlive: true, // Thêm keepAlive
   keepAliveInitialDelay: 0, // Bắt đầu keepAlive ngay lập tức
+  idleTimeout: 60000,
   multipleStatements: true, // Cho phép nhiều câu lệnh SQL
 });
 
@@ -1649,7 +1650,31 @@ app.get("/departments-without-remediation/:phaseId", async (req, res) => {
         c.codename,
         c.name_criteria,
         pd.status_phase_details,
-        pd.date_updated
+        pd.date_updated,
+        (
+          SELECT COUNT(*)
+          FROM tb_phase_details pd2
+          WHERE pd2.id_phase = p.id_phase
+            AND pd2.id_department = d.id_department
+            AND pd2.is_fail = 1
+        ) as total_failed_criteria_for_department,
+        (
+          SELECT COUNT(*)
+          FROM tb_phase_details pd2
+          WHERE pd2.id_phase = p.id_phase
+            AND pd2.id_department IN (
+              SELECT id_department 
+              FROM tb_department 
+              WHERE id_workshop = w.id_workshop
+            )
+            AND pd2.is_fail = 1
+        ) as total_failed_criteria_for_workshop,
+        (
+          SELECT COUNT(*)
+          FROM tb_phase_details pd2
+          WHERE pd2.id_phase = p.id_phase
+            AND pd2.is_fail = 1
+        ) as total_failed_criteria_for_phase
       FROM tb_phase_details pd
       JOIN tb_department d ON pd.id_department = d.id_department
       JOIN tb_workshop w ON d.id_workshop = w.id_workshop
@@ -2527,8 +2552,65 @@ app.get("/monthly-report/:month/:year", async (req, res) => {
           phases.map(async (phase) => {
             // Get sum of is_fail values, total point, and knockout information
             const detailsQuery = `
+              WITH failed_criteria AS (
+                SELECT 
+                  c.id_criteria,
+                  c.failing_point_type,
+                  c.id_category
+                FROM tb_phase_details pd
+                JOIN tb_criteria c ON pd.id_criteria = c.id_criteria
+                WHERE pd.id_phase = ?
+                  AND pd.id_department = ?
+                  AND pd.is_fail = 1
+              ),
+              failing_type2_counts AS (
+                SELECT 
+                  c.id_category,
+                  COUNT(*) as count
+                FROM tb_department_criteria dc
+                JOIN tb_criteria c ON dc.id_criteria = c.id_criteria
+                WHERE dc.id_department = ?
+                  AND c.failing_point_type = 2
+                GROUP BY c.id_category
+              ),
+              category_counts AS (
+                SELECT 
+                  c.id_category,
+                  COUNT(*) as count
+                FROM tb_department_criteria dc
+                JOIN tb_criteria c ON dc.id_criteria = c.id_criteria
+                WHERE dc.id_department = ?
+                  AND c.id_category IN (1, 4, 5)
+                GROUP BY c.id_category
+              )
               SELECT 
-                COALESCE(SUM(pd.is_fail), 0) as failed_count,
+                (
+                  SELECT COUNT(*)
+                  FROM failed_criteria fc
+                  WHERE fc.failing_point_type = 0
+                    AND fc.id_category != 4
+                ) + (
+                  SELECT COUNT(*)
+                  FROM failed_criteria fc
+                  WHERE fc.failing_point_type = 1
+                ) + (
+                  SELECT COALESCE(SUM(ft2.count), 0)
+                  FROM (
+                    SELECT DISTINCT id_category
+                    FROM failed_criteria
+                    WHERE failing_point_type = 2
+                  ) fc2
+                  JOIN failing_type2_counts ft2 ON fc2.id_category = ft2.id_category
+                ) + (
+                  CASE WHEN EXISTS (
+                    SELECT 1 FROM failed_criteria WHERE failing_point_type = 3
+                  )
+                  THEN COALESCE((
+                    SELECT count FROM category_counts WHERE id_category = 4
+                  ), 0)
+                  ELSE 0
+                  END
+                ) as deducted_points,
                 COALESCE(tp.total_point, 100) as score_percentage,
                 EXISTS (
                   SELECT 1 
@@ -2557,7 +2639,14 @@ app.get("/monthly-report/:month/:year", async (req, res) => {
                     AND pd2.id_department = ?
                     AND pd2.is_fail = 1
                     AND c.failing_point_type IN (1, 2, 3)
-                ) as has_knockout
+                ) as has_knockout,
+                (
+                  SELECT COUNT(*)
+                  FROM tb_phase_details pd3
+                  WHERE pd3.id_phase = ?
+                    AND pd3.id_department = ?
+                    AND pd3.is_fail = 1
+                ) as failed_count
               FROM 
                 tb_phase_details pd
                 LEFT JOIN tb_total_point tp ON tp.id_phase = pd.id_phase 
@@ -2574,13 +2663,19 @@ app.get("/monthly-report/:month/:year", async (req, res) => {
                 detailsQuery,
                 [
                   phase.id_phase,
-                  dept.id_department, // Cho EXISTS has_red_star
+                  dept.id_department, // For failed_criteria CTE
+                  dept.id_department, // For failing_type2_counts CTE
+                  dept.id_department, // For category_counts CTE
                   phase.id_phase,
-                  dept.id_department, // Cho GROUP_CONCAT knockout_types
+                  dept.id_department, // For has_red_star
                   phase.id_phase,
-                  dept.id_department, // Cho EXISTS has_knockout
+                  dept.id_department, // For knockout_types
                   phase.id_phase,
-                  dept.id_department, // Cho điều kiện WHERE chính
+                  dept.id_department, // For has_knockout
+                  phase.id_phase,
+                  dept.id_department, // For failed_count
+                  phase.id_phase,
+                  dept.id_department, // For main WHERE clause
                 ],
                 (err, results) => {
                   if (err) reject(err);
@@ -2594,6 +2689,7 @@ app.get("/monthly-report/:month/:year", async (req, res) => {
               phaseId: phase.id_phase,
               phaseName: phase.name_phase,
               failedCount: details.failed_count || 0,
+              deductedPoints: details.deducted_points || 0,
               scorePercentage: details.score_percentage || 100,
               has_red_star: details.has_red_star === 1,
               knockoutTypes: details.knockout_types || "",
@@ -2782,8 +2878,28 @@ function determineStarColor(dept, phases) {
   // Tính điểm trung bình
   const avgScore = calculateAverageScore(dept.phases);
 
-  // Điều kiện cho sao xanh: có từ 3 đợt xanh trở lên VÀ trung bình >= 80%
-  return greenPhaseCount >= 3 && avgScore >= 80 ? "Sao xanh" : "Sao đỏ";
+  // Đếm số đợt hoạt động
+  const totalActivePhases = Object.entries(dept.phases).filter(
+    ([phaseName, phase]) => {
+      const phaseIndex = phases.findIndex((p) => p.name_phase === phaseName);
+      return phaseIndex !== -1 && dept.phases[phaseName] !== undefined;
+    }
+  ).length;
+
+  // Logic xác định màu sao dựa trên số đợt hoạt động
+  if (totalActivePhases === 1) {
+    // 1 đợt
+    return "Sao xanh";
+  } else if (totalActivePhases === 2) {
+    // 2 đợt
+    return greenPhaseCount >= 1 && avgScore >= 80 ? "Sao xanh" : "Sao đỏ";
+  } else if (totalActivePhases === 3) {
+    // 3 đợt
+    return greenPhaseCount >= 2 && avgScore >= 80 ? "Sao xanh" : "Sao đỏ";
+  } else {
+    // 4 đợt trở lên
+    return greenPhaseCount >= 3 && avgScore >= 80 ? "Sao xanh" : "Sao đỏ";
+  }
 }
 
 // Hàm lấy danh sách tất cả các tháng và năm có trong database
@@ -2915,7 +3031,65 @@ async function formatReportDataForSheet(month, year, allPhases) {
           WHERE id_phase = p.id_phase 
           AND id_department = d.id_department 
           AND is_inactive = 1
-        ) as is_inactive
+        ) as is_inactive,
+        (
+          SELECT (
+            SELECT COUNT(*)
+            FROM tb_phase_details pd2
+            JOIN tb_criteria c ON pd2.id_criteria = c.id_criteria
+            WHERE pd2.id_phase = p.id_phase
+              AND pd2.id_department = d.id_department
+              AND pd2.is_fail = 1
+              AND c.failing_point_type = 0
+              AND c.id_category != 4
+          ) + (
+            SELECT COUNT(*)
+            FROM tb_phase_details pd2
+            JOIN tb_criteria c ON pd2.id_criteria = c.id_criteria
+            WHERE pd2.id_phase = p.id_phase
+              AND pd2.id_department = d.id_department
+              AND pd2.is_fail = 1
+              AND c.failing_point_type = 1
+          ) + (
+            SELECT COALESCE(SUM(dc2.count), 0)
+            FROM (
+              SELECT DISTINCT c.id_category
+              FROM tb_phase_details pd2
+              JOIN tb_criteria c ON pd2.id_criteria = c.id_criteria
+              WHERE pd2.id_phase = p.id_phase
+                AND pd2.id_department = d.id_department
+                AND pd2.is_fail = 1
+                AND c.failing_point_type = 2
+            ) fc2
+            JOIN (
+              SELECT c.id_category, COUNT(*) as count
+              FROM tb_department_criteria dc
+              JOIN tb_criteria c ON dc.id_criteria = c.id_criteria
+              WHERE dc.id_department = d.id_department
+                AND c.failing_point_type = 2
+              GROUP BY c.id_category
+            ) dc2 ON fc2.id_category = dc2.id_category
+          ) + (
+            CASE WHEN EXISTS (
+              SELECT 1 
+              FROM tb_phase_details pd2
+              JOIN tb_criteria c ON pd2.id_criteria = c.id_criteria
+              WHERE pd2.id_phase = p.id_phase
+                AND pd2.id_department = d.id_department
+                AND pd2.is_fail = 1
+                AND c.failing_point_type = 3
+            )
+            THEN COALESCE((
+              SELECT COUNT(*) 
+              FROM tb_department_criteria dc
+              JOIN tb_criteria c ON dc.id_criteria = c.id_criteria
+              WHERE dc.id_department = d.id_department
+                AND c.id_category = 4
+            ), 0)
+            ELSE 0
+            END
+          )
+        ) as deducted_points
       FROM 
         tb_phase p
         CROSS JOIN tb_department d
@@ -2961,6 +3135,7 @@ async function formatReportDataForSheet(month, year, allPhases) {
       if (!row.is_inactive) {
         departmentData[deptKey].phases[row.name_phase] = {
           failedCount: row.failed_count,
+          deductedPoints: row.deducted_points, // Thêm deductedPoints vào đây
           scorePercentage: row.score_percentage,
           has_red_star: row.has_red_star === 1,
           knockoutTypes: row.knockout_types
@@ -2989,13 +3164,9 @@ async function formatReportDataForSheet(month, year, allPhases) {
 
     // Tính tỉ lệ
     const greenStarRatio =
-      totalDepartments > 0
-        ? Number(((1 / totalDepartments) * 100).toFixed(2))
-        : 0;
+      totalDepartments > 0 ? Number((1 / totalDepartments) * 100) : 0;
     const redStarRatio =
-      totalDepartments > 0
-        ? Number(((1 / totalDepartments) * 100).toFixed(2))
-        : 0;
+      totalDepartments > 0 ? Number((1 / totalDepartments) * 100) : 0;
 
     // Format dữ liệu cho từng department
     Object.values(departmentData).forEach((dept) => {
@@ -3033,12 +3204,13 @@ async function formatReportDataForSheet(month, year, allPhases) {
         monthPhases.forEach((phase) => {
           const phaseData = dept.phases[phase.name_phase] || {
             failedCount: "",
+            deductedPoints: "",
             scorePercentage: "",
             knockoutTypes: [],
           };
 
           row.push(
-            phaseData.failedCount.toString(),
+            phaseData.deductedPoints.toString(), // Sử dụng deductedPoints thay vì failedCount
             phaseData.scorePercentage !== ""
               ? `${phaseData.scorePercentage}%`
               : "",
@@ -3074,12 +3246,13 @@ async function formatReportDataForSheet(month, year, allPhases) {
           monthPhases.forEach((phase) => {
             const phaseData = dept.phases[phase.name_phase] || {
               failedCount: "",
+              deductedPoints: "",
               scorePercentage: "",
               knockoutTypes: [],
             };
 
             row.push(
-              i === 0 ? phaseData.failedCount.toString() : "",
+              i === 0 ? phaseData.deductedPoints.toString() : "", // Sử dụng deductedPoints thay vì failedCount
               i === 0
                 ? phaseData.scorePercentage !== ""
                   ? `${phaseData.scorePercentage}%`

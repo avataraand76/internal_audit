@@ -649,9 +649,15 @@ function HomePage() {
                       );
                       acc.totalDepartments += uniqueDepts.size;
                       acc.totalCriteria += departments.length;
+                      acc.totalFailedCriteria =
+                        departments[0]?.total_failed_criteria_for_phase || 0;
                       return acc;
                     },
-                    { totalDepartments: 0, totalCriteria: 0 }
+                    {
+                      totalDepartments: 0,
+                      totalCriteria: 0,
+                      totalFailedCriteria: 0,
+                    }
                   );
 
                   return (
@@ -671,8 +677,9 @@ function HomePage() {
                         }}
                       >
                         <Typography sx={{ fontWeight: "bold" }}>
-                          {phaseData.name_phase} ({phaseStats.totalCriteria}{" "}
-                          tiêu chí chưa tải ảnh khắc phục)
+                          {phaseData.name_phase} ({phaseStats.totalCriteria}/
+                          {phaseStats.totalFailedCriteria} tiêu chí chưa tải ảnh
+                          khắc phục)
                         </Typography>
                       </AccordionSummary>
                       <AccordionDetails sx={{ p: 0 }}>
@@ -682,6 +689,7 @@ function HomePage() {
                           )
                           .map(([workshop, departments]) => {
                             const workshopKey = `${phaseKey}-${workshop}`;
+
                             return (
                               <Accordion
                                 key={workshopKey}
@@ -700,8 +708,11 @@ function HomePage() {
                                   }}
                                 >
                                   <Typography sx={{ fontWeight: "bold" }}>
-                                    {workshop} ({departments.length} tiêu chí
-                                    chưa tải ảnh khắc phục)
+                                    {workshop} ({departments.length}/
+                                    {departments[0]
+                                      ?.total_failed_criteria_for_workshop ||
+                                      0}{" "}
+                                    tiêu chí chưa tải ảnh khắc phục)
                                   </Typography>
                                 </AccordionSummary>
                                 <AccordionDetails>
@@ -741,7 +752,10 @@ function HomePage() {
                                               variant="subtitle1"
                                               sx={{ fontWeight: "bold" }}
                                             >
-                                              {deptName} ({deptCriteria.length}{" "}
+                                              {deptName} ({deptCriteria.length}/
+                                              {deptCriteria[0]
+                                                ?.total_failed_criteria_for_department ||
+                                                0}{" "}
                                               tiêu chí chưa tải ảnh khắc phục)
                                             </Typography>
                                             {deptCriteria.map(

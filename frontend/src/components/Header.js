@@ -29,6 +29,7 @@ import AccountCircleIcon from "@mui/icons-material/AccountCircle";
 import logo from "../assets/logo_cty.png";
 import axios from "axios";
 import API_URL from "../data/api";
+import HelpIcon from "@mui/icons-material/Help";
 
 const CustomAppBar = styled(AppBar)(({ theme }) => ({
   backgroundColor: "white",
@@ -151,6 +152,13 @@ const Header = () => {
       });
     }
 
+    baseItems.push({
+      text: "HDSD",
+      path: "https://drive.google.com/drive/folders/1x0alWVPg_Iapu9nZF0Q42SA-GhM8Ppw7", // Thay YOUR_GUIDE_FILE_ID bằng ID thực của file
+      icon: <HelpIcon />,
+      isExternal: true, // Đánh dấu đây là external link
+    });
+
     return baseItems;
   };
 
@@ -158,8 +166,12 @@ const Header = () => {
     setMobileOpen(!mobileOpen);
   };
 
-  const handleNavigation = (path) => {
-    navigate(path);
+  const handleNavigation = (path, isExternal) => {
+    if (isExternal) {
+      window.open(path, "_blank"); // Mở link trong tab mới
+    } else {
+      navigate(path);
+    }
     if (isMobile) {
       setMobileOpen(false);
     }
@@ -198,8 +210,8 @@ const Header = () => {
           filteredNavItems.map((item) => (
             <ListItem key={item.text} disablePadding>
               <ListItemButton
-                onClick={() => handleNavigation(item.path)}
-                selected={location.pathname === item.path}
+                onClick={() => handleNavigation(item.path, item.isExternal)}
+                selected={!item.isExternal && location.pathname === item.path}
               >
                 <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
                 <ListItemText primary={item.text} />
@@ -271,8 +283,12 @@ const Header = () => {
                 <NavButton
                   key={item.text}
                   startIcon={item.icon}
-                  onClick={() => handleNavigation(item.path)}
-                  isactive={location.pathname === item.path ? "true" : "false"}
+                  onClick={() => handleNavigation(item.path, item.isExternal)}
+                  isactive={
+                    !item.isExternal && location.pathname === item.path
+                      ? "true"
+                      : "false"
+                  }
                 >
                   {item.text}
                 </NavButton>

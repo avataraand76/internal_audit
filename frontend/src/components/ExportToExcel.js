@@ -352,9 +352,9 @@ export class ExcelExportService {
         deptData.push("--", "--", "--");
       } else {
         deptData.push(
-          phase.failedCount,
+          phase.deductedPoints,
           `${phase.scorePercentage}%`,
-          this.shortenKnockoutText(phase.knockoutTypes || "") // Sử dụng hàm helper mới
+          this.shortenKnockoutText(phase.knockoutTypes || "")
         );
       }
     });
