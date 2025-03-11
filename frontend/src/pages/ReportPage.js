@@ -1,5 +1,11 @@
 // frontend/src/pages/ReportPage.js
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+} from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import axios from "axios";
 import API_URL from "../data/api";
@@ -199,6 +205,7 @@ export default function MonthlyReportPage() {
   const navigate = useNavigate();
 
   const tableRef = useRef(null);
+  const errorTableRef = useRef(null);
   const scoreChartRef = useRef(null);
   const knockoutChartRef = useRef(null);
   const workshopStatsRef = useRef(null);
@@ -241,13 +248,13 @@ export default function MonthlyReportPage() {
     setShowOnlySIGP(event.target.checked);
   };
 
-  // Thêm logic lọc workshops
-  const filteredWorkshops =
-    reportData && reportData.workshops
-      ? showOnlySIGP
-        ? reportData.workshops.filter((w) => w.workshopName === "SIGP")
-        : reportData.workshops.filter((w) => w.workshopName !== "SIGP")
-      : [];
+  // Memoize filtered workshops
+  const filteredWorkshops = useMemo(() => {
+    if (!reportData?.workshops) return [];
+    return showOnlySIGP
+      ? reportData.workshops.filter((w) => w.workshopName === "SIGP")
+      : reportData.workshops.filter((w) => w.workshopName !== "SIGP");
+  }, [reportData, showOnlySIGP]);
 
   useEffect(() => {
     if (!urlMonth) {
@@ -532,6 +539,58 @@ export default function MonthlyReportPage() {
   //   }
   // };
   ///cho báo cáo năm///
+
+  // Thêm state để lưu error counts
+  const [errorCountsData, setErrorCountsData] = useState({});
+
+  // Sửa lại hàm calculateErrorCounts để cache kết quả
+  const calculateErrorCounts = useCallback(
+    async (department, phase) => {
+      const cacheKey = `${phase.id_phase}-${department.id_department}`;
+
+      if (errorCountsData[cacheKey]) {
+        return errorCountsData[cacheKey];
+      }
+
+      try {
+        const response = await axios.get(
+          `${API_URL}/error-counts/${phase.id_phase}/${department.id_department}`
+        );
+        const data = response.data;
+        setErrorCountsData((prev) => ({
+          ...prev,
+          [cacheKey]: data,
+        }));
+        return data;
+      } catch (error) {
+        console.error("Error fetching error counts:", error);
+        return {};
+      }
+    },
+    [errorCountsData]
+  );
+
+  useEffect(() => {
+    const fetchAllErrorCounts = async () => {
+      try {
+        const promises = [];
+        filteredWorkshops.forEach((workshop) => {
+          workshop.departments.forEach((dept) => {
+            reportData.phases.forEach((phase) => {
+              promises.push(calculateErrorCounts(dept, phase));
+            });
+          });
+        });
+        await Promise.all(promises);
+      } catch (error) {
+        console.error("Error fetching all error counts:", error);
+      }
+    };
+
+    if (reportData && filteredWorkshops) {
+      fetchAllErrorCounts();
+    }
+  }, [reportData, filteredWorkshops, calculateErrorCounts]);
 
   if (loading) {
     return (
@@ -1427,6 +1486,324 @@ export default function MonthlyReportPage() {
           </Table>
         </StyledTableContainer>
 
+        {/* Bảng số lượng lỗi */}
+        <Box mt={4} ref={errorTableRef}>
+          <Typography
+            variant="h5"
+            fontWeight="bold"
+            align="center"
+            gutterBottom
+          >
+            BẢNG THỐNG KÊ SỐ LƯỢNG LỖI CỦA CÁC BỘ PHẬN
+          </Typography>
+
+          <StyledTableContainer component={Paper}>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <StyledTableCell
+                    align="center"
+                    rowSpan={2}
+                    className="sticky-top-row sticky-left-0"
+                  >
+                    STT
+                  </StyledTableCell>
+                  <StyledTableCell
+                    align="center"
+                    rowSpan={2}
+                    className="sticky-top-row sticky-left-1"
+                  >
+                    Tên bộ phận
+                  </StyledTableCell>
+                  {reportData.phases.map((phase) => (
+                    <React.Fragment key={phase.id_phase}>
+                      <StyledTableCell
+                        key={phase.id_phase}
+                        align="center"
+                        colSpan={6}
+                        className="phase-header sticky-top-row"
+                      >
+                        {phase.name_phase}
+                      </StyledTableCell>
+                      <StyledTableCell
+                        align="center"
+                        rowSpan={2}
+                        className="summary-header sticky-top-row"
+                      >
+                        Tổng lỗi bộ phận
+                      </StyledTableCell>
+                    </React.Fragment>
+                  ))}
+                </TableRow>
+                <TableRow>
+                  {reportData.phases.map((phase) => (
+                    <React.Fragment key={`headers-${phase.id_phase}`}>
+                      <StyledTableCell
+                        align="center"
+                        className="phase-header sticky-bottom-row"
+                      >
+                        An toàn lao động
+                      </StyledTableCell>
+                      <StyledTableCell
+                        align="center"
+                        className="phase-header sticky-bottom-row"
+                      >
+                        CT-PAT
+                      </StyledTableCell>
+                      <StyledTableCell
+                        align="center"
+                        className="phase-header sticky-bottom-row"
+                      >
+                        LEAN
+                      </StyledTableCell>
+                      <StyledTableCell
+                        align="center"
+                        className="phase-header sticky-bottom-row"
+                      >
+                        Phòng ngừa kim loại
+                      </StyledTableCell>
+                      <StyledTableCell
+                        align="center"
+                        className="phase-header sticky-bottom-row"
+                      >
+                        QMS
+                      </StyledTableCell>
+                      <StyledTableCell
+                        align="center"
+                        className="phase-header sticky-bottom-row"
+                      >
+                        Trật tự nội vụ
+                      </StyledTableCell>
+                    </React.Fragment>
+                  ))}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {filteredWorkshops.map((workshop, wIndex) => {
+                  const startIndex = filteredWorkshops
+                    .slice(0, wIndex)
+                    .reduce((sum, w) => sum + w.departments.length, 0);
+
+                  return (
+                    <React.Fragment key={wIndex}>
+                      {/* Workshop header row */}
+                      <StyledTableRow className="workshop-row">
+                        <StyledTableCell
+                          colSpan={2}
+                          className="sticky-left-0"
+                          sx={{ backgroundColor: "#fff3e0" }}
+                        >
+                          <Typography variant="subtitle1" fontWeight="bold">
+                            {workshop.workshopName}
+                          </Typography>
+                        </StyledTableCell>
+                        {reportData.phases.map((phase, phaseIndex) => (
+                          <React.Fragment key={`avg-${phaseIndex}`}>
+                            <StyledTableCell align="center">
+                              {/* Empty cells for workshop row */}
+                            </StyledTableCell>
+                            <StyledTableCell align="center" />
+                            <StyledTableCell align="center" />
+                            <StyledTableCell align="center" />
+                            <StyledTableCell align="center" />
+                            <StyledTableCell align="center" />
+                            <StyledTableCell align="center" />
+                          </React.Fragment>
+                        ))}
+                      </StyledTableRow>
+
+                      {/* Department rows */}
+                      {workshop.departments.map((dept, dIndex) => (
+                        <StyledTableRow key={`${wIndex}-${dIndex}`}>
+                          <StyledTableCell
+                            align="center"
+                            className="sticky-left-0"
+                          >
+                            {startIndex + dIndex + 1}
+                          </StyledTableCell>
+                          <StyledTableCell className="sticky-left-1">
+                            {dept.name_department}
+                          </StyledTableCell>
+                          {reportData.phases.map((phase, phaseIndex) => {
+                            const isInactive =
+                              phase.inactiveDepartments?.includes(
+                                dept.id_department
+                              );
+                            const cacheKey = `${phase.id_phase}-${dept.id_department}`;
+                            const counts = errorCountsData[cacheKey] || {};
+
+                            return (
+                              <React.Fragment key={`${dIndex}-${phaseIndex}`}>
+                                <StyledTableCell
+                                  align="center"
+                                  sx={isInactive ? inactiveCellStyle : {}}
+                                >
+                                  {isInactive
+                                    ? ""
+                                    : counts["An toàn lao động"] || 0}
+                                </StyledTableCell>
+                                <StyledTableCell
+                                  align="center"
+                                  sx={isInactive ? inactiveCellStyle : {}}
+                                >
+                                  {isInactive ? "" : counts["CT-PAT"] || 0}
+                                </StyledTableCell>
+                                <StyledTableCell
+                                  align="center"
+                                  sx={isInactive ? inactiveCellStyle : {}}
+                                >
+                                  {isInactive ? "" : counts["LEAN"] || 0}
+                                </StyledTableCell>
+                                <StyledTableCell
+                                  align="center"
+                                  sx={isInactive ? inactiveCellStyle : {}}
+                                >
+                                  {isInactive
+                                    ? ""
+                                    : counts["Phòng ngừa kim loại"] || 0}
+                                </StyledTableCell>
+                                <StyledTableCell
+                                  align="center"
+                                  sx={isInactive ? inactiveCellStyle : {}}
+                                >
+                                  {isInactive ? "" : counts["QMS"] || 0}
+                                </StyledTableCell>
+                                <StyledTableCell
+                                  align="center"
+                                  sx={isInactive ? inactiveCellStyle : {}}
+                                >
+                                  {isInactive
+                                    ? ""
+                                    : counts["Trật tự nội vụ"] || 0}
+                                </StyledTableCell>
+                                <StyledTableCell
+                                  align="center"
+                                  sx={
+                                    isInactive
+                                      ? inactiveCellStyle
+                                      : {
+                                          fontWeight: "bold",
+                                          backgroundColor: "#e3f2fd",
+                                        }
+                                  }
+                                >
+                                  {isInactive
+                                    ? ""
+                                    : Object.values(counts).reduce(
+                                        (sum, count) => sum + (count || 0),
+                                        0
+                                      )}
+                                </StyledTableCell>
+                              </React.Fragment>
+                            );
+                          })}
+                        </StyledTableRow>
+                      ))}
+                    </React.Fragment>
+                  );
+                })}
+                {/* Summary Row for Error Counts */}
+                <TableRow
+                  className="summary-row"
+                  sx={{ backgroundColor: "#1976d3" }}
+                >
+                  <StyledTableCell
+                    colSpan={2}
+                    align="center"
+                    className="sticky-left-0"
+                    sx={{
+                      backgroundColor: "#1976d3",
+                      color: "white",
+                    }}
+                  >
+                    <Typography fontWeight="bold">TỔNG SỐ LỖI</Typography>
+                  </StyledTableCell>
+                  {reportData.phases.map((phase, phaseIndex) => {
+                    // Calculate totals for each category in this phase
+                    const totals = {
+                      "An toàn lao động": 0,
+                      "CT-PAT": 0,
+                      LEAN: 0,
+                      "Phòng ngừa kim loại": 0,
+                      QMS: 0,
+                      "Trật tự nội vụ": 0,
+                    };
+
+                    // Sum up all departments' errors for this phase
+                    filteredWorkshops.forEach((workshop) => {
+                      workshop.departments.forEach((dept) => {
+                        if (
+                          !phase.inactiveDepartments?.includes(
+                            dept.id_department
+                          )
+                        ) {
+                          const cacheKey = `${phase.id_phase}-${dept.id_department}`;
+                          const counts = errorCountsData[cacheKey] || {};
+                          Object.entries(counts).forEach(([key, value]) => {
+                            if (totals.hasOwnProperty(key)) {
+                              totals[key] += value || 0;
+                            }
+                          });
+                        }
+                      });
+                    });
+
+                    return (
+                      <React.Fragment key={`total-${phaseIndex}`}>
+                        <StyledTableCell
+                          align="center"
+                          sx={{ fontWeight: "bold", color: "white" }}
+                        >
+                          {totals["An toàn lao động"]}
+                        </StyledTableCell>
+                        <StyledTableCell
+                          align="center"
+                          sx={{ fontWeight: "bold", color: "white" }}
+                        >
+                          {totals["CT-PAT"]}
+                        </StyledTableCell>
+                        <StyledTableCell
+                          align="center"
+                          sx={{ fontWeight: "bold", color: "white" }}
+                        >
+                          {totals["LEAN"]}
+                        </StyledTableCell>
+                        <StyledTableCell
+                          align="center"
+                          sx={{ fontWeight: "bold", color: "white" }}
+                        >
+                          {totals["Phòng ngừa kim loại"]}
+                        </StyledTableCell>
+                        <StyledTableCell
+                          align="center"
+                          sx={{ fontWeight: "bold", color: "white" }}
+                        >
+                          {totals["QMS"]}
+                        </StyledTableCell>
+                        <StyledTableCell
+                          align="center"
+                          sx={{ fontWeight: "bold", color: "white" }}
+                        >
+                          {totals["Trật tự nội vụ"]}
+                        </StyledTableCell>
+                        <StyledTableCell
+                          align="center"
+                          sx={{ fontWeight: "bold", color: "white" }}
+                        >
+                          {Object.values(totals).reduce(
+                            (sum, count) => sum + count,
+                            0
+                          )}
+                        </StyledTableCell>
+                      </React.Fragment>
+                    );
+                  })}
+                </TableRow>
+              </TableBody>
+            </Table>
+          </StyledTableContainer>
+        </Box>
+
         {reportData && (
           <>
             <Box ref={scoreChartRef}>
@@ -1481,6 +1858,7 @@ export default function MonthlyReportPage() {
         <NavigationBubble
           scrollRefs={{
             tableRef,
+            errorTableRef,
             scoreChartRef,
             knockoutChartRef,
             workshopStatsRef,

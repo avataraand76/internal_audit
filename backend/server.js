@@ -1746,6 +1746,48 @@ app.get("/available-dates", (req, res) => {
   });
 });
 
+// Endpoint để lấy số lượng lỗi theo category
+app.get("/error-counts/:phaseId/:departmentId", (req, res) => {
+  const { phaseId, departmentId } = req.params;
+
+  const query = `
+    SELECT 
+      cat.id_category,
+      cat.name_category,
+      COALESCE(error_counts.error_count, 0) as error_count
+    FROM tb_category cat
+    LEFT JOIN (
+      SELECT 
+        c.id_category,
+        COUNT(*) as error_count
+      FROM tb_phase_details pd
+      JOIN tb_criteria c ON pd.id_criteria = c.id_criteria
+      WHERE pd.id_phase = ?
+        AND pd.id_department = ?
+        AND pd.is_fail = 1
+      GROUP BY c.id_category
+    ) error_counts ON cat.id_category = error_counts.id_category
+    WHERE cat.id_category IN (1, 2, 3, 4, 5, 6)  -- Chỉ lấy các category cần thiết
+    ORDER BY cat.id_category
+  `;
+
+  pool.query(query, [phaseId, departmentId], (err, results) => {
+    if (err) {
+      console.error("Error fetching error counts:", err);
+      res.status(500).json({ error: "Error fetching error counts" });
+      return;
+    }
+
+    // Convert results to object format
+    const errorCounts = results.reduce((acc, row) => {
+      acc[row.name_category] = row.error_count;
+      return acc;
+    }, {});
+
+    res.json(errorCounts);
+  });
+});
+
 ///////////upload ảnh gg drive////////////
 const FOLDER_ID = process.env.GOOGLE_DRIVE_FOLDER_ID;
 // Multer config

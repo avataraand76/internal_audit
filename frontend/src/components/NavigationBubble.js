@@ -73,6 +73,12 @@ const NavigationBubble = ({ scrollRefs }) => {
       color: theme.palette.primary.main,
     },
     {
+      icon: <TableChart />,
+      label: "Bảng thống kê lỗi",
+      onClick: () => scrollToRef(scrollRefs.errorTableRef),
+      color: theme.palette.secondary.main,
+    },
+    {
       icon: <BarChart />,
       label: "Thống kê % điểm đạt",
       onClick: () => scrollToRef(scrollRefs.scoreChartRef),
