@@ -30,6 +30,19 @@ ChartJS.register(
 
 // Chart component cho thống kê điểm liệt
 const KnockoutStatsChart = ({ reportData, selectedPhaseOption }) => {
+  // Add helper function to get phase title
+  const getPhaseTitle = () => {
+    if (selectedPhaseOption === "month") {
+      return "";
+    } else {
+      const phaseId = selectedPhaseOption.split("-")[1];
+      const phase = reportData.phases.find(
+        (p) => p.id_phase === parseInt(phaseId)
+      );
+      return ` - ${phase.name_phase}`;
+    }
+  };
+
   // Hàm để tính tổng số điểm liệt theo danh mục cho một xưởng
   const calculateKnockoutStats = (workshopName) => {
     const workshop = reportData.workshops.find(
@@ -323,6 +336,7 @@ const KnockoutStatsChart = ({ reportData, selectedPhaseOption }) => {
                   sx={{ fontWeight: "bold", mb: 2 }}
                 >
                   HẠNG MỤC ĐIỂM LIỆT {workshop.name}
+                  {getPhaseTitle()}
                 </Typography>
                 <Box sx={{ height: "400px" }}>
                   <Bar

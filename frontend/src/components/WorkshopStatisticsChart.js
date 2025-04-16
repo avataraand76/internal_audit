@@ -29,6 +29,19 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
     (w) => w.workshopName === "SIGP"
   );
 
+  // Add helper function to get phase title
+  const getPhaseTitle = () => {
+    if (selectedPhaseOption === "month") {
+      return "";
+    } else {
+      const phaseId = selectedPhaseOption.split("-")[1];
+      const phase = reportData.phases.find(
+        (p) => p.id_phase === parseInt(phaseId)
+      );
+      return ` - ${phase.name_phase}`;
+    }
+  };
+
   // Điều chỉnh danh sách workshops dựa trên chế độ
   const workshops = isSIGPOnly
     ? ["SIGP"]
@@ -594,8 +607,8 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
           }}
         >
           {isSIGPOnly
-            ? "BỘ PHẬN ĐẠT SAO XANH SIGP"
-            : "BỘ PHẬN ĐẠT SAO XANH / 4 XƯỞNG"}
+            ? `BỘ PHẬN ĐẠT SAO XANH SIGP${getPhaseTitle()}`
+            : `BỘ PHẬN ĐẠT SAO XANH / 4 XƯỞNG${getPhaseTitle()}`}
         </Typography>
         <Box
           sx={{
@@ -629,8 +642,8 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
           }}
         >
           {isSIGPOnly
-            ? "% HẠNG MỤC ĐIỂM LIỆT CÁC BỘ PHẬN SIGP"
-            : "% HẠNG MỤC ĐIỂM LIỆT CÁC BỘ PHẬN / 4 XƯỞNG"}
+            ? `% HẠNG MỤC ĐIỂM LIỆT CÁC BỘ PHẬN SIGP${getPhaseTitle()}`
+            : `% HẠNG MỤC ĐIỂM LIỆT CÁC BỘ PHẬN / 4 XƯỞNG${getPhaseTitle()}`}
         </Typography>
         <Box sx={{ height: 400 }}>
           <Bar data={errorChartData} options={errorOptions} />

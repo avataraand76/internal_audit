@@ -481,13 +481,28 @@ const WorkshopScoreChart = ({ reportData, selectedPhaseOption }) => {
     return allData;
   };
 
+  // Add helper function to get phase title
+  const getPhaseTitle = () => {
+    if (selectedPhaseOption === "month") {
+      return "";
+    } else {
+      const phaseId = selectedPhaseOption.split("-")[1];
+      const phase = reportData.phases.find(
+        (p) => p.id_phase === parseInt(phaseId)
+      );
+      return ` - ${phase.name_phase}`;
+    }
+  };
+
   // Tạo các biểu đồ riêng cho xưởng chính
   const mainWorkshopCharts =
     !isSIGPOnly &&
     groupedData.main.map((workshop) => (
       <Chart
         key={workshop.workshopName}
-        title={`% ĐIỂM ĐẠT - MÀU SAO ${workshop.workshopName}`}
+        title={`% ĐIỂM ĐẠT - MÀU SAO ${
+          workshop.workshopName
+        }${getPhaseTitle()}`}
         data={createChartData([workshop])}
       />
     ));
@@ -496,7 +511,7 @@ const WorkshopScoreChart = ({ reportData, selectedPhaseOption }) => {
   const supportWorkshopChart =
     !isSIGPOnly && groupedData.support.length > 0 ? (
       <Chart
-        title="% ĐIỂM ĐẠT - MÀU SAO XƯỞNG CẮT, KHO TP, KHO NPL"
+        title={`% ĐIỂM ĐẠT - MÀU SAO XƯỞNG CẮT, KHO TP, KHO NPL${getPhaseTitle()}`}
         data={createChartData(groupedData.support)}
       />
     ) : null;
@@ -505,7 +520,7 @@ const WorkshopScoreChart = ({ reportData, selectedPhaseOption }) => {
   const officeWorkshopChart =
     !isSIGPOnly && groupedData.office.length > 0 ? (
       <Chart
-        title="% ĐIỂM ĐẠT - MÀU SAO PHÒNG BAN"
+        title={`% ĐIỂM ĐẠT - MÀU SAO PHÒNG BAN${getPhaseTitle()}`}
         data={createChartData(groupedData.office)}
       />
     ) : null;
@@ -514,7 +529,7 @@ const WorkshopScoreChart = ({ reportData, selectedPhaseOption }) => {
   const sigpWorkshopChart =
     isSIGPOnly && groupedData.sigp.length > 0 ? (
       <Chart
-        title="% ĐIỂM ĐẠT - MÀU SAO SIGP"
+        title={`% ĐIỂM ĐẠT - MÀU SAO SIGP${getPhaseTitle()}`}
         data={createChartData(groupedData.sigp)}
       />
     ) : null;

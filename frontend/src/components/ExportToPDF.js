@@ -1,8 +1,15 @@
 // frontend/src/components/ExportToPDF.js
 export default class ExportToPDF {
-  constructor(month, year) {
+  constructor(
+    month,
+    year,
+    selectedPhaseOption = "month",
+    reportData = { phases: [] }
+  ) {
     this.month = month;
     this.year = year;
+    this.selectedPhaseOption = selectedPhaseOption;
+    this.reportData = reportData;
   }
 
   addPrintStyles() {
@@ -96,6 +103,23 @@ export default class ExportToPDF {
     document.getElementById("print-container")?.remove();
   }
 
+  getPhaseTitle() {
+    if (!this.selectedPhaseOption || this.selectedPhaseOption === "month") {
+      return "";
+    }
+
+    try {
+      const phaseId = this.selectedPhaseOption.split("-")[1];
+      const phase = this.reportData?.phases?.find(
+        (p) => p.id_phase === parseInt(phaseId)
+      );
+      return phase ? ` - ${phase.name_phase}` : "";
+    } catch (error) {
+      console.error("Error getting phase title:", error);
+      return "";
+    }
+  }
+
   getChartTitle(elementId) {
     // Log ID để debug
     console.log("Processing chart ID:", elementId);
@@ -108,28 +132,28 @@ export default class ExportToPDF {
     // Map chart IDs
     const titles = {
       // Main workshop score charts
-      "score-chart-xuong1": "% ĐIỂM ĐẠT - MÀU SAO XƯỞNG 1",
-      "score-chart-xuong2": "% ĐIỂM ĐẠT - MÀU SAO XƯỞNG 2",
-      "score-chart-xuong3": "% ĐIỂM ĐẠT - MÀU SAO XƯỞNG 3",
-      "score-chart-xuong4": "% ĐIỂM ĐẠT - MÀU SAO XƯỞNG 4",
-      "score-chart-support": "% ĐIỂM ĐẠT - MÀU SAO XƯỞNG CẮT, KHO TP, KHO NPL",
-      "score-chart-phongban": "% ĐIỂM ĐẠT - MÀU SAO PHÒNG BAN",
-      "score-chart-sigp": "% ĐIỂM ĐẠT - MÀU SAO SIGP",
+      "score-chart-xuong1": `% ĐIỂM ĐẠT - MÀU SAO XƯỞNG 1${this.getPhaseTitle()}`,
+      "score-chart-xuong2": `% ĐIỂM ĐẠT - MÀU SAO XƯỞNG 2${this.getPhaseTitle()}`,
+      "score-chart-xuong3": `% ĐIỂM ĐẠT - MÀU SAO XƯỞNG 3${this.getPhaseTitle()}`,
+      "score-chart-xuong4": `% ĐIỂM ĐẠT - MÀU SAO XƯỞNG 4${this.getPhaseTitle()}`,
+      "score-chart-support": `% ĐIỂM ĐẠT - MÀU SAO XƯỞNG CẮT, KHO TP, KHO NPL${this.getPhaseTitle()}`,
+      "score-chart-phongban": `% ĐIỂM ĐẠT - MÀU SAO PHÒNG BAN${this.getPhaseTitle()}`,
+      "score-chart-sigp": `% ĐIỂM ĐẠT - MÀU SAO SIGP${this.getPhaseTitle()}`,
 
       // Knockout charts
-      "knockout-chart-xuong1": "HẠNG MỤC ĐIỂM LIỆT XƯỞNG 1",
-      "knockout-chart-xuong2": "HẠNG MỤC ĐIỂM LIỆT XƯỞNG 2",
-      "knockout-chart-xuong3": "HẠNG MỤC ĐIỂM LIỆT XƯỞNG 3",
-      "knockout-chart-xuong4": "HẠNG MỤC ĐIỂM LIỆT XƯỞNG 4",
-      "knockout-chart-sigp": "HẠNG MỤC ĐIỂM LIỆT SIGP",
+      "knockout-chart-xuong1": `HẠNG MỤC ĐIỂM LIỆT XƯỞNG 1${this.getPhaseTitle()}`,
+      "knockout-chart-xuong2": `HẠNG MỤC ĐIỂM LIỆT XƯỞNG 2${this.getPhaseTitle()}`,
+      "knockout-chart-xuong3": `HẠNG MỤC ĐIỂM LIỆT XƯỞNG 3${this.getPhaseTitle()}`,
+      "knockout-chart-xuong4": `HẠNG MỤC ĐIỂM LIỆT XƯỞNG 4${this.getPhaseTitle()}`,
+      "knockout-chart-sigp": `HẠNG MỤC ĐIỂM LIỆT SIGP${this.getPhaseTitle()}`,
 
       // Workshop stats
       "green-star-chart": isSIGPOnly
-        ? "BỘ PHẬN ĐẠT SAO XANH SIGP"
-        : "BỘ PHẬN ĐẠT SAO XANH / 4 XƯỞNG",
+        ? `BỘ PHẬN ĐẠT SAO XANH SIGP${this.getPhaseTitle()}`
+        : `BỘ PHẬN ĐẠT SAO XANH / 4 XƯỞNG${this.getPhaseTitle()}`,
       "error-stats-chart": isSIGPOnly
-        ? "% HẠNG MỤC ĐIỂM LIỆT CÁC BỘ PHẬN SIGP"
-        : "% HẠNG MỤC ĐIỂM LIỆT CÁC BỘ PHẬN / 4 XƯỞNG",
+        ? `% HẠNG MỤC ĐIỂM LIỆT CÁC BỘ PHẬN SIGP${this.getPhaseTitle()}`
+        : `% HẠNG MỤC ĐIỂM LIỆT CÁC BỘ PHẬN / 4 XƯỞNG${this.getPhaseTitle()}`,
     };
 
     return titles[elementId] || elementId;

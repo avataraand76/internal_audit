@@ -781,7 +781,12 @@ export default function MonthlyReportPage() {
     };
 
     try {
-      const pdfExporter = new ExportToPDF(selectedMonth, year);
+      const pdfExporter = new ExportToPDF(
+        selectedMonth,
+        year,
+        selectedPhaseOption,
+        reportData
+      );
       await pdfExporter.generatePdf(refs);
     } catch (error) {
       console.error("Error exporting PDF:", error);
