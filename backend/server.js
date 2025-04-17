@@ -3017,7 +3017,7 @@ async function getAllPhases() {
 }
 
 // Hàm format dữ liệu báo cáo cho Google Sheets
-async function formatReportDataForSheet(month, year, allPhases) {
+async function formatReportDataForSheetData(month, year, allPhases) {
   try {
     // 1. Kiểm tra phases
     if (!allPhases || allPhases.length === 0) {
@@ -3419,7 +3419,7 @@ async function updateGoogleSheetData() {
     });
 
     // Lấy dữ liệu cho tháng có nhiều phases nhất đầu tiên để có headers chuẩn
-    const templateData = await formatReportDataForSheet(
+    const templateData = await formatReportDataForSheetData(
       maxPhaseMonth,
       maxPhaseYear,
       allPhases
@@ -3430,7 +3430,7 @@ async function updateGoogleSheetData() {
 
     // Sau đó lấy dữ liệu cho các tháng còn lại
     for (const date of availableDates) {
-      const formattedData = await formatReportDataForSheet(
+      const formattedData = await formatReportDataForSheetData(
         date.month,
         date.year,
         allPhases
@@ -3527,11 +3527,289 @@ async function updateGoogleSheetData() {
   }
 }
 
-// Thiết lập interval để chạy cập nhật mỗi 30 phút
-setInterval(updateGoogleSheetData, 30 * 60 * 1000);
+// Hàm format dữ liệu báo cáo chi tiết cho Google Sheets
+async function formatReportDataForSheetDetails(month, year, allPhases) {
+  try {
+    // 1. Kiểm tra phases
+    if (!allPhases || allPhases.length === 0) {
+      console.log("No phases provided");
+      return {
+        headers: [],
+        data: [],
+      };
+    }
 
-// Chạy lần đầu khi khởi động server
+    // Lọc phases cho tháng hiện tại ngay từ đầu
+    const monthPhases = allPhases
+      .filter((phase) => phase.phase_month === month)
+      .sort((a, b) => a.phase_order - b.phase_order);
+
+    // 2. Lấy dữ liệu báo cáo
+    const detailsQuery = `
+      SELECT 
+        p.id_phase,
+        p.name_phase,
+        w.name_workshop,
+        d.name_department,
+        d.id_department,
+        (
+          SELECT COUNT(*) 
+          FROM tb_inactive_department 
+          WHERE id_phase = p.id_phase 
+          AND id_department = d.id_department 
+          AND is_inactive = 1
+        ) as is_inactive,
+        GROUP_CONCAT(DISTINCT c.codename SEPARATOR '||') AS codename
+      FROM 
+        tb_phase p
+        CROSS JOIN tb_department d
+        JOIN tb_workshop w ON d.id_workshop = w.id_workshop
+        LEFT JOIN tb_phase_details pd ON p.id_phase = pd.id_phase 
+          AND pd.id_department = d.id_department
+          AND pd.is_fail = 1
+        LEFT JOIN tb_criteria c ON pd.id_criteria = c.id_criteria
+      WHERE 
+        MONTH(p.date_recorded) = ?
+        AND YEAR(p.date_recorded) = ?
+      GROUP BY 
+        p.id_phase, d.id_department
+      ORDER BY 
+        w.id_workshop, d.id_department, p.date_recorded ASC
+    `;
+
+    const [results] = await new Promise((resolve, reject) => {
+      pool.query(detailsQuery, [month, year], (err, results) => {
+        if (err) reject(err);
+        else resolve([results]);
+      });
+    });
+
+    // 3. Tạo cấu trúc dữ liệu cho từng department
+    const departmentData = {};
+
+    results.forEach((row) => {
+      const deptKey = `${row.name_workshop}-${row.name_department}`;
+
+      // Khởi tạo department nếu chưa có
+      if (!departmentData[deptKey]) {
+        departmentData[deptKey] = {
+          month: month,
+          year: year,
+          workshop: row.name_workshop,
+          department: row.name_department,
+          phases: {},
+        };
+      }
+
+      // Tách và sắp xếp các mã lỗi
+      if (row.codename) {
+        departmentData[deptKey].phases[row.name_phase] = row.codename
+          .split("||")
+          .sort();
+      }
+    });
+
+    // 4. Format dữ liệu cho Google Sheet
+    const sheetData = [];
+
+    // Format dữ liệu cho từng department
+    Object.values(departmentData).forEach((dept) => {
+      // Tìm số lượng lỗi tối đa trong các phase
+      let maxErrors = 0;
+      Object.values(dept.phases).forEach((errors) => {
+        if (errors && errors.length > maxErrors) maxErrors = errors.length;
+      });
+
+      // Nếu không có lỗi, tạo một hàng trống
+      if (maxErrors === 0) {
+        const row = [dept.month, dept.year, dept.workshop, dept.department];
+        monthPhases.forEach(() => row.push(""));
+        sheetData.push(row);
+        return;
+      }
+
+      // Tạo các hàng cho từng lỗi
+      for (let i = 0; i < maxErrors; i++) {
+        const row = [dept.month, dept.year, dept.workshop, dept.department];
+
+        monthPhases.forEach((phase) => {
+          const errors = dept.phases[phase.name_phase] || [];
+          row.push(errors[i] || "");
+        });
+
+        sheetData.push(row);
+      }
+    });
+
+    // 5. Tạo headers
+    const headers = ["Tháng", "Năm", "Xưởng/Phòng ban", "Bộ phận"];
+
+    monthPhases.forEach((_, index) => {
+      headers.push(`Lỗi lần ${index + 1}`);
+    });
+
+    return {
+      headers: headers,
+      data: sheetData,
+    };
+  } catch (error) {
+    console.error(
+      `Error formatting details data for month ${month}/${year}:`,
+      error
+    );
+    return {
+      headers: [],
+      data: [],
+    };
+  }
+}
+
+// Hàm cập nhật Google Sheet Details
+async function updateGoogleSheetDetails() {
+  try {
+    // Check DNS resolution before proceeding
+    const canResolve = await new Promise((resolve) => {
+      dns.resolve("sheets.googleapis.com", (err) => {
+        resolve(!err);
+      });
+    });
+
+    if (!canResolve) {
+      console.error("DNS resolution failed, retrying in 30 seconds...");
+      setTimeout(updateGoogleSheetDetails, 30000);
+      return;
+    }
+
+    // Lấy tất cả các phases trước
+    const allPhases = await getAllPhases();
+
+    // Lấy tất cả các tháng và năm có sẵn
+    const availableDates = await getAllAvailableMonthsAndYears();
+
+    if (!availableDates || availableDates.length === 0) {
+      console.log("No dates found in database");
+      return;
+    }
+
+    // Sắp xếp availableDates theo thứ tự cũ đến mới
+    availableDates.sort((a, b) => {
+      if (a.year !== b.year) {
+        return a.year - b.year;
+      }
+      return a.month - b.month;
+    });
+
+    // Tìm tháng có nhiều phases nhất để làm chuẩn cho headers
+    let maxPhaseCount = 0;
+    let maxPhaseMonth = null;
+    let maxPhaseYear = null;
+
+    availableDates.forEach((date) => {
+      const monthPhases = allPhases.filter(
+        (phase) => phase.phase_month === date.month
+      );
+      if (monthPhases.length > maxPhaseCount) {
+        maxPhaseCount = monthPhases.length;
+        maxPhaseMonth = date.month;
+        maxPhaseYear = date.year;
+      }
+    });
+
+    // Lấy dữ liệu cho tháng có nhiều phases nhất đầu tiên để có headers chuẩn
+    const templateData = await formatReportDataForSheetDetails(
+      maxPhaseMonth,
+      maxPhaseYear,
+      allPhases
+    );
+
+    let allData = [];
+    const headers = templateData.headers;
+
+    // Sau đó lấy dữ liệu cho các tháng còn lại
+    for (const date of availableDates) {
+      const formattedData = await formatReportDataForSheetDetails(
+        date.month,
+        date.year,
+        allPhases
+      );
+
+      if (
+        formattedData &&
+        formattedData.data &&
+        formattedData.data.length > 0
+      ) {
+        // Chuẩn hóa dữ liệu theo template headers
+        const normalizedData = formattedData.data.map((row) => {
+          const newRow = new Array(headers.length).fill("");
+
+          // Copy tất cả các cột
+          for (let i = 0; i < row.length; i++) {
+            newRow[i] = row[i];
+          }
+
+          return newRow;
+        });
+
+        allData = [...allData, ...normalizedData];
+      }
+    }
+
+    if (allData.length === 0) {
+      console.log("No details data to update");
+      return;
+    }
+
+    // Kết nối với Google Sheet
+    const doc = await initGoogleSheet();
+    const detailsSheet = doc.sheetsById[134954492];
+
+    if (!detailsSheet) {
+      throw new Error("Details sheet not found");
+    }
+
+    // Xóa dữ liệu cũ
+    await detailsSheet.clear();
+
+    // Cập nhật headers
+    await detailsSheet.setHeaderRow(headers);
+
+    // Convert data theo định dạng của headers
+    const rows = allData.map((row) => {
+      const obj = {};
+      headers.forEach((header, index) => {
+        obj[header] = row[index] || ""; // Thêm giá trị mặc định là chuỗi rỗng
+      });
+      return obj;
+    });
+
+    // Thêm rows vào sheet
+    await detailsSheet.addRows(rows);
+
+    const totalRows = rows.length;
+    const sheetTitle = detailsSheet.title || "Unknown";
+    console.log(
+      `Sheet "${sheetTitle}" updated successfully with ${totalRows} rows at ${moment().format(
+        "HH:mm:ss DD/MM/YYYY"
+      )}`
+    );
+  } catch (error) {
+    console.error("Error updating Google Sheet Details:", error);
+    if (error.code === "EAI_AGAIN" || error.code === "ENOTFOUND") {
+      console.log("Network error occurred, retrying in 1 minute...");
+      setTimeout(updateGoogleSheetDetails, 60000);
+    }
+  }
+}
+
+// Thiết lập interval để chạy cập nhật mỗi 30 phút cho cả hai sheet
+setInterval(() => {
+  updateGoogleSheetData();
+  updateGoogleSheetDetails();
+}, 30 * 60 * 1000);
+
+// Chạy lần đầu khi khởi động server cho cả hai sheet
 updateGoogleSheetData();
+updateGoogleSheetDetails();
 //////////upload to gg sheet to power bi//////////
 
 const PORT = process.env.PORT;
