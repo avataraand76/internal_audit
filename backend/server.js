@@ -3175,14 +3175,30 @@ async function formatReportDataForSheet(month, year, allPhases) {
 
       // Chỉ thêm dữ liệu khi department hoạt động
       if (!row.is_inactive) {
+        // Xác định sao tuần dựa trên điểm số và điểm liệt
+        let weekStar = "";
+        if (
+          row.score_percentage !== null &&
+          row.score_percentage !== undefined
+        ) {
+          if (row.has_red_star === 1) {
+            weekStar = "Sao đỏ";
+          } else if (row.score_percentage >= 80) {
+            weekStar = "Sao xanh";
+          } else {
+            weekStar = "Sao đỏ";
+          }
+        }
+
         departmentData[deptKey].phases[row.name_phase] = {
           failedCount: row.failed_count,
-          deductedPoints: row.deducted_points, // Thêm deductedPoints vào đây
+          deductedPoints: row.deducted_points,
           scorePercentage: row.score_percentage,
           has_red_star: row.has_red_star === 1,
           knockoutTypes: row.knockout_types
             ? row.knockout_types.split("||")
             : [],
+          weekStar: weekStar,
         };
       }
     });
@@ -3249,6 +3265,7 @@ async function formatReportDataForSheet(month, year, allPhases) {
             deductedPoints: "",
             scorePercentage: "",
             knockoutTypes: [],
+            weekStar: "",
           };
 
           row.push(
@@ -3256,6 +3273,7 @@ async function formatReportDataForSheet(month, year, allPhases) {
             phaseData.scorePercentage !== ""
               ? `${phaseData.scorePercentage}%`
               : "",
+            phaseData.weekStar,
             ""
           );
         });
@@ -3291,15 +3309,17 @@ async function formatReportDataForSheet(month, year, allPhases) {
               deductedPoints: "",
               scorePercentage: "",
               knockoutTypes: [],
+              weekStar: "",
             };
 
             row.push(
-              i === 0 ? phaseData.deductedPoints.toString() : "", // Sử dụng deductedPoints thay vì failedCount
+              i === 0 ? phaseData.deductedPoints.toString() : "",
               i === 0
                 ? phaseData.scorePercentage !== ""
                   ? `${phaseData.scorePercentage}%`
                   : ""
                 : "",
+              i === 0 ? phaseData.weekStar : "",
               phaseData.knockoutTypes[i] || ""
             );
           });
@@ -3319,7 +3339,7 @@ async function formatReportDataForSheet(month, year, allPhases) {
       "Điểm tối đa",
       // 2. Thông tin tổng kết
       "Tổng điểm đạt (%)",
-      "Xếp loại",
+      "Sao tháng",
       "Tỉ lệ sao xanh (%)",
       "Tỉ lệ sao đỏ (%)",
     ];
@@ -3329,6 +3349,7 @@ async function formatReportDataForSheet(month, year, allPhases) {
       headers.push(
         `Tổng điểm trừ L${index + 1}`,
         `% Điểm đạt L${index + 1}`,
+        `Sao tuần L${index + 1}`,
         `Hạng mục Điểm liệt L${index + 1}`
       );
     });
@@ -3347,7 +3368,7 @@ async function formatReportDataForSheet(month, year, allPhases) {
 }
 
 // Hàm cập nhật Google Sheet
-async function updateGoogleSheet() {
+async function updateGoogleSheetData() {
   try {
     // Check DNS resolution before proceeding
     const canResolve = await new Promise((resolve) => {
@@ -3358,7 +3379,7 @@ async function updateGoogleSheet() {
 
     if (!canResolve) {
       console.error("DNS resolution failed, retrying in 30 seconds...");
-      setTimeout(updateGoogleSheet, 30000);
+      setTimeout(updateGoogleSheetData, 30000);
       return;
     }
 
@@ -3434,16 +3455,17 @@ async function updateGoogleSheet() {
             (phase) => phase.phase_month === date.month
           ).length;
 
-          // Copy dữ liệu phases - 3 cột cho mỗi phase
+          // Copy dữ liệu phases - 4 cột cho mỗi phase
           for (let i = 0; i < currentMonthPhases; i++) {
             // index bắt đầu từ vị trí sau cột tổng kết
             const baseIndex = 9; // 5 cột thông tin + 4 cột tổng kết
-            const sourceIndex = 9 + i * 3; // Bắt đầu từ sau các cột tổng kết
+            const sourceIndex = 9 + i * 4; // Bắt đầu từ sau các cột tổng kết, mỗi phase có 4 cột
 
-            // Copy 3 cột của mỗi phase (điểm trừ, điểm đạt, điểm liệt)
-            newRow[baseIndex + i * 3] = row[sourceIndex];
-            newRow[baseIndex + i * 3 + 1] = row[sourceIndex + 1];
-            newRow[baseIndex + i * 3 + 2] = row[sourceIndex + 2];
+            // Copy 4 cột của mỗi phase (điểm trừ, điểm đạt, sao tuần, điểm liệt)
+            newRow[baseIndex + i * 4] = row[sourceIndex]; // Điểm trừ
+            newRow[baseIndex + i * 4 + 1] = row[sourceIndex + 1]; // Điểm đạt
+            newRow[baseIndex + i * 4 + 2] = row[sourceIndex + 2]; // Sao tuần
+            newRow[baseIndex + i * 4 + 3] = row[sourceIndex + 3]; // Điểm liệt
           }
 
           return newRow;
@@ -3480,7 +3502,7 @@ async function updateGoogleSheet() {
     const rows = allData.map((row) => {
       const obj = {};
       headers.forEach((header, index) => {
-        obj[header] = row[index];
+        obj[header] = row[index] || ""; // Thêm giá trị mặc định là chuỗi rỗng
       });
       return obj;
     });
@@ -3489,8 +3511,9 @@ async function updateGoogleSheet() {
     await sheet.addRows(rows);
 
     const totalRows = rows.length;
+    const sheetTitle = sheet.title || "Unknown";
     console.log(
-      `Sheet updated successfully with ${totalRows} rows at ${moment().format(
+      `Sheet "${sheetTitle}" updated successfully with ${totalRows} rows at ${moment().format(
         "HH:mm:ss DD/MM/YYYY"
       )}`
     );
@@ -3499,16 +3522,16 @@ async function updateGoogleSheet() {
     // Retry after 1 minute if it's a network error
     if (error.code === "EAI_AGAIN" || error.code === "ENOTFOUND") {
       console.log("Network error occurred, retrying in 1 minute...");
-      setTimeout(updateGoogleSheet, 60000);
+      setTimeout(updateGoogleSheetData, 60000);
     }
   }
 }
 
 // Thiết lập interval để chạy cập nhật mỗi 30 phút
-setInterval(updateGoogleSheet, 30 * 60 * 1000);
+setInterval(updateGoogleSheetData, 30 * 60 * 1000);
 
 // Chạy lần đầu khi khởi động server
-updateGoogleSheet();
+updateGoogleSheetData();
 //////////upload to gg sheet to power bi//////////
 
 const PORT = process.env.PORT;
