@@ -1746,48 +1746,6 @@ app.get("/available-dates", (req, res) => {
   });
 });
 
-// Endpoint để lấy số lượng lỗi theo category
-app.get("/error-counts/:phaseId/:departmentId", (req, res) => {
-  const { phaseId, departmentId } = req.params;
-
-  const query = `
-    SELECT 
-      cat.id_category,
-      cat.name_category,
-      COALESCE(error_counts.error_count, 0) as error_count
-    FROM tb_category cat
-    LEFT JOIN (
-      SELECT 
-        c.id_category,
-        COUNT(*) as error_count
-      FROM tb_phase_details pd
-      JOIN tb_criteria c ON pd.id_criteria = c.id_criteria
-      WHERE pd.id_phase = ?
-        AND pd.id_department = ?
-        AND pd.is_fail = 1
-      GROUP BY c.id_category
-    ) error_counts ON cat.id_category = error_counts.id_category
-    WHERE cat.id_category IN (1, 2, 3, 4, 5, 6)  -- Chỉ lấy các category cần thiết
-    ORDER BY cat.id_category
-  `;
-
-  pool.query(query, [phaseId, departmentId], (err, results) => {
-    if (err) {
-      console.error("Error fetching error counts:", err);
-      res.status(500).json({ error: "Error fetching error counts" });
-      return;
-    }
-
-    // Convert results to object format
-    const errorCounts = results.reduce((acc, row) => {
-      acc[row.name_category] = row.error_count;
-      return acc;
-    }, {});
-
-    res.json(errorCounts);
-  });
-});
-
 ///////////upload ảnh gg drive////////////
 const FOLDER_ID = process.env.GOOGLE_DRIVE_FOLDER_ID;
 // Multer config
@@ -2845,6 +2803,120 @@ app.get("/get-phase-details-images/:phaseId/:departmentId", (req, res) => {
     });
 
     res.json(violationImages);
+  });
+});
+
+// Endpoint để lấy số lượng lỗi theo category
+app.get("/error-counts/:phaseId/:departmentId", (req, res) => {
+  const { phaseId, departmentId } = req.params;
+
+  const query = `
+    SELECT 
+      cat.id_category,
+      cat.name_category,
+      COALESCE(error_counts.error_count, 0) as error_count
+    FROM tb_category cat
+    LEFT JOIN (
+      SELECT 
+        c.id_category,
+        COUNT(*) as error_count
+      FROM tb_phase_details pd
+      JOIN tb_criteria c ON pd.id_criteria = c.id_criteria
+      WHERE pd.id_phase = ?
+        AND pd.id_department = ?
+        AND pd.is_fail = 1
+      GROUP BY c.id_category
+    ) error_counts ON cat.id_category = error_counts.id_category
+    WHERE cat.id_category IN (1, 2, 3, 4, 5, 6)  -- Chỉ lấy các category cần thiết
+    ORDER BY cat.id_category
+  `;
+
+  pool.query(query, [phaseId, departmentId], (err, results) => {
+    if (err) {
+      console.error("Error fetching error counts:", err);
+      res.status(500).json({ error: "Error fetching error counts" });
+      return;
+    }
+
+    // Convert results to object format
+    const errorCounts = results.reduce((acc, row) => {
+      acc[row.name_category] = row.error_count;
+      return acc;
+    }, {});
+
+    res.json(errorCounts);
+  });
+});
+
+// Get top 10 most frequent errors in a month/phase
+app.get("/top-errors/:month/:year", (req, res) => {
+  const { month, year } = req.params;
+  const { phaseId, workshopType } = req.query;
+
+  let query = `
+    WITH error_counts AS (
+      SELECT 
+        c.id_criteria,
+        c.codename,
+        c.name_criteria,
+        cat.name_category,
+        COUNT(*) as error_count,
+        GROUP_CONCAT(DISTINCT d.name_department) as departments
+      FROM tb_phase_details pd
+      JOIN tb_department d ON pd.id_department = d.id_department
+      JOIN tb_workshop w ON d.id_workshop = w.id_workshop
+      JOIN tb_criteria c ON pd.id_criteria = c.id_criteria
+      JOIN tb_category cat ON c.id_category = cat.id_category
+      JOIN tb_phase p ON pd.id_phase = p.id_phase
+      WHERE MONTH(p.date_recorded) = ? 
+      AND YEAR(p.date_recorded) = ?
+      AND pd.is_fail = 1
+      ${phaseId ? "AND pd.id_phase = ?" : ""}
+      ${
+        workshopType === "SIGP"
+          ? "AND w.name_workshop = 'SIGP'"
+          : workshopType === "VLH"
+          ? "AND w.name_workshop != 'SIGP'"
+          : ""
+      }
+      GROUP BY c.id_criteria
+    ),
+    total_errors AS (
+      SELECT SUM(error_count) as total_count
+      FROM error_counts
+    )
+    SELECT 
+      ec.*,
+      ec.error_count * 100.0 / te.total_count as error_rate
+    FROM error_counts ec
+    CROSS JOIN total_errors te
+    ORDER BY ec.error_count DESC
+    LIMIT 10
+  `;
+
+  const queryParams = [month, year];
+  if (phaseId) {
+    queryParams.push(phaseId);
+  }
+
+  pool.query(query, queryParams, (err, results) => {
+    if (err) {
+      console.error("Error fetching top errors:", err);
+      res.status(500).json({ error: "Error fetching top errors" });
+      return;
+    }
+
+    if (!results || results.length === 0) {
+      return res.json([]);
+    }
+
+    const formattedResults = results.map((result) => ({
+      ...result,
+      departments: result.departments ? result.departments.split(",") : [],
+      error_rate: parseFloat(result.error_rate).toFixed(1),
+    }));
+
+    res.json(formattedResults);
   });
 });
 //////////report page//////////

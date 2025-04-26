@@ -32,6 +32,7 @@ import { styled } from "@mui/material/styles";
 import ScorePercentageChart from "../components/ScorePercentageChart";
 import KnockoutStatsChart from "../components/KnockoutStatsChart";
 import WorkshopStatisticsChart from "../components/WorkshopStatisticsChart";
+import TopErrorsChart from "../components/TopErrorsChart";
 import ViolationImages from "../components/ViolationImages";
 import Header from "../components/Header";
 import NavigationBubble from "../components/NavigationBubble";
@@ -210,6 +211,7 @@ export default function MonthlyReportPage() {
   const knockoutChartRef = useRef(null);
   const workshopStatsRef = useRef(null);
   const imagesRef = useRef(null);
+  const topErrorsRef = useRef(null);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [showOnlySIGP, setShowOnlySIGP] = useState(false);
@@ -778,6 +780,7 @@ export default function MonthlyReportPage() {
       knockoutChartRef,
       workshopStatsRef,
       imagesRef,
+      topErrorsRef,
     };
 
     try {
@@ -1844,6 +1847,16 @@ export default function MonthlyReportPage() {
               />
             </Box>
 
+            <Box ref={topErrorsRef}>
+              <TopErrorsChart
+                month={selectedMonth}
+                year={year}
+                reportData={reportData}
+                selectedPhaseOption={selectedPhaseOption}
+                showOnlySIGP={showOnlySIGP}
+              />
+            </Box>
+
             <Box ref={imagesRef}>
               <ViolationImages
                 reportData={
@@ -1868,6 +1881,7 @@ export default function MonthlyReportPage() {
             knockoutChartRef,
             workshopStatsRef,
             imagesRef,
+            topErrorsRef,
           }}
         />
 

@@ -13,6 +13,7 @@ import {
 import {
   TableChart,
   BarChart,
+  PieChart,
   Image,
   KeyboardArrowUp,
   Menu,
@@ -95,6 +96,12 @@ const NavigationBubble = ({ scrollRefs }) => {
       label: "Thống kê 4 xưởng",
       onClick: () => scrollToRef(scrollRefs.workshopStatsRef),
       color: theme.palette.info.main,
+    },
+    {
+      icon: <PieChart />,
+      label: "Thống kê top 10 lỗi",
+      onClick: () => scrollToRef(scrollRefs.topErrorsRef),
+      color: theme.palette.primary.light,
     },
     {
       icon: <Image />,

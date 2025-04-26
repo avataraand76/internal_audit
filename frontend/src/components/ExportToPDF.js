@@ -154,6 +154,11 @@ export default class ExportToPDF {
       "error-stats-chart": isSIGPOnly
         ? `% HẠNG MỤC ĐIỂM LIỆT CÁC BỘ PHẬN SIGP${this.getPhaseTitle()}`
         : `% HẠNG MỤC ĐIỂM LIỆT CÁC BỘ PHẬN / 4 XƯỞNG${this.getPhaseTitle()}`,
+
+      // Top errors chart
+      "top-errors-chart": isSIGPOnly
+        ? `TOP 10 LỖI SIGP${this.getPhaseTitle()}`
+        : `TOP 10 LỖI${this.getPhaseTitle()}`,
     };
 
     return titles[elementId] || elementId;
@@ -204,6 +209,7 @@ export default class ExportToPDF {
       ...refs.workshopStatsRef.current.querySelectorAll(
         ".MuiCard-root, .MuiPaper-root"
       ),
+      ...refs.topErrorsRef.current.querySelectorAll(".MuiPaper-root"),
     ];
 
     // Capture Score Charts (6 charts)
@@ -236,6 +242,18 @@ export default class ExportToPDF {
     );
     for (const chart of workshopCharts) {
       const chartId = chart.dataset.chartId || "workshop-chart";
+      const chartPage = await this.captureChart(
+        chart,
+        this.getChartTitle(chartId)
+      );
+      if (chartPage) container.appendChild(chartPage);
+    }
+
+    // Capture Top Errors Chart if ref exists
+    const topErrorsChart =
+      refs.topErrorsRef.current.querySelectorAll(".MuiPaper-root");
+    for (const chart of topErrorsChart) {
+      const chartId = chart.dataset.chartId || "top-errors-chart";
       const chartPage = await this.captureChart(
         chart,
         this.getChartTitle(chartId)
@@ -287,6 +305,7 @@ export default class ExportToPDF {
       "scoreChartRef",
       "knockoutChartRef",
       "workshopStatsRef",
+      "topErrorsRef",
     ];
     return requiredRefs.every((ref) => refs[ref]?.current);
   }

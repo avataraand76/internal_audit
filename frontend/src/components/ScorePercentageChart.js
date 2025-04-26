@@ -46,8 +46,8 @@ const Chart = ({ title, data }) => {
     chartId += "phongban";
   }
 
-  console.log("Chart title:", title); // Debug log
-  console.log("Chart ID:", chartId); // Debug log
+  // console.log("Chart title:", title); // Debug log
+  // console.log("Chart ID:", chartId); // Debug log
 
   const chartData = {
     labels: data.map((item) => item.name),
