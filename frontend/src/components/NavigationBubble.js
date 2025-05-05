@@ -81,27 +81,44 @@ const NavigationBubble = ({ scrollRefs }) => {
     },
     {
       icon: <BarChart />,
-      label: "Thống kê % điểm đạt",
+      label: "Biểu đồ thống kê % điểm đạt",
       onClick: () => scrollToRef(scrollRefs.scoreChartRef),
       color: theme.palette.success.main,
     },
     {
-      icon: <BarChart />,
-      label: "Thống kê điểm liệt",
+      icon: (
+        <Box
+          sx={{
+            transform: "rotate(90deg)", // Xoay 90 độ
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <BarChart />
+        </Box>
+      ),
+      label: "Biểu đồ thống kê điểm liệt",
       onClick: () => scrollToRef(scrollRefs.knockoutChartRef),
       color: theme.palette.warning.main,
     },
     {
       icon: <BarChart />,
-      label: "Thống kê 4 xưởng",
+      label: "Biểu đồ thống kê 4 xưởng",
       onClick: () => scrollToRef(scrollRefs.workshopStatsRef),
       color: theme.palette.info.main,
     },
     {
       icon: <PieChart />,
-      label: "Thống kê top 10 lỗi",
+      label: "Biểu đồ thống kê top 10 lỗi",
       onClick: () => scrollToRef(scrollRefs.topErrorsRef),
       color: theme.palette.primary.light,
+    },
+    {
+      icon: <BarChart />,
+      label: "Biểu đồ thống kê tổng hợp điểm các bộ phận",
+      onClick: () => scrollToRef(scrollRefs.compareMonthsRef),
+      color: theme.palette.secondary.light,
     },
     {
       icon: <Image />,

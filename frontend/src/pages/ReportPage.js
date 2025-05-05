@@ -33,6 +33,7 @@ import ScorePercentageChart from "../components/ScorePercentageChart";
 import KnockoutStatsChart from "../components/KnockoutStatsChart";
 import WorkshopStatisticsChart from "../components/WorkshopStatisticsChart";
 import TopErrorsChart from "../components/TopErrorsChart";
+import CompareMonthsChart from "../components/CompareMonthsChart";
 import ViolationImages from "../components/ViolationImages";
 import Header from "../components/Header";
 import NavigationBubble from "../components/NavigationBubble";
@@ -212,11 +213,13 @@ export default function MonthlyReportPage() {
   const workshopStatsRef = useRef(null);
   const imagesRef = useRef(null);
   const topErrorsRef = useRef(null);
+  const compareMonthsRef = useRef(null);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [showOnlySIGP, setShowOnlySIGP] = useState(false);
   const [selectedPhaseOption, setSelectedPhaseOption] = useState("month");
   const [isPhaseChanging, setIsPhaseChanging] = useState(false);
+  const [previousMonthData, setPreviousMonthData] = useState(null);
 
   // Lấy tham số tháng và năm từ URL
   const { month: urlMonth, year: urlYear } = useParams();
@@ -594,6 +597,69 @@ export default function MonthlyReportPage() {
     }
   }, [reportData, filteredWorkshops, calculateErrorCounts]);
 
+  // Add function to fetch previous month data
+  const fetchPreviousMonthData = useCallback(async () => {
+    try {
+      // Calculate previous month and year
+      let prevMonth = parseInt(selectedMonth) - 1;
+      let prevYear = parseInt(year);
+      if (prevMonth === 0) {
+        prevMonth = 12;
+        prevYear--;
+      }
+
+      const reportResponse = await axios.get(
+        `${API_URL}/monthly-report/${prevMonth}/${prevYear}`
+      );
+
+      if (
+        !reportResponse.data.phases?.length ||
+        !reportResponse.data.workshops?.length
+      ) {
+        setPreviousMonthData(null);
+        return;
+      }
+
+      // Fetch inactive departments data for each phase
+      const inactiveDepartmentsPromises = reportResponse.data.phases.map(
+        (phase) =>
+          axios.get(`${API_URL}/inactive-departments/${phase.id_phase}`)
+      );
+      const inactiveDepartmentsResponses = await Promise.all(
+        inactiveDepartmentsPromises
+      );
+
+      // Create map of inactive departments for each phase
+      const inactiveDepartmentsMap = {};
+      inactiveDepartmentsResponses.forEach((response, index) => {
+        const phaseId = reportResponse.data.phases[index].id_phase;
+        inactiveDepartmentsMap[phaseId] = response.data.reduce((acc, dept) => {
+          acc[dept.id_department] = dept.is_inactive;
+          return acc;
+        }, {});
+      });
+
+      // Add inactive info to report data
+      const enrichedData = {
+        ...reportResponse.data,
+        inactiveDepartments: inactiveDepartmentsMap,
+      };
+
+      const sortedData = sortReportData(enrichedData);
+      setPreviousMonthData(sortedData);
+    } catch (error) {
+      console.error("Error fetching previous month data:", error);
+      setPreviousMonthData(null);
+    }
+  }, [selectedMonth, year, sortReportData]);
+
+  // Add useEffect to fetch previous month data when current month data changes
+  useEffect(() => {
+    if (reportData) {
+      fetchPreviousMonthData();
+    }
+  }, [reportData, fetchPreviousMonthData]);
+
   if (loading) {
     return (
       <Box sx={{ flexGrow: 1 }}>
@@ -781,6 +847,7 @@ export default function MonthlyReportPage() {
       workshopStatsRef,
       imagesRef,
       topErrorsRef,
+      compareMonthsRef,
     };
 
     try {
@@ -1857,6 +1924,27 @@ export default function MonthlyReportPage() {
               />
             </Box>
 
+            <Box ref={compareMonthsRef}>
+              <CompareMonthsChart
+                reportData={
+                  showOnlySIGP
+                    ? { ...reportData, workshops: filteredWorkshops }
+                    : reportData
+                }
+                selectedPhaseOption={selectedPhaseOption}
+                previousMonthData={
+                  showOnlySIGP && previousMonthData
+                    ? {
+                        ...previousMonthData,
+                        workshops: previousMonthData.workshops.filter(
+                          (w) => w.workshopName === "SIGP"
+                        ),
+                      }
+                    : previousMonthData
+                }
+              />
+            </Box>
+
             <Box ref={imagesRef}>
               <ViolationImages
                 reportData={
@@ -1882,6 +1970,7 @@ export default function MonthlyReportPage() {
             workshopStatsRef,
             imagesRef,
             topErrorsRef,
+            compareMonthsRef,
           }}
         />
 
