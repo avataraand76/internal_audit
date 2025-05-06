@@ -159,6 +159,11 @@ export default class ExportToPDF {
       "top-errors-chart": isSIGPOnly
         ? `TOP 10 LỖI SIGP${this.getPhaseTitle()}`
         : `TOP 10 LỖI${this.getPhaseTitle()}`,
+
+      // Compare Months Chart
+      "compare-months-chart": isSIGPOnly
+        ? `SO SÁNH ĐIỂM CÁC BỘ PHẬN SIGP${this.getPhaseTitle()}`
+        : `SO SÁNH ĐIỂM CÁC BỘ PHẬN / 4 XƯỞNG${this.getPhaseTitle()}`,
     };
 
     return titles[elementId] || elementId;
@@ -259,6 +264,39 @@ export default class ExportToPDF {
         this.getChartTitle(chartId)
       );
       if (chartPage) container.appendChild(chartPage);
+    }
+
+    // Capture Compare Months Chart with comparison mode
+    if (refs.compareMonthsRef.current) {
+      // Tìm nút "So sánh tháng trước"
+      const compareButton =
+        refs.compareMonthsRef.current.querySelector("button");
+      if (compareButton) {
+        // Kiểm tra nếu chưa bật chế độ so sánh thì click nút
+        const isComparing = compareButton.textContent.includes("Ẩn so sánh");
+        if (!isComparing) {
+          compareButton.click();
+        }
+
+        // Đợi một chút để chart cập nhật
+        await new Promise((resolve) => setTimeout(resolve, 500));
+
+        // Capture chart
+        const chart =
+          refs.compareMonthsRef.current.querySelector(".MuiPaper-root");
+        if (chart) {
+          const chartPage = await this.captureChart(
+            chart,
+            this.getChartTitle("compare-months-chart")
+          );
+          if (chartPage) container.appendChild(chartPage);
+        }
+
+        // Trả lại trạng thái ban đầu nếu đã thay đổi
+        if (!isComparing) {
+          compareButton.click();
+        }
+      }
     }
 
     document.body.appendChild(container);
