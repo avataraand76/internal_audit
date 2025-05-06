@@ -465,7 +465,17 @@ export default function MonthlyReportPage() {
   const handleMonthChange = (event) => {
     const newMonth = event.target.value;
     setSelectedMonth(newMonth);
+    // Reset phase selection to "month" when changing month
+    setSelectedPhaseOption("month");
     navigate(`/report/${newMonth}/${year}`);
+  };
+
+  // Also add reset when changing year
+  const handleYearChange = (e) => {
+    const newYear = e.target.value;
+    // Reset phase selection to "month" when changing year
+    setSelectedPhaseOption("month");
+    navigate(`/report/${selectedMonth}/${newYear}`);
   };
 
   const handlePhaseOptionChange = async (option) => {
@@ -761,10 +771,7 @@ export default function MonthlyReportPage() {
                   >
                     <Select
                       value={year}
-                      onChange={(e) => {
-                        const newYear = e.target.value;
-                        navigate(`/report/${selectedMonth}/${newYear}`);
-                      }}
+                      onChange={handleYearChange}
                       size="small"
                       sx={{ fontWeight: "bold" }}
                     >
@@ -937,10 +944,7 @@ export default function MonthlyReportPage() {
                 >
                   <Select
                     value={year}
-                    onChange={(e) => {
-                      const newYear = e.target.value;
-                      navigate(`/report/${selectedMonth}/${newYear}`);
-                    }}
+                    onChange={handleYearChange}
                     size="small"
                     sx={{ fontWeight: "bold" }}
                   >

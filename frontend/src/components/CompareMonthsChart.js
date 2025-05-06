@@ -69,10 +69,10 @@ const CompareMonthsChart = ({
   };
 
   // Helper function to calculate average score for a dataset
-  const calculateAverageScore = (data) => {
+  const calculateAverageScore = (data, selectedPhase = null) => {
     if (!data || !data.workshops) return null;
 
-    // Lọc chỉ lấy workshop theo mode hiện tại (SIGP hoặc 4 xưởng chính)
+    // Lọc workshop theo mode hiện tại (SIGP hoặc 4 xưởng)
     const filteredWorkshops = isSIGPOnly
       ? data.workshops.filter((w) => w.workshopName === "SIGP")
       : data.workshops.filter((w) =>
@@ -100,18 +100,24 @@ const CompareMonthsChart = ({
           activeCount++;
         }
       } else {
+        // Khi chọn đợt cụ thể
         const phaseId = parseInt(selectedPhaseOption.split("-")[1]);
-        const phaseIndex = dept.phases.findIndex(
-          (p, index) => data.phases[index].id_phase === phaseId
+
+        // Tìm index của đợt hiện tại trong tháng này
+        const currentPhaseIndex = reportData.phases.findIndex(
+          (p) => p.id_phase === phaseId
         );
 
-        if (phaseIndex !== -1) {
-          const phase = dept.phases[phaseIndex];
+        if (
+          currentPhaseIndex !== -1 &&
+          currentPhaseIndex < dept.phases.length
+        ) {
+          const phase = dept.phases[currentPhaseIndex];
           const isPhaseActive = !data.phases[
-            phaseIndex
+            currentPhaseIndex
           ]?.inactiveDepartments?.includes(dept.id_department);
 
-          if (isPhaseActive) {
+          if (isPhaseActive && phase && phase.scorePercentage !== null) {
             totalScore += phase.scorePercentage;
             activeCount++;
           }
@@ -364,25 +370,37 @@ const CompareMonthsChart = ({
 
                     return avgScore;
                   } else {
+                    // Khi chọn đợt cụ thể
                     const phaseId = parseInt(selectedPhaseOption.split("-")[1]);
-                    const phaseIndex = prevDept.phases.findIndex(
-                      (p, index) =>
-                        previousMonthData.phases[index].id_phase === phaseId
+
+                    // Tìm index của đợt hiện tại
+                    const currentPhaseIndex = reportData.phases.findIndex(
+                      (p) => p.id_phase === phaseId
                     );
 
-                    if (phaseIndex === -1) return null;
+                    // Sử dụng cùng index để lấy đợt tương ứng của tháng trước
+                    if (
+                      currentPhaseIndex !== -1 &&
+                      currentPhaseIndex < prevDept.phases.length
+                    ) {
+                      const phase = prevDept.phases[currentPhaseIndex];
+                      const isPhaseActive = !previousMonthData.phases[
+                        currentPhaseIndex
+                      ]?.inactiveDepartments?.includes(prevDept.id_department);
 
-                    const phase = prevDept.phases[phaseIndex];
-                    const isPhaseActive = !previousMonthData.phases[
-                      phaseIndex
-                    ]?.inactiveDepartments?.includes(prevDept.id_department);
-
-                    return isPhaseActive ? phase.scorePercentage : null;
+                      if (
+                        isPhaseActive &&
+                        phase &&
+                        phase.scorePercentage !== null
+                      ) {
+                        return phase.scorePercentage;
+                      }
+                    }
+                    return null;
                   }
                 }),
-                previousMonthData
-                  ? calculateAverageScore(previousMonthData)
-                  : null,
+                // Tính điểm trung bình tháng trước
+                calculateAverageScore(previousMonthData, true),
               ],
               backgroundColor: (context) => {
                 if (context.dataIndex === stats.departments.length) {
@@ -396,39 +414,72 @@ const CompareMonthsChart = ({
 
                 if (!prevDept) return "rgba(25, 118, 210, 0.4)";
 
-                let avgScore;
+                let score;
+                let isGreenStar = false;
+
                 if (selectedPhaseOption === "month") {
+                  // Logic cho toàn bộ tháng - giữ nguyên logic sao xanh/đỏ
                   const activePhases = prevDept.phases.filter(
                     (phase, index) =>
                       !previousMonthData.phases[
                         index
                       ]?.inactiveDepartments?.includes(prevDept.id_department)
                   );
-                  avgScore = Math.round(
-                    activePhases.reduce(
-                      (acc, phase) => acc + (phase.scorePercentage || 0),
-                      0
-                    ) / activePhases.length
-                  );
+
+                  if (activePhases.length > 0) {
+                    score = Math.round(
+                      activePhases.reduce(
+                        (acc, phase) => acc + (phase.scorePercentage || 0),
+                        0
+                      ) / activePhases.length
+                    );
+
+                    // Tính số đợt xanh
+                    const greenPhaseCount = activePhases.filter(
+                      (phase) =>
+                        !phase.has_red_star && phase.scorePercentage >= 80
+                    ).length;
+
+                    // Logic xác định sao xanh/đỏ
+                    if (activePhases.length === 1) {
+                      isGreenStar = true; // Luôn xanh với 1 đợt
+                    } else if (activePhases.length === 2) {
+                      isGreenStar = greenPhaseCount >= 1 && score >= 80;
+                    } else if (activePhases.length === 3) {
+                      isGreenStar = greenPhaseCount >= 2 && score >= 80;
+                    } else {
+                      isGreenStar = greenPhaseCount >= 3 && score >= 80;
+                    }
+                  }
                 } else {
-                  const phaseId = parseInt(selectedPhaseOption.split("-")[1]);
-                  const phaseIndex = prevDept.phases.findIndex(
-                    (p, index) =>
-                      previousMonthData.phases[index].id_phase === phaseId
+                  // Logic cho đợt cụ thể - chỉ dựa vào điểm và red_star của đợt đó
+                  const currentPhaseIndex = reportData.phases.findIndex(
+                    (p) =>
+                      p.id_phase === parseInt(selectedPhaseOption.split("-")[1])
                   );
-                  avgScore = prevDept.phases[phaseIndex]?.scorePercentage;
+                  if (
+                    currentPhaseIndex !== -1 &&
+                    currentPhaseIndex < prevDept.phases.length
+                  ) {
+                    const phase = prevDept.phases[currentPhaseIndex];
+                    if (
+                      phase &&
+                      !previousMonthData.phases[
+                        currentPhaseIndex
+                      ]?.inactiveDepartments?.includes(prevDept.id_department)
+                    ) {
+                      score = phase.scorePercentage;
+                      isGreenStar = !phase.has_red_star && score >= 80;
+                    }
+                  }
                 }
 
-                const isGreenStar = hasGreenStar(
-                  prevDept,
-                  avgScore,
-                  previousMonthData
-                );
+                if (score === null) return "rgba(25, 118, 210, 0.4)";
                 return createDiagonalPattern(
                   isGreenStar ? "rgba(0, 153, 0, 0.8)" : "rgba(255, 0, 0, 0.8)"
                 );
               },
-              borderColor: "rgba(25, 118, 210, 1)",
+              borderColor: "rgba(25, 118, 210, 0.8)",
               borderWidth: 1,
               barThickness: 30,
               barPercentage: 0.8,
