@@ -24,6 +24,103 @@ ChartJS.register(
   ChartDataLabels
 );
 
+// Thêm constant DEPARTMENT_GROUPS
+const DEPARTMENT_GROUPS = {
+  XUONG_1: {
+    id: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 74], // id của các bộ phận thuộc xưởng 1
+    // 1-CHUYỀN 1
+    // 2-CHUYỀN 2
+    // 3-CHUYỀN 3
+    // 4-CHUYỀN 4
+    // 5-CHUYỀN 5
+    // 6-CHUYỀN 6
+    // 7-CHUYỀN 7
+    // 8-CHUYỀN 8
+    // 9-CHUYỀN 9
+    // 10-CHUYỀN 10
+    // 11-NGOÀI CHUYỀN MAY X1
+    // 74-CHUYỀN 10.01
+    title: "XƯỞNG 1",
+  },
+  XUONG_2: {
+    id: [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24], // id của các bộ phận thuộc xưởng 2
+    // 12-CHUYỀN 11
+    // 13-CHUYỀN 12
+    // 14-CHUYỀN 20.01
+    // 15-CHUYỀN 13
+    // 16-CHUYỀN 14
+    // 17-CHUYỀN 15
+    // 18-CHUYỀN 16
+    // 19-CHUYỀN 17
+    // 20-CHUYỀN 18
+    // 21-CHUYỀN 19
+    // 22-CHUYỀN 20
+    // 23-CHUYỀN HOÀN THÀNH - XƯỞNG 2
+    // 24-NGOÀI CHUYỀN MAY X2
+    title: "XƯỞNG 2",
+  },
+  XUONG_3: {
+    id: [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35], // id của các bộ phận thuộc xưởng 3
+    // 25-CHUYỀN 21
+    // 26-CHUYỀN 22
+    // 27-CHUYỀN 23
+    // 28-CHUYỀN 24
+    // 29-CHUYỀN 25
+    // 30-CHUYỀN 26
+    // 31-CHUYỀN 27
+    // 32-CHUYỀN 28
+    // 33-CHUYỀN 29
+    // 34-CHUYỀN 30
+    // 35-NGOÀI CHUYỀN MAY X3
+    title: "XƯỞNG 3",
+  },
+  XUONG_4: {
+    id: [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49], // id của các bộ phận thuộc xưởng 4
+    // 36-CHUYỀN 31
+    // 37-CHUYỀN 32
+    // 38-CHUYỀN 33
+    // 39-CHUYỀN 34
+    // 40-CHUYỀN 35
+    // 41-CHUYỀN 36
+    // 42-CHUYỀN 37
+    // 43-CHUYỀN 38
+    // 44-CHUYỀN 39
+    // 45-CHUYỀN 40
+    // 46-CHUYỀN CHUYÊN DÙNG - XƯỞNG 4
+    // 47-CHUYỀN HOÀN THÀNH 1 - XƯỞNG 4
+    // 48-CHUYỀN HOÀN THÀNH 2 - XƯỞNG 4
+    // 49-NGOÀI CHUYỀN MAY X4
+    title: "XƯỞNG 4",
+  },
+  SIGP: {
+    id: [64, 65, 66, 67, 68, 69, 70, 71, 72, 73], // id của các bộ phận SIGP
+    // 64-SAMPLE
+    // 65-QC
+    // 66-IN TAY
+    // 67-IN MÁY
+    // 68-LASER-PADPRINT
+    // 69-PHÒNG MÀU
+    // 70-PHÒNG KHUNG
+    // 71-RỬA KHUNG
+    // 72-KHO
+    // 73-CƠ ĐIỆN
+    title: "SIGP",
+  },
+};
+
+// Helper function to extract number from CHUYỀN
+const getChuyenInfo = (name) => {
+  const match = name.match(/CHUYỀN\s+(.+)/i);
+  if (!match) return null;
+
+  const value = match[1];
+  const numericValue = parseInt(value);
+  return {
+    isNumeric: !isNaN(numericValue),
+    value: isNaN(numericValue) ? value : numericValue,
+  };
+};
+
 const CompareMonthsChart = ({
   reportData,
   selectedPhaseOption,
@@ -49,80 +146,74 @@ const CompareMonthsChart = ({
     }
   };
 
-  // Điều chỉnh danh sách workshops dựa trên chế độ
-  const workshops = isSIGPOnly
-    ? ["SIGP"]
-    : ["XƯỞNG 1", "XƯỞNG 2", "XƯỞNG 3", "XƯỞNG 4"];
-
-  // Helper function to extract number from CHUYỀN
-  const getChuyenInfo = (name) => {
-    const match = name.match(/CHUYỀN\s+(.+)/i);
-    if (!match) return null;
-
-    // Kiểm tra xem phần sau CHUYỀN có phải là số không
-    const value = match[1];
-    const numericValue = parseInt(value);
-    return {
-      isNumeric: !isNaN(numericValue),
-      value: isNaN(numericValue) ? value : numericValue,
-    };
+  // Helper function to get departments by IDs
+  const getDepartmentsByIds = (ids, data) => {
+    return data.workshops
+      .flatMap((w) => w.departments)
+      .filter((d) => ids.includes(d.id_department));
   };
 
   // Helper function to calculate average score for a dataset
   const calculateAverageScore = (data, selectedPhase = null) => {
     if (!data || !data.workshops) return null;
 
-    // Lọc workshop theo mode hiện tại (SIGP hoặc 4 xưởng)
-    const filteredWorkshops = isSIGPOnly
-      ? data.workshops.filter((w) => w.workshopName === "SIGP")
-      : data.workshops.filter((w) =>
-          /^XƯỞNG\s+[1-4]$/i.test(w.workshopName.trim())
-        );
+    // Lấy danh sách các bộ phận dựa trên mode
+    const workshopGroups = isSIGPOnly
+      ? [DEPARTMENT_GROUPS.SIGP]
+      : [
+          DEPARTMENT_GROUPS.XUONG_1,
+          DEPARTMENT_GROUPS.XUONG_2,
+          DEPARTMENT_GROUPS.XUONG_3,
+          DEPARTMENT_GROUPS.XUONG_4,
+        ];
 
-    const departments = filteredWorkshops.flatMap((w) => w.departments);
     let totalScore = 0;
     let activeCount = 0;
 
-    departments.forEach((dept) => {
-      if (selectedPhaseOption === "month") {
-        const activePhases = dept.phases.filter((phase, index) => {
-          return !data.phases[index]?.inactiveDepartments?.includes(
-            dept.id_department
-          );
-        });
+    workshopGroups.forEach((group) => {
+      const departments = getDepartmentsByIds(group.id, data);
 
-        if (activePhases.length > 0) {
-          totalScore += Math.round(
-            activePhases.reduce((acc, phase) => {
-              return acc + (phase.scorePercentage || 0);
-            }, 0) / activePhases.length
-          );
-          activeCount++;
-        }
-      } else {
-        // Khi chọn đợt cụ thể
-        const phaseId = parseInt(selectedPhaseOption.split("-")[1]);
+      departments.forEach((dept) => {
+        if (selectedPhaseOption === "month") {
+          const activePhases = dept.phases.filter((phase, index) => {
+            return !data.phases[index]?.inactiveDepartments?.includes(
+              dept.id_department
+            );
+          });
 
-        // Tìm index của đợt hiện tại trong tháng này
-        const currentPhaseIndex = reportData.phases.findIndex(
-          (p) => p.id_phase === phaseId
-        );
-
-        if (
-          currentPhaseIndex !== -1 &&
-          currentPhaseIndex < dept.phases.length
-        ) {
-          const phase = dept.phases[currentPhaseIndex];
-          const isPhaseActive = !data.phases[
-            currentPhaseIndex
-          ]?.inactiveDepartments?.includes(dept.id_department);
-
-          if (isPhaseActive && phase && phase.scorePercentage !== null) {
-            totalScore += phase.scorePercentage;
+          if (activePhases.length > 0) {
+            totalScore += Math.round(
+              activePhases.reduce((acc, phase) => {
+                return acc + (phase.scorePercentage || 0);
+              }, 0) / activePhases.length
+            );
             activeCount++;
           }
+        } else {
+          // Khi chọn đợt cụ thể
+          const phaseId = parseInt(selectedPhaseOption.split("-")[1]);
+
+          // Tìm index của đợt hiện tại trong tháng này
+          const currentPhaseIndex = reportData.phases.findIndex(
+            (p) => p.id_phase === phaseId
+          );
+
+          if (
+            currentPhaseIndex !== -1 &&
+            currentPhaseIndex < dept.phases.length
+          ) {
+            const phase = dept.phases[currentPhaseIndex];
+            const isPhaseActive = !data.phases[
+              currentPhaseIndex
+            ]?.inactiveDepartments?.includes(dept.id_department);
+
+            if (isPhaseActive && phase && phase.scorePercentage !== null) {
+              totalScore += phase.scorePercentage;
+              activeCount++;
+            }
+          }
         }
-      }
+      });
     });
 
     return activeCount > 0 ? Math.round(totalScore / activeCount) : null;
@@ -134,13 +225,20 @@ const CompareMonthsChart = ({
     let totalActiveDepts = 0;
     let totalScore = 0;
 
-    workshops.forEach((workshopName) => {
-      const workshop = reportData.workshops.find(
-        (w) => w.workshopName.trim() === workshopName
-      );
-      if (!workshop) return;
+    // Lấy danh sách các nhóm dựa trên mode
+    const workshopGroups = isSIGPOnly
+      ? [DEPARTMENT_GROUPS.SIGP]
+      : [
+          DEPARTMENT_GROUPS.XUONG_1,
+          DEPARTMENT_GROUPS.XUONG_2,
+          DEPARTMENT_GROUPS.XUONG_3,
+          DEPARTMENT_GROUPS.XUONG_4,
+        ];
 
-      workshop.departments.forEach((dept) => {
+    workshopGroups.forEach((group) => {
+      const departments = getDepartmentsByIds(group.id, reportData);
+
+      departments.forEach((dept) => {
         if (selectedPhaseOption === "month") {
           // Logic cho toàn bộ tháng
           const activePhases = dept.phases.filter((phase, index) => {
@@ -185,7 +283,7 @@ const CompareMonthsChart = ({
 
             totalScore += avgScore;
             allDepts.push({
-              workshopName: workshopName,
+              workshopName: group.title,
               deptName: dept.name_department,
               score: avgScore,
               isGreenStar: isGreenStar,
@@ -208,7 +306,7 @@ const CompareMonthsChart = ({
               totalActiveDepts++;
               totalScore += phase.scorePercentage;
               allDepts.push({
-                workshopName: workshopName,
+                workshopName: group.title,
                 deptName: dept.name_department,
                 score: phase.scorePercentage,
                 isGreenStar: !phase.has_red_star && phase.scorePercentage >= 80,
@@ -296,37 +394,6 @@ const CompareMonthsChart = ({
     ctx.stroke();
 
     return ctx.createPattern(canvas, "repeat");
-  };
-
-  // Add helper function to determine star color
-  const hasGreenStar = (dept, avgScore, data) => {
-    const activePhases = dept.phases.filter((phase, index) => {
-      return !data.phases[index]?.inactiveDepartments?.includes(
-        dept.id_department
-      );
-    });
-
-    const totalActivePhases = activePhases.length;
-    const greenPhaseCount = activePhases.filter(
-      (phase) => !phase.has_red_star && phase.scorePercentage >= 80
-    ).length;
-
-    // Nếu chỉ có 1 đợt
-    if (totalActivePhases === 1) {
-      return true; // Luôn xanh
-    }
-    // Nếu có 2 đợt
-    else if (totalActivePhases === 2) {
-      return greenPhaseCount >= 1 && avgScore >= 80;
-    }
-    // Nếu có 3 đợt
-    else if (totalActivePhases === 3) {
-      return greenPhaseCount >= 2 && avgScore >= 80;
-    }
-    // Nếu có 4 đợt trở lên
-    else {
-      return greenPhaseCount >= 3 && avgScore >= 80;
-    }
   };
 
   // Modify chart data to include patterns for previous month
@@ -617,7 +684,11 @@ const CompareMonthsChart = ({
         )}
       </Box>
 
-      <Paper elevation={3} sx={{ p: 3, mb: 4 }}>
+      <Paper
+        elevation={3}
+        sx={{ p: 3, mb: 4 }}
+        data-chart-id="compare-months-chart"
+      >
         <Typography
           variant="h5"
           align="center"

@@ -28,9 +28,101 @@ ChartJS.register(
   ChartDataLabels
 );
 
+const DEPARTMENT_GROUPS = {
+  XUONG_1: {
+    id: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 74], // id của các bộ phận thuộc xưởng 1
+    // 1-CHUYỀN 1
+    // 2-CHUYỀN 2
+    // 3-CHUYỀN 3
+    // 4-CHUYỀN 4
+    // 5-CHUYỀN 5
+    // 6-CHUYỀN 6
+    // 7-CHUYỀN 7
+    // 8-CHUYỀN 8
+    // 9-CHUYỀN 9
+    // 10-CHUYỀN 10
+    // 11-NGOÀI CHUYỀN MAY X1
+    // 74-CHUYỀN 10.01
+    title: "XƯỞNG 1",
+    chartId: "knockout-chart-xuong1",
+  },
+  XUONG_2: {
+    id: [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24], // id của các bộ phận thuộc xưởng 2
+    // 12-CHUYỀN 11
+    // 13-CHUYỀN 12
+    // 14-CHUYỀN 20.01
+    // 15-CHUYỀN 13
+    // 16-CHUYỀN 14
+    // 17-CHUYỀN 15
+    // 18-CHUYỀN 16
+    // 19-CHUYỀN 17
+    // 20-CHUYỀN 18
+    // 21-CHUYỀN 19
+    // 22-CHUYỀN 20
+    // 23-CHUYỀN HOÀN THÀNH - XƯỞNG 2
+    // 24-NGOÀI CHUYỀN MAY X2
+    title: "XƯỞNG 2",
+    chartId: "knockout-chart-xuong2",
+  },
+  XUONG_3: {
+    id: [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35], // id của các bộ phận thuộc xưởng 3
+    // 25-CHUYỀN 21
+    // 26-CHUYỀN 22
+    // 27-CHUYỀN 23
+    // 28-CHUYỀN 24
+    // 29-CHUYỀN 25
+    // 30-CHUYỀN 26
+    // 31-CHUYỀN 27
+    // 32-CHUYỀN 28
+    // 33-CHUYỀN 29
+    // 34-CHUYỀN 30
+    // 35-NGOÀI CHUYỀN MAY X3
+    title: "XƯỞNG 3",
+    chartId: "knockout-chart-xuong3",
+  },
+  XUONG_4: {
+    id: [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49], // id của các bộ phận thuộc xưởng 4
+    // 36-CHUYỀN 31
+    // 37-CHUYỀN 32
+    // 38-CHUYỀN 33
+    // 39-CHUYỀN 34
+    // 40-CHUYỀN 35
+    // 41-CHUYỀN 36
+    // 42-CHUYỀN 37
+    // 43-CHUYỀN 38
+    // 44-CHUYỀN 39
+    // 45-CHUYỀN 40
+    // 46-CHUYỀN CHUYÊN DÙNG - XƯỞNG 4
+    // 47-CHUYỀN HOÀN THÀNH 1 - XƯỞNG 4
+    // 48-CHUYỀN HOÀN THÀNH 2 - XƯỞNG 4
+    // 49-NGOÀI CHUYỀN MAY X4
+    title: "XƯỞNG 4",
+    chartId: "knockout-chart-xuong4",
+  },
+  SIGP: {
+    id: [64, 65, 66, 67, 68, 69, 70, 71, 72, 73], // id của các bộ phận SIGP
+    // 64-SAMPLE
+    // 65-QC
+    // 66-IN TAY
+    // 67-IN MÁY
+    // 68-LASER-PADPRINT
+    // 69-PHÒNG MÀU
+    // 70-PHÒNG KHUNG
+    // 71-RỬA KHUNG
+    // 72-KHO
+    // 73-CƠ ĐIỆN
+    title: "SIGP",
+    chartId: "knockout-chart-sigp",
+  },
+};
+
 // Chart component cho thống kê điểm liệt
-const KnockoutStatsChart = ({ reportData, selectedPhaseOption }) => {
-  // Add helper function to get phase title
+const KnockoutStatsChart = ({
+  reportData,
+  selectedPhaseOption,
+  showOnlySIGP,
+}) => {
+  // Helper function to get phase title
   const getPhaseTitle = () => {
     if (selectedPhaseOption === "month") {
       return "";
@@ -43,13 +135,7 @@ const KnockoutStatsChart = ({ reportData, selectedPhaseOption }) => {
     }
   };
 
-  // Hàm để tính tổng số điểm liệt theo danh mục cho một xưởng
-  const calculateKnockoutStats = (workshopName) => {
-    const workshop = reportData.workshops.find(
-      (w) => w.workshopName.trim() === workshopName
-    );
-    if (!workshop) return null;
-
+  const calculateKnockoutStats = (departmentIds) => {
     const stats = {
       ATLĐ: { count: 0, total: 0 },
       PNKL: { count: 0, total: 0 },
@@ -62,7 +148,12 @@ const KnockoutStatsChart = ({ reportData, selectedPhaseOption }) => {
     // Map để theo dõi loại điểm liệt của mỗi department
     let knockoutsByDept = new Map();
 
-    workshop.departments.forEach((dept) => {
+    // Lọc departments theo departmentIds
+    const departments = reportData.workshops
+      .flatMap((w) => w.departments)
+      .filter((d) => departmentIds.includes(d.id_department));
+
+    departments.forEach((dept) => {
       if (selectedPhaseOption === "month") {
         // Logic hiện tại cho toàn bộ tháng
         const isActive = dept.phases.some((phase, phaseIndex) => {
@@ -85,7 +176,6 @@ const KnockoutStatsChart = ({ reportData, selectedPhaseOption }) => {
               const knockoutList = phase.knockoutTypes
                 .split(",")
                 .map((type) => type.trim());
-
               knockoutList.forEach((type) => {
                 if (type.includes("An toàn lao động"))
                   deptKnockouts.add("ATLĐ");
@@ -124,7 +214,6 @@ const KnockoutStatsChart = ({ reportData, selectedPhaseOption }) => {
               const knockoutList = phase.knockoutTypes
                 .split(",")
                 .map((type) => type.trim());
-
               knockoutList.forEach((type) => {
                 if (type.includes("An toàn lao động"))
                   deptKnockouts.add("ATLĐ");
@@ -163,34 +252,53 @@ const KnockoutStatsChart = ({ reportData, selectedPhaseOption }) => {
       ...stats,
       _meta: {
         activeDepartments,
-        workshopName,
       },
     };
   };
 
-  // Kiểm tra nếu đang ở chế độ chỉ hiện SIGP
-  const isSIGPOnly = reportData.workshops.every(
-    (w) => w.workshopName === "SIGP"
-  );
+  // Lọc và render charts dựa vào showOnlySIGP
+  const renderCharts = () => {
+    const groups = Object.entries(DEPARTMENT_GROUPS)
+      .filter(([key]) => (showOnlySIGP ? key === "SIGP" : key !== "SIGP"))
+      .map(([key, group]) => ({
+        name: group.title,
+        stats: calculateKnockoutStats(group.id),
+        chartId: group.chartId,
+      }));
 
-  // Tạo dữ liệu cho các xưởng
-  const workshops = isSIGPOnly
-    ? ["SIGP"]
-    : ["XƯỞNG 1", "XƯỞNG 2", "XƯỞNG 3", "XƯỞNG 4"];
-
-  // Thêm ID chart cho SIGP
-  const getChartId = (workshop) => {
-    if (workshop === "SIGP") return "knockout-chart-sigp";
-    const num = workshop.match(/\d+/)?.[0];
-    return num ? `knockout-chart-xuong${num}` : workshop.toLowerCase();
+    return (
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: showOnlySIGP ? "1fr" : "repeat(2, 1fr)",
+          gap: 2,
+        }}
+      >
+        {groups.map((group) => (
+          <Card key={group.chartId} data-chart-id={group.chartId}>
+            <CardContent>
+              <Typography
+                variant="h6"
+                component="div"
+                align="center"
+                color="#000"
+                sx={{ fontWeight: "bold", mb: 2 }}
+              >
+                HẠNG MỤC ĐIỂM LIỆT {group.name}
+                {getPhaseTitle()}
+              </Typography>
+              <Box sx={{ height: "400px" }}>
+                <Bar
+                  data={createChartConfig(group).data}
+                  options={createChartConfig(group).options}
+                />
+              </Box>
+            </CardContent>
+          </Card>
+        ))}
+      </Box>
+    );
   };
-
-  const workshopStats = workshops
-    .map((name) => ({
-      name,
-      stats: calculateKnockoutStats(name),
-    }))
-    .filter((w) => w.stats !== null);
 
   // Cấu hình cho từng biểu đồ riêng biệt
   const createChartConfig = (workshop) => {
@@ -315,40 +423,7 @@ const KnockoutStatsChart = ({ reportData, selectedPhaseOption }) => {
       >
         THỐNG KÊ ĐIỂM LIỆT THEO HẠNG MỤC
       </Typography>
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: isSIGPOnly ? "1fr" : "repeat(2, 1fr)",
-          gap: 2,
-        }}
-      >
-        {workshopStats.map((workshop) => {
-          const chartId = getChartId(workshop.name);
-
-          return (
-            <Card key={workshop.name} data-chart-id={chartId}>
-              <CardContent>
-                <Typography
-                  variant="h6"
-                  component="div"
-                  align="center"
-                  color="#000"
-                  sx={{ fontWeight: "bold", mb: 2 }}
-                >
-                  HẠNG MỤC ĐIỂM LIỆT {workshop.name}
-                  {getPhaseTitle()}
-                </Typography>
-                <Box sx={{ height: "400px" }}>
-                  <Bar
-                    data={createChartConfig(workshop).data}
-                    options={createChartConfig(workshop).options}
-                  />
-                </Box>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </Box>
+      {renderCharts()}
     </Box>
   );
 };

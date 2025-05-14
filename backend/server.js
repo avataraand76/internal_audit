@@ -7,8 +7,6 @@ const bcrypt = require("bcryptjs");
 const multer = require("multer");
 require("dotenv").config();
 const { google } = require("googleapis");
-const fs = require("fs");
-const compression = require("compression");
 const axios = require("axios");
 const axiosRetry = require("axios-retry").default;
 const { Readable } = require("stream");

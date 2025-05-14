@@ -1887,23 +1887,17 @@ export default function MonthlyReportPage() {
           <>
             <Box ref={scoreChartRef}>
               <ScorePercentageChart
-                reportData={
-                  showOnlySIGP
-                    ? { ...reportData, workshops: filteredWorkshops }
-                    : reportData
-                }
+                reportData={reportData}
                 selectedPhaseOption={selectedPhaseOption}
+                showOnlySIGP={showOnlySIGP}
               />
             </Box>
 
             <Box ref={knockoutChartRef}>
               <KnockoutStatsChart
-                reportData={
-                  showOnlySIGP
-                    ? { ...reportData, workshops: filteredWorkshops }
-                    : reportData
-                }
+                reportData={reportData}
                 selectedPhaseOption={selectedPhaseOption}
+                showOnlySIGP={showOnlySIGP}
               />
             </Box>
 

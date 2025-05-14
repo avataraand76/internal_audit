@@ -24,27 +24,122 @@ ChartJS.register(
   ChartDataLabels
 );
 
+const DEPARTMENT_GROUPS = {
+  XUONG_1: {
+    id: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 74], // id của các bộ phận thuộc xưởng 1
+    // 1-CHUYỀN 1
+    // 2-CHUYỀN 2
+    // 3-CHUYỀN 3
+    // 4-CHUYỀN 4
+    // 5-CHUYỀN 5
+    // 6-CHUYỀN 6
+    // 7-CHUYỀN 7
+    // 8-CHUYỀN 8
+    // 9-CHUYỀN 9
+    // 10-CHUYỀN 10
+    // 11-NGOÀI CHUYỀN MAY X1
+    // 74-CHUYỀN 10.01
+    title: "XƯỞNG 1",
+    chartId: "score-chart-xuong1",
+  },
+  XUONG_2: {
+    id: [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24], // id của các bộ phận thuộc xưởng 2
+    // 12-CHUYỀN 11
+    // 13-CHUYỀN 12
+    // 14-CHUYỀN 20.01
+    // 15-CHUYỀN 13
+    // 16-CHUYỀN 14
+    // 17-CHUYỀN 15
+    // 18-CHUYỀN 16
+    // 19-CHUYỀN 17
+    // 20-CHUYỀN 18
+    // 21-CHUYỀN 19
+    // 22-CHUYỀN 20
+    // 23-CHUYỀN HOÀN THÀNH - XƯỞNG 2
+    // 24-NGOÀI CHUYỀN MAY X2
+    title: "XƯỞNG 2",
+    chartId: "score-chart-xuong2",
+  },
+  XUONG_3: {
+    id: [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35], // id của các bộ phận thuộc xưởng 3
+    // 25-CHUYỀN 21
+    // 26-CHUYỀN 22
+    // 27-CHUYỀN 23
+    // 28-CHUYỀN 24
+    // 29-CHUYỀN 25
+    // 30-CHUYỀN 26
+    // 31-CHUYỀN 27
+    // 32-CHUYỀN 28
+    // 33-CHUYỀN 29
+    // 34-CHUYỀN 30
+    // 35-NGOÀI CHUYỀN MAY X3
+    title: "XƯỞNG 3",
+    chartId: "score-chart-xuong3",
+  },
+  XUONG_4: {
+    id: [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49], // id của các bộ phận thuộc xưởng 4
+    // 36-CHUYỀN 31
+    // 37-CHUYỀN 32
+    // 38-CHUYỀN 33
+    // 39-CHUYỀN 34
+    // 40-CHUYỀN 35
+    // 41-CHUYỀN 36
+    // 42-CHUYỀN 37
+    // 43-CHUYỀN 38
+    // 44-CHUYỀN 39
+    // 45-CHUYỀN 40
+    // 46-CHUYỀN CHUYÊN DÙNG - XƯỞNG 4
+    // 47-CHUYỀN HOÀN THÀNH 1 - XƯỞNG 4
+    // 48-CHUYỀN HOÀN THÀNH 2 - XƯỞNG 4
+    // 49-NGOÀI CHUYỀN MAY X4
+    title: "XƯỞNG 4",
+    chartId: "score-chart-xuong4",
+  },
+  SUPPORT: {
+    id: [50, 57, 58], // id của Kho, Cắt
+    // 50-XƯỞNG CẮT
+    // 57-KHO THÀNH PHẨM
+    // 58-KHO NGUYÊN PHỤ LIỆU
+    title: "XƯỞNG CẮT, KHO TP, KHO NPL",
+    chartId: "score-chart-khocat",
+  },
+  OFFICE: {
+    id: [51, 52, 53, 54, 55, 56, 59, 60, 61, 62, 63], // id của các phòng ban
+    // 51-PHÒNG NHÂN SỰ
+    // 52-PHÒNG HÀNH CHÍNH QUẢN TRỊ
+    // 53-BẢO VỆ
+    // 54-NHÀ ĂN
+    // 55-PHÒNG KẾ TOÁN
+    // 56-PHÒNG KẾ HOẠCH
+    // 59-PHÒNG KỸ THUẬT
+    // 60-MAY MẪU
+    // 61-PHÒNG QA
+    // 62-PHÒNG CN-LEAN
+    // 63-BỘ PHẬN CƠ ĐIỆN
+    title: "PHÒNG BAN",
+    chartId: "score-chart-phongban",
+  },
+  SIGP: {
+    id: [64, 65, 66, 67, 68, 69, 70, 71, 72, 73], // id của các bộ phận SIGP
+    // 64-SAMPLE
+    // 65-QC
+    // 66-IN TAY
+    // 67-IN MÁY
+    // 68-LASER-PADPRINT
+    // 69-PHÒNG MÀU
+    // 70-PHÒNG KHUNG
+    // 71-RỬA KHUNG
+    // 72-KHO
+    // 73-CƠ ĐIỆN
+    title: "SIGP",
+    chartId: "score-chart-sigp",
+  },
+};
+
 // Chart component được định nghĩa trước
-const Chart = ({ title, data }) => {
-  let chartId = "score-chart-";
-  if (title.includes("XƯỞNG")) {
-    if (title.includes("CẮT") || title.includes("KHO")) {
-      // For support section (Xưởng cắt and Kho)
-      chartId += "support";
-    } else {
-      // For main workshops
-      const num = title.match(/\d+/);
-      if (num) {
-        chartId += `xuong${num[0]}`;
-      }
-    }
-  } else if (title.includes("SIGP")) {
-    // For SIGP chart
-    chartId += "sigp";
-  } else {
-    // For office section
-    chartId += "phongban";
-  }
+const Chart = ({ title, data, groupType }) => {
+  const chartId =
+    DEPARTMENT_GROUPS[groupType]?.chartId || "score-chart-default";
 
   // console.log("Chart title:", title); // Debug log
   // console.log("Chart ID:", chartId); // Debug log
@@ -174,7 +269,11 @@ const Chart = ({ title, data }) => {
   );
 };
 
-const WorkshopScoreChart = ({ reportData, selectedPhaseOption }) => {
+const WorkshopScoreChart = ({
+  reportData,
+  selectedPhaseOption,
+  showOnlySIGP,
+}) => {
   function calculateDepartmentAverage(dept) {
     const allPhasesInactive = dept.phases.every((phase, index) => {
       return reportData.phases[index]?.inactiveDepartments?.includes(
@@ -274,210 +373,89 @@ const WorkshopScoreChart = ({ reportData, selectedPhaseOption }) => {
     return Math.round(sum / activeDepartments.length);
   };
 
-  const isOfficeType = (deptName) => {
-    // Danh sách các phòng ban (để dễ bảo trì và kiểm tra)
-    const officeDepartments = [
-      "PHÒNG NHÂN SỰ",
-      "PHÒNG HÀNH CHÍNH QUẢN TRỊ",
-      "BẢO VỆ",
-      "NHÀ ĂN",
-      "PHÒNG KẾ TOÁN",
-      "PHÒNG KẾ HOẠCH",
-      "PHÒNG KỸ THUẬT",
-      "MAY MẪU",
-      "PHÒNG QA",
-      "PHÒNG CN-LEAN",
-      "BỘ PHẬN CƠ ĐIỆN",
-    ];
+  const getWorkshopType = (department) => {
+    const deptId = department.id_department;
 
-    return officeDepartments.some((dept) =>
-      deptName.trim().toUpperCase().includes(dept)
-    );
-  };
-
-  const getWorkshopType = (workshop) => {
-    // Kiểm tra xem workshop có chứa cả departments support và office không
-    const hasSupportAndOffice =
-      workshop.departments.some((dept) =>
-        /(XƯỞNG CẮT|KHO THÀNH PHẨM|KHO NGUYÊN PHỤ LIỆU)/i.test(
-          dept.name_department.trim()
-        )
-      ) &&
-      workshop.departments.some((dept) =>
-        /PHÒNG KẾ HOẠCH/i.test(dept.name_department.trim())
-      );
-
-    if (workshop.workshopName === "SIGP") {
-      return "sigp";
+    for (const [groupKey, groupData] of Object.entries(DEPARTMENT_GROUPS)) {
+      if (groupData.id.includes(deptId)) {
+        return groupKey;
+      }
     }
-    if (/^XƯỞNG\s+[1-4]$/i.test(workshop.workshopName.trim())) {
-      return "main";
-    }
-
-    // Nếu workshop chứa cả hai loại, clone nó cho cả hai nhóm
-    if (hasSupportAndOffice) {
-      return "mixed";
-    }
-
-    // Các kiểm tra còn lại như cũ
-    const hasSupportDepartment = workshop.departments.some((dept) =>
-      /(XƯỞNG CẮT|KHO THÀNH PHẨM|KHO NGUYÊN PHỤ LIỆU)/i.test(
-        dept.name_department.trim()
-      )
-    );
-
-    if (hasSupportDepartment) {
-      return "support";
-    }
-
-    const hasOfficeDepartment = workshop.departments.some((dept) =>
-      isOfficeType(dept.name_department)
-    );
-
-    if (hasOfficeDepartment) {
-      return "office";
-    }
-
     return "";
   };
 
-  // Kiểm tra xem dữ liệu hiện tại có phải chỉ chứa SIGP không
-  const isSIGPOnly = reportData.workshops.every(
-    (w) => w.workshopName === "SIGP"
-  );
-
-  const groupedData = reportData.workshops.reduce(
-    (acc, workshop) => {
-      const type = getWorkshopType(workshop);
-
-      switch (type) {
-        case "sigp":
-          if (isSIGPOnly) {
-            if (!acc.sigp) acc.sigp = [];
-            acc.sigp.push(workshop);
-          }
-          break;
-        case "main":
-          if (!isSIGPOnly) {
-            if (!acc.main) acc.main = [];
-            acc.main.push(workshop);
-          }
-          break;
-        case "mixed":
-          // Thêm vào cả support và office với các departments được lọc tương ứng
-          if (!isSIGPOnly) {
-            if (!acc.support) acc.support = [];
-            acc.support.push({
-              ...workshop,
-              departments: workshop.departments.filter((dept) =>
-                /(XƯỞNG CẮT|KHO THÀNH PHẨM|KHO NGUYÊN PHỤ LIỆU)/i.test(
-                  dept.name_department.trim()
-                )
-              ),
-            });
-
-            if (!acc.office) acc.office = [];
-            acc.office.push({
-              ...workshop,
-              departments: workshop.departments.filter((dept) =>
-                isOfficeType(dept.name_department)
-              ),
-            });
-          }
-          break;
-        case "support":
-          if (!isSIGPOnly) {
-            if (!acc.support) acc.support = [];
-            acc.support.push({
-              ...workshop,
-              departments: workshop.departments.filter((dept) =>
-                /(XƯỞNG CẮT|KHO THÀNH PHẨM|KHO NGUYÊN PHỤ LIỆU)/i.test(
-                  dept.name_department.trim()
-                )
-              ),
-            });
-          }
-          break;
-        case "office":
-          if (!isSIGPOnly) {
-            if (!acc.office) acc.office = [];
-            acc.office.push({
-              ...workshop,
-              departments: workshop.departments.filter((dept) =>
-                isOfficeType(dept.name_department)
-              ),
-            });
-          }
-          break;
-        default:
-          break;
-      }
-      return acc;
-    },
-    { main: [], support: [], office: [], sigp: [] }
-  );
-
-  const createChartData = (workshops) => {
-    let allData = [];
-    workshops.forEach((workshop) => {
-      const activeDepartments = workshop.departments.filter((dept) => {
-        if (selectedPhaseOption === "month") {
-          const average = calculateDepartmentAverage(dept);
-          return average !== null;
-        } else {
-          const phaseId = selectedPhaseOption.split("-")[1];
-          const score = calculatePhaseScore(dept, parseInt(phaseId));
-          return score !== null;
+  const groupedData = reportData.workshops.reduce((acc, workshop) => {
+    workshop.departments.forEach((dept) => {
+      const group = getWorkshopType(dept);
+      if (group) {
+        if (!acc[group]) {
+          acc[group] = [];
         }
-      });
-
-      activeDepartments.forEach((dept) => {
-        let score;
-        let isGreen;
-
-        if (selectedPhaseOption === "month") {
-          score = calculateDepartmentAverage(dept);
-          isGreen = hasGreenStar(dept, score);
-        } else {
-          const phaseId = selectedPhaseOption.split("-")[1];
-          score = calculatePhaseScore(dept, parseInt(phaseId));
-          const phase = dept.phases.find(
-            (p, index) =>
-              reportData.phases[index].id_phase === parseInt(phaseId)
-          );
-          isGreen = !phase.has_red_star && score >= 80;
-        }
-
-        allData.push({
-          name: dept.name_department,
-          percentage: score,
-          color: isGreen ? "#009900" : "#FF0000",
-        });
-      });
-
-      // Thêm cột tổng cho xưởng chính
-      if (/^XƯỞNG\s+[1-4]$/i.test(workshop.workshopName.trim())) {
-        let workshopAverage;
-        if (selectedPhaseOption === "month") {
-          workshopAverage = calculateWorkshopAverage(workshop.departments);
-        } else {
-          const phaseId = selectedPhaseOption.split("-")[1];
-          workshopAverage = calculateWorkshopPhaseAverage(
-            workshop.departments,
-            parseInt(phaseId)
-          );
-        }
-
-        if (workshopAverage !== null) {
-          allData.push({
-            name: `TỔNG`,
-            percentage: workshopAverage,
-            color: "#FFD700",
-            isTotal: true,
-          });
-        }
+        acc[group].push(dept);
       }
     });
+    return acc;
+  }, {});
+
+  const createChartData = (departments, isMainWorkshop = false) => {
+    let allData = [];
+    const activeDepartments = departments.filter((dept) => {
+      if (selectedPhaseOption === "month") {
+        const average = calculateDepartmentAverage(dept);
+        return average !== null;
+      } else {
+        const phaseId = selectedPhaseOption.split("-")[1];
+        const score = calculatePhaseScore(dept, parseInt(phaseId));
+        return score !== null;
+      }
+    });
+
+    activeDepartments.forEach((dept) => {
+      let score;
+      let isGreen;
+
+      if (selectedPhaseOption === "month") {
+        score = calculateDepartmentAverage(dept);
+        isGreen = hasGreenStar(dept, score);
+      } else {
+        const phaseId = selectedPhaseOption.split("-")[1];
+        score = calculatePhaseScore(dept, parseInt(phaseId));
+        const phase = dept.phases.find(
+          (p, index) => reportData.phases[index].id_phase === parseInt(phaseId)
+        );
+        isGreen = !phase.has_red_star && score >= 80;
+      }
+
+      allData.push({
+        name: dept.name_department,
+        percentage: score,
+        color: isGreen ? "#009900" : "#FF0000",
+      });
+    });
+
+    // Thêm cột tổng cho xưởng chính
+    if (isMainWorkshop) {
+      let workshopAverage;
+      if (selectedPhaseOption === "month") {
+        workshopAverage = calculateWorkshopAverage(departments);
+      } else {
+        const phaseId = selectedPhaseOption.split("-")[1];
+        workshopAverage = calculateWorkshopPhaseAverage(
+          departments,
+          parseInt(phaseId)
+        );
+      }
+
+      if (workshopAverage !== null) {
+        allData.push({
+          name: `TỔNG`,
+          percentage: workshopAverage,
+          color: "#FFD700",
+          isTotal: true,
+        });
+      }
+    }
+
     return allData;
   };
 
@@ -494,46 +472,6 @@ const WorkshopScoreChart = ({ reportData, selectedPhaseOption }) => {
     }
   };
 
-  // Tạo các biểu đồ riêng cho xưởng chính
-  const mainWorkshopCharts =
-    !isSIGPOnly &&
-    groupedData.main.map((workshop) => (
-      <Chart
-        key={workshop.workshopName}
-        title={`% ĐIỂM ĐẠT - MÀU SAO ${
-          workshop.workshopName
-        }${getPhaseTitle()}`}
-        data={createChartData([workshop])}
-      />
-    ));
-
-  // Biểu đồ cho nhóm hỗ trợ
-  const supportWorkshopChart =
-    !isSIGPOnly && groupedData.support.length > 0 ? (
-      <Chart
-        title={`% ĐIỂM ĐẠT - MÀU SAO XƯỞNG CẮT, KHO TP, KHO NPL${getPhaseTitle()}`}
-        data={createChartData(groupedData.support)}
-      />
-    ) : null;
-
-  // Biểu đồ cho nhóm phòng ban
-  const officeWorkshopChart =
-    !isSIGPOnly && groupedData.office.length > 0 ? (
-      <Chart
-        title={`% ĐIỂM ĐẠT - MÀU SAO PHÒNG BAN${getPhaseTitle()}`}
-        data={createChartData(groupedData.office)}
-      />
-    ) : null;
-
-  // Biểu đồ SIGP
-  const sigpWorkshopChart =
-    isSIGPOnly && groupedData.sigp.length > 0 ? (
-      <Chart
-        title={`% ĐIỂM ĐẠT - MÀU SAO SIGP${getPhaseTitle()}`}
-        data={createChartData(groupedData.sigp)}
-      />
-    ) : null;
-
   return (
     <Box sx={{ width: "100%" }}>
       <Typography
@@ -543,17 +481,22 @@ const WorkshopScoreChart = ({ reportData, selectedPhaseOption }) => {
       >
         THỐNG KÊ % ĐIỂM ĐẠT - MÀU SAO
       </Typography>
-      {isSIGPOnly ? (
-        // Khi ở chế độ SIGP, chỉ hiện biểu đồ SIGP
-        sigpWorkshopChart
-      ) : (
-        // Khi không ở chế độ SIGP, hiện các biểu đồ khác
-        <>
-          {mainWorkshopCharts}
-          {supportWorkshopChart}
-          {officeWorkshopChart}
-        </>
-      )}
+      {Object.entries(groupedData)
+        .filter(([group]) => {
+          // Nếu showOnlySIGP = true thì chỉ hiện SIGP
+          // Nếu showOnlySIGP = false thì hiện tất cả trừ SIGP
+          return showOnlySIGP ? group === "SIGP" : group !== "SIGP";
+        })
+        .map(([group, departments]) => (
+          <Chart
+            key={group}
+            title={`% ĐIỂM ĐẠT - MÀU SAO ${
+              DEPARTMENT_GROUPS[group].title
+            }${getPhaseTitle()}`}
+            data={createChartData(departments, group.startsWith("XUONG_"))}
+            groupType={group}
+          />
+        ))}
     </Box>
   );
 };

@@ -23,12 +23,91 @@ ChartJS.register(
   ChartDataLabels
 );
 
-const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
-  // Kiểm tra xem đang ở chế độ SIGP
-  const isSIGPOnly = reportData.workshops.every(
-    (w) => w.workshopName === "SIGP"
-  );
+// Thêm constant DEPARTMENT_GROUPS vào đầu file
+const DEPARTMENT_GROUPS = {
+  XUONG_1: {
+    id: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 74], // id của các bộ phận thuộc xưởng 1
+    // 1-CHUYỀN 1
+    // 2-CHUYỀN 2
+    // 3-CHUYỀN 3
+    // 4-CHUYỀN 4
+    // 5-CHUYỀN 5
+    // 6-CHUYỀN 6
+    // 7-CHUYỀN 7
+    // 8-CHUYỀN 8
+    // 9-CHUYỀN 9
+    // 10-CHUYỀN 10
+    // 11-NGOÀI CHUYỀN MAY X1
+    // 74-CHUYỀN 10.01
+    title: "XƯỞNG 1",
+  },
+  XUONG_2: {
+    id: [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24], // id của các bộ phận thuộc xưởng 2
+    // 12-CHUYỀN 11
+    // 13-CHUYỀN 12
+    // 14-CHUYỀN 20.01
+    // 15-CHUYỀN 13
+    // 16-CHUYỀN 14
+    // 17-CHUYỀN 15
+    // 18-CHUYỀN 16
+    // 19-CHUYỀN 17
+    // 20-CHUYỀN 18
+    // 21-CHUYỀN 19
+    // 22-CHUYỀN 20
+    // 23-CHUYỀN HOÀN THÀNH - XƯỞNG 2
+    // 24-NGOÀI CHUYỀN MAY X2
+    title: "XƯỞNG 2",
+  },
+  XUONG_3: {
+    id: [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35], // id của các bộ phận thuộc xưởng 3
+    // 25-CHUYỀN 21
+    // 26-CHUYỀN 22
+    // 27-CHUYỀN 23
+    // 28-CHUYỀN 24
+    // 29-CHUYỀN 25
+    // 30-CHUYỀN 26
+    // 31-CHUYỀN 27
+    // 32-CHUYỀN 28
+    // 33-CHUYỀN 29
+    // 34-CHUYỀN 30
+    // 35-NGOÀI CHUYỀN MAY X3
+    title: "XƯỞNG 3",
+  },
+  XUONG_4: {
+    id: [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49], // id của các bộ phận thuộc xưởng 4
+    // 36-CHUYỀN 31
+    // 37-CHUYỀN 32
+    // 38-CHUYỀN 33
+    // 39-CHUYỀN 34
+    // 40-CHUYỀN 35
+    // 41-CHUYỀN 36
+    // 42-CHUYỀN 37
+    // 43-CHUYỀN 38
+    // 44-CHUYỀN 39
+    // 45-CHUYỀN 40
+    // 46-CHUYỀN CHUYÊN DÙNG - XƯỞNG 4
+    // 47-CHUYỀN HOÀN THÀNH 1 - XƯỞNG 4
+    // 48-CHUYỀN HOÀN THÀNH 2 - XƯỞNG 4
+    // 49-NGOÀI CHUYỀN MAY X4
+    title: "XƯỞNG 4",
+  },
+  SIGP: {
+    id: [64, 65, 66, 67, 68, 69, 70, 71, 72, 73], // id của các bộ phận SIGP
+    // 64-SAMPLE
+    // 65-QC
+    // 66-IN TAY
+    // 67-IN MÁY
+    // 68-LASER-PADPRINT
+    // 69-PHÒNG MÀU
+    // 70-PHÒNG KHUNG
+    // 71-RỬA KHUNG
+    // 72-KHO
+    // 73-CƠ ĐIỆN
+    title: "SIGP",
+  },
+};
 
+const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
   // Add helper function to get phase title
   const getPhaseTitle = () => {
     if (selectedPhaseOption === "month") {
@@ -42,10 +121,27 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
     }
   };
 
-  // Điều chỉnh danh sách workshops dựa trên chế độ
-  const workshops = isSIGPOnly
-    ? ["SIGP"]
-    : ["XƯỞNG 1", "XƯỞNG 2", "XƯỞNG 3", "XƯỞNG 4"];
+  // Kiểm tra xem đang ở chế độ SIGP
+  const isSIGPOnly = reportData.workshops.every(
+    (w) => w.workshopName === "SIGP"
+  );
+
+  // Lọc workshops dựa trên isSIGPOnly
+  const workshopGroups = isSIGPOnly
+    ? [DEPARTMENT_GROUPS.SIGP]
+    : [
+        DEPARTMENT_GROUPS.XUONG_1,
+        DEPARTMENT_GROUPS.XUONG_2,
+        DEPARTMENT_GROUPS.XUONG_3,
+        DEPARTMENT_GROUPS.XUONG_4,
+      ];
+
+  // Helper function to get departments by IDs
+  const getDepartmentsByIds = (ids) => {
+    return reportData.workshops
+      .flatMap((w) => w.departments)
+      .filter((d) => ids.includes(d.id_department));
+  };
 
   // Helper function to determine if a department has green star
   const hasGreenStar = (dept, avgScore) => {
@@ -83,13 +179,10 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
     let totalActiveDepts = 0;
     let totalGreenStarDepts = 0;
 
-    workshops.forEach((workshopName) => {
-      const workshop = reportData.workshops.find(
-        (w) => w.workshopName.trim() === workshopName
-      );
-      if (!workshop) return;
+    workshopGroups.forEach((group) => {
+      const departments = getDepartmentsByIds(group.id);
 
-      workshop.departments.forEach((dept) => {
+      departments.forEach((dept) => {
         if (selectedPhaseOption === "month") {
           // Logic hiện tại cho toàn bộ tháng
           const isActive = dept.phases.some((phase, phaseIndex) => {
@@ -153,13 +246,10 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
   const calculateGreenStarDepts = () => {
     let greenStarDepts = [];
 
-    workshops.forEach((workshopName) => {
-      const workshop = reportData.workshops.find(
-        (w) => w.workshopName.trim() === workshopName
-      );
-      if (!workshop) return;
+    workshopGroups.forEach((group) => {
+      const departments = getDepartmentsByIds(group.id);
 
-      workshop.departments.forEach((dept) => {
+      departments.forEach((dept) => {
         if (selectedPhaseOption === "month") {
           // Logic hiện tại cho toàn bộ tháng
           const isActive = dept.phases.some((phase, phaseIndex) => {
@@ -184,7 +274,7 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
 
               if (hasGreenStar(dept, avgScore)) {
                 greenStarDepts.push({
-                  workshopName: workshopName,
+                  workshopName: group.title,
                   deptName: dept.name_department,
                   score: avgScore,
                   greenPhases: activePhases.filter(
@@ -211,7 +301,7 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
             if (isPhaseActive) {
               if (phase.scorePercentage >= 80 && !phase.has_red_star) {
                 greenStarDepts.push({
-                  workshopName: workshopName,
+                  workshopName: group.title,
                   deptName: dept.name_department,
                   score: phase.scorePercentage,
                   greenPhases: 1,
@@ -228,13 +318,9 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
 
   // Calculate error statistics with inactive check
   const calculateAverageErrorStats = () => {
-    const workshopErrors = workshops
-      .map((workshopName) => {
-        const workshop = reportData.workshops.find(
-          (w) => w.workshopName.trim() === workshopName
-        );
-        if (!workshop) return null;
-
+    const workshopErrors = workshopGroups
+      .map((group) => {
+        const departments = getDepartmentsByIds(group.id);
         let activeDepartments = 0;
         let knockoutsByDept = new Map();
 
@@ -245,7 +331,7 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
           TTNV: { deptCount: 0 },
         };
 
-        workshop.departments.forEach((dept) => {
+        departments.forEach((dept) => {
           if (selectedPhaseOption === "month") {
             // Logic hiện tại cho toàn bộ tháng
             const isActive = dept.phases.some((phase, phaseIndex) => {

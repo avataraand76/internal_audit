@@ -136,7 +136,7 @@ export default class ExportToPDF {
       "score-chart-xuong2": `% ĐIỂM ĐẠT - MÀU SAO XƯỞNG 2${this.getPhaseTitle()}`,
       "score-chart-xuong3": `% ĐIỂM ĐẠT - MÀU SAO XƯỞNG 3${this.getPhaseTitle()}`,
       "score-chart-xuong4": `% ĐIỂM ĐẠT - MÀU SAO XƯỞNG 4${this.getPhaseTitle()}`,
-      "score-chart-support": `% ĐIỂM ĐẠT - MÀU SAO XƯỞNG CẮT, KHO TP, KHO NPL${this.getPhaseTitle()}`,
+      "score-chart-khocat": `% ĐIỂM ĐẠT - MÀU SAO XƯỞNG CẮT, KHO TP, KHO NPL${this.getPhaseTitle()}`,
       "score-chart-phongban": `% ĐIỂM ĐẠT - MÀU SAO PHÒNG BAN${this.getPhaseTitle()}`,
       "score-chart-sigp": `% ĐIỂM ĐẠT - MÀU SAO SIGP${this.getPhaseTitle()}`,
 
