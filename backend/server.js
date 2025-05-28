@@ -1,8 +1,9 @@
 // backend/server.js
 const express = require("express");
+const router = express.Router();
 const mysql = require("mysql2");
 const cors = require("cors");
-const moment = require("moment-timezone");
+const moment = require("moment");
 const bcrypt = require("bcryptjs");
 const multer = require("multer");
 require("dotenv").config();
@@ -12,6 +13,7 @@ const axiosRetry = require("axios-retry").default;
 const { Readable } = require("stream");
 const { GoogleSpreadsheet } = require("google-spreadsheet");
 const util = require("util");
+const { JWT } = require("google-auth-library");
 
 // Configure axios retry
 axiosRetry(axios, {
@@ -2769,39 +2771,120 @@ app.get("/monthly-report/:month/:year", async (req, res) => {
   }
 });
 
-// Endpoint để lấy tất cả ảnh vi phạm của bộ phận trong một đợt
-app.get("/get-phase-details-images/:phaseId/:departmentId", (req, res) => {
-  const { phaseId, departmentId } = req.params;
+// Endpoint để lấy tất cả ảnh vi phạm cho một tháng/năm cụ thể
+app.get("/get-all-violation-images/:month/:year", async (req, res) => {
+  const { month, year } = req.params;
 
-  const query = `
-    SELECT pd.id_criteria, pd.imgURL_before, pd.imgURL_after, c.name_criteria, c.codename
-    FROM tb_phase_details pd
-    JOIN tb_criteria c ON pd.id_criteria = c.id_criteria
-    WHERE pd.id_phase = ? 
-    AND pd.id_department = ?
-    AND (pd.imgURL_before IS NOT NULL OR pd.imgURL_after IS NOT NULL)
-  `;
+  try {
+    // Get all phases in the specified month
+    const phasesQuery = `
+      SELECT id_phase, name_phase 
+      FROM tb_phase 
+      WHERE MONTH(date_recorded) = ? AND YEAR(date_recorded) = ?
+      ORDER BY date_recorded ASC
+    `;
 
-  pool.query(query, [phaseId, departmentId], (err, results) => {
-    if (err) {
-      console.error("Error fetching violation images:", err);
-      res.status(500).json({ error: "Error fetching violation images" });
-      return;
+    const [phases] = await new Promise((resolve, reject) => {
+      pool.query(phasesQuery, [month, year], (err, results) => {
+        if (err) reject(err);
+        else resolve([results, null]);
+      });
+    });
+
+    if (!phases || phases.length === 0) {
+      return res.json({});
     }
 
-    // Transform kết quả thành object theo criteria
+    // Get all departments with their workshop names
+    const departmentsQuery = `
+      SELECT 
+        d.id_department,
+        d.name_department,
+        w.name_workshop
+      FROM 
+        tb_department d
+        JOIN tb_workshop w ON d.id_workshop = w.id_workshop
+      ORDER BY 
+        w.id_workshop, d.id_department
+    `;
+
+    const [departments] = await new Promise((resolve, reject) => {
+      pool.query(departmentsQuery, (err, results) => {
+        if (err) reject(err);
+        else resolve([results, null]);
+      });
+    });
+
+    // Get all violation images for all phases and departments
+    const imagesQuery = `
+      SELECT 
+        p.id_phase,
+        p.name_phase,
+        d.id_department,
+        d.name_department,
+        w.name_workshop,
+        pd.id_criteria,
+        pd.imgURL_before,
+        pd.imgURL_after,
+        c.name_criteria,
+        c.codename
+      FROM tb_phase p
+      CROSS JOIN tb_department d
+      JOIN tb_workshop w ON d.id_workshop = w.id_workshop
+      LEFT JOIN tb_phase_details pd ON p.id_phase = pd.id_phase 
+        AND pd.id_department = d.id_department
+        AND (pd.imgURL_before IS NOT NULL OR pd.imgURL_after IS NOT NULL)
+      LEFT JOIN tb_criteria c ON pd.id_criteria = c.id_criteria
+      WHERE MONTH(p.date_recorded) = ? AND YEAR(p.date_recorded) = ?
+        AND pd.id_criteria IS NOT NULL
+      ORDER BY w.id_workshop, d.id_department, p.date_recorded ASC
+    `;
+
+    const [imagesResults] = await new Promise((resolve, reject) => {
+      pool.query(imagesQuery, [month, year], (err, results) => {
+        if (err) reject(err);
+        else resolve([results, null]);
+      });
+    });
+
+    // Organize data by workshop -> department -> phase -> criteria
     const violationImages = {};
-    results.forEach((result) => {
-      violationImages[result.id_criteria] = {
-        criterionName: result.name_criteria,
-        codename: result.codename,
-        before: result.imgURL_before,
-        after: result.imgURL_after,
+
+    imagesResults.forEach((row) => {
+      const workshopName = row.name_workshop;
+      const deptName = row.name_department;
+      const phaseName = row.name_phase;
+      const criteriaId = row.id_criteria;
+
+      // Initialize workshop if not exists
+      if (!violationImages[workshopName]) {
+        violationImages[workshopName] = {};
+      }
+
+      // Initialize department if not exists
+      if (!violationImages[workshopName][deptName]) {
+        violationImages[workshopName][deptName] = {};
+      }
+
+      // Initialize phase if not exists
+      if (!violationImages[workshopName][deptName][phaseName]) {
+        violationImages[workshopName][deptName][phaseName] = {};
+      }
+
+      // Add criteria data
+      violationImages[workshopName][deptName][phaseName][criteriaId] = {
+        criterionName: row.name_criteria,
+        codename: row.codename,
+        before: row.imgURL_before,
+        after: row.imgURL_after,
       };
     });
 
     res.json(violationImages);
-  });
+  } catch (error) {
+    console.error("Error fetching all violation images:", error);
+    res.status(500).json({ error: "Error fetching all violation images" });
+  }
 });
 
 // Endpoint để lấy số lượng lỗi theo category
@@ -2928,16 +3011,21 @@ async function initGoogleSheet() {
 
   for (let i = 0; i < retries; i++) {
     try {
-      // Create new document instance
-      const doc = new GoogleSpreadsheet(process.env.GOOGLE_SHEET_ID);
       // Parse credentials from environment variable
       const credentials = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT);
 
-      // Initialize service account auth
-      await doc.useServiceAccountAuth({
-        client_email: credentials.client_email,
-        private_key: credentials.private_key.replace(/\\n/g, "\n"),
+      // Create JWT client
+      const serviceAccountAuth = new JWT({
+        email: credentials.client_email,
+        key: credentials.private_key.replace(/\\n/g, "\n"),
+        scopes: ["https://www.googleapis.com/auth/spreadsheets"],
       });
+
+      // Create new document instance with auth
+      const doc = new GoogleSpreadsheet(
+        process.env.GOOGLE_SHEET_ID,
+        serviceAccountAuth
+      );
 
       // Load document properties and worksheets
       await doc.loadInfo();
@@ -3556,7 +3644,7 @@ async function updateGoogleSheetData() {
     // const sheet = doc.sheetsByTitle['Dashboard']; // Thay 'Dashboard' bằng tên sheet
 
     // Hoặc lấy sheet theo ID
-    const sheet = doc.sheetsById[0]; // Thay bằng ID gid sheet
+    const sheet = doc.sheetsById[process.env.GOOGLE_SHEET_DATA_ID]; // Thay bằng ID gid sheet
 
     if (!sheet) {
       throw new Error("Sheet not found");
@@ -3831,7 +3919,7 @@ async function updateGoogleSheetDetails() {
 
     // Kết nối với Google Sheet
     const doc = await initGoogleSheet();
-    const detailsSheet = doc.sheetsById[134954492];
+    const detailsSheet = doc.sheetsById[process.env.GOOGLE_SHEET_DETAILS_ID];
 
     if (!detailsSheet) {
       throw new Error("Details sheet not found");
