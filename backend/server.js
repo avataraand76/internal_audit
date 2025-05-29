@@ -909,6 +909,7 @@ app.post("/phase-details", (req, res) => {
     status_phase_details,
     imgURL_after,
     clearBefore,
+    note_before,
   } = req.body;
 
   const formattedDate = moment(date_updated).format("YYYY-MM-DD HH:mm:ss");
@@ -929,15 +930,17 @@ app.post("/phase-details", (req, res) => {
           date_updated,
           status_phase_details,
           imgURL_before,
-          description_before
+          description_before,
+          note_before
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+        VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)
         ON DUPLICATE KEY UPDATE
         is_fail = VALUES(is_fail),
         date_updated = VALUES(date_updated),
         status_phase_details = VALUES(status_phase_details),
         imgURL_before = NULL,
-        description_before = NULL
+        description_before = NULL,
+        note_before = NULL
       `;
       params = [
         id_department,
@@ -947,6 +950,7 @@ app.post("/phase-details", (req, res) => {
         is_fail,
         formattedDate,
         status_phase_details,
+        note_before,
       ];
     } else if (imgURL_after) {
       query = `
@@ -958,13 +962,15 @@ app.post("/phase-details", (req, res) => {
           is_fail, 
           date_updated,
           status_phase_details,
-          imgURL_after
+          imgURL_after,
+          note_before
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
         date_updated = VALUES(date_updated),
         status_phase_details = VALUES(status_phase_details),
-        imgURL_after = VALUES(imgURL_after)
+        imgURL_after = VALUES(imgURL_after),
+        note_before = VALUES(note_before)
       `;
       params = [
         id_department,
@@ -975,6 +981,7 @@ app.post("/phase-details", (req, res) => {
         formattedDate,
         status_phase_details,
         imgURL_after,
+        note_before,
       ];
     } else {
       query = `
@@ -985,13 +992,15 @@ app.post("/phase-details", (req, res) => {
           id_user, 
           is_fail, 
           date_updated,
-          status_phase_details
+          status_phase_details,
+          note_before
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
         is_fail = VALUES(is_fail),
         date_updated = VALUES(date_updated),
-        status_phase_details = VALUES(status_phase_details)
+        status_phase_details = VALUES(status_phase_details),
+        note_before = VALUES(note_before)
       `;
       params = [
         id_department,
@@ -1001,6 +1010,7 @@ app.post("/phase-details", (req, res) => {
         is_fail,
         formattedDate,
         status_phase_details,
+        note_before,
       ];
     }
 
@@ -1149,10 +1159,17 @@ app.post("/update-criterion-status", async (req, res) => {
 
   try {
     await new Promise((resolve, reject) => {
+      // Nếu chuyển về trạng thái CHƯA KHẮC PHỤC, xóa note_after
+      const query = status
+        ? `UPDATE tb_phase_details 
+           SET status_phase_details = ?
+           WHERE id_phase = ? AND id_department = ? AND id_criteria = ?`
+        : `UPDATE tb_phase_details 
+           SET status_phase_details = ?, note_after = NULL
+           WHERE id_phase = ? AND id_department = ? AND id_criteria = ?`;
+
       pool.query(
-        `UPDATE tb_phase_details 
-         SET status_phase_details = ?
-         WHERE id_phase = ? AND id_department = ? AND id_criteria = ?`,
+        query,
         [
           status ? "ĐÃ KHẮC PHỤC" : "CHƯA KHẮC PHỤC",
           phaseId,
@@ -1196,6 +1213,87 @@ app.get(
     });
   }
 );
+
+// Get criterion notes
+app.get("/criterion-notes/:phaseId/:departmentId/:criterionId", (req, res) => {
+  const { phaseId, departmentId, criterionId } = req.params;
+
+  const query = `
+    SELECT note_before, note_after
+    FROM tb_phase_details
+    WHERE id_phase = ? AND id_department = ? AND id_criteria = ?
+  `;
+
+  pool.query(query, [phaseId, departmentId, criterionId], (err, results) => {
+    if (err) {
+      console.error("Error fetching criterion notes:", err);
+      res.status(500).json({ error: "Error fetching criterion notes" });
+      return;
+    }
+
+    res.json(results[0] || { note_before: null, note_after: null });
+  });
+});
+
+// Save note_after for user remediation
+app.post("/save-note-after", (req, res) => {
+  const { id_department, id_criteria, id_phase, note_after } = req.body;
+
+  const query = `
+    UPDATE tb_phase_details 
+    SET note_after = ?
+    WHERE id_phase = ? AND id_department = ? AND id_criteria = ?
+  `;
+
+  pool.query(
+    query,
+    [note_after, id_phase, id_department, id_criteria],
+    (err, result) => {
+      if (err) {
+        console.error("Error saving note_after:", err);
+        res.status(500).json({ error: "Error saving note_after" });
+        return;
+      }
+
+      if (result.affectedRows === 0) {
+        res.status(404).json({ error: "Phase detail not found" });
+        return;
+      }
+
+      res.status(200).json({ message: "Note after saved successfully" });
+    }
+  );
+});
+
+// Save note_before for supervisor supplementary upload
+app.post("/save-note-before", (req, res) => {
+  const { id_department, id_criteria, id_phase, note_before } = req.body;
+
+  const query = `
+    UPDATE tb_phase_details 
+    SET note_before = ?
+    WHERE id_phase = ? AND id_department = ? AND id_criteria = ?
+  `;
+
+  pool.query(
+    query,
+    [note_before, id_phase, id_department, id_criteria],
+    (err, result) => {
+      if (err) {
+        console.error("Error saving note_before:", err);
+        res.status(500).json({ error: "Error saving note_before" });
+        return;
+      }
+
+      if (result.affectedRows === 0) {
+        res.status(404).json({ error: "Phase detail not found" });
+        return;
+      }
+
+      res.status(200).json({ message: "Note before saved successfully" });
+    }
+  );
+});
 
 // Get failed criteria for a specific phase
 app.get("/failed/:phaseId", (req, res) => {
@@ -2410,7 +2508,36 @@ app.post("/save-image-urls", async (req, res) => {
   }
 });
 
-// delete image URLs
+// Helper function to extract Google Drive file ID from URL
+function extractFileIdFromUrl(url) {
+  if (!url) return null;
+
+  // Handle different Google Drive URL formats
+  const patterns = [
+    /\/d\/([a-zA-Z0-9-_]+)\//, // /d/FILE_ID/ (most common)
+    /id=([a-zA-Z0-9-_]+)/, // id=FILE_ID (uc format)
+    /open\?id=([a-zA-Z0-9-_]+)/, // open?id=FILE_ID
+    /file\/d\/([a-zA-Z0-9-_]+)/, // file/d/FILE_ID (full URL)
+    /\/([a-zA-Z0-9-_]{28,})\//, // Direct ID pattern (Google IDs are typically 28+ chars)
+    /\/([a-zA-Z0-9-_]{28,})$/, // ID at end of URL
+  ];
+
+  for (const pattern of patterns) {
+    const match = url.match(pattern);
+    if (match) {
+      const fileId = match[1];
+      // Validate that it looks like a Google Drive file ID
+      if (fileId && fileId.length >= 25 && /^[a-zA-Z0-9-_]+$/.test(fileId)) {
+        return fileId;
+      }
+    }
+  }
+
+  console.warn(`Could not extract valid file ID from URL: ${url}`);
+  return null;
+}
+
+// delete image URLs and files from Google Drive
 app.delete(
   "/delete-image/:phaseId/:departmentId/:criterionId/:type/:index",
   async (req, res) => {
@@ -2444,10 +2571,44 @@ app.delete(
         ? currentData[descField].split("; ")
         : [];
 
-      // Remove the specified URL and description
+      // Get the URL to delete and extract file ID
+      let fileDeleted = false;
       if (index >= 0 && index < urls.length) {
+        const urlToDelete = urls[index];
+        const fileId = extractFileIdFromUrl(urlToDelete);
+
+        if (fileId) {
+          console.log(
+            `Attempting to delete file from Google Drive with ID: ${fileId}`
+          );
+          try {
+            const deleteResult = await deleteFile(fileId);
+            if (deleteResult) {
+              console.log(
+                `Successfully deleted file from Google Drive: ${fileId}`
+              );
+              fileDeleted = true;
+            } else {
+              console.warn(
+                `Failed to delete file from Google Drive: ${fileId}`
+              );
+            }
+          } catch (driveError) {
+            console.error(
+              `Error deleting file from Google Drive: ${fileId}`,
+              driveError
+            );
+            // Continue with database deletion even if Google Drive deletion fails
+          }
+        } else {
+          console.warn(`Could not extract file ID from URL: ${urlToDelete}`);
+        }
+
+        // Remove the specified URL and description from arrays
         urls.splice(index, 1);
         descriptions.splice(index, 1);
+      } else {
+        return res.status(400).json({ error: "Invalid image index" });
       }
 
       // Join arrays back into strings
@@ -2474,7 +2635,27 @@ app.delete(
         );
       });
 
-      res.json({ success: true });
+      // If this is the last remediation image being deleted, update status
+      if (type === "after" && newUrls === "") {
+        await new Promise((resolve, reject) => {
+          pool.query(
+            "UPDATE tb_phase_details SET status_phase_details = ?, note_after = NULL WHERE id_phase = ? AND id_department = ? AND id_criteria = ?",
+            ["CHƯA KHẮC PHỤC", phaseId, departmentId, criterionId],
+            (err, result) => {
+              if (err) reject(err);
+              else resolve(result);
+            }
+          );
+        });
+      }
+
+      res.json({
+        success: true,
+        fileDeleted,
+        message: fileDeleted
+          ? "Image deleted from both database and Google Drive"
+          : "Image deleted from database only",
+      });
     } catch (error) {
       console.error("Error deleting image:", error);
       res.status(500).json({ error: "Error deleting image" });
@@ -2826,6 +3007,8 @@ app.get("/get-all-violation-images/:month/:year", async (req, res) => {
         pd.id_criteria,
         pd.imgURL_before,
         pd.imgURL_after,
+        pd.note_before,
+        pd.note_after,
         c.name_criteria,
         c.codename
       FROM tb_phase p
@@ -2877,6 +3060,8 @@ app.get("/get-all-violation-images/:month/:year", async (req, res) => {
         codename: row.codename,
         before: row.imgURL_before,
         after: row.imgURL_after,
+        note_before: row.note_before,
+        note_after: row.note_after,
       };
     });
 

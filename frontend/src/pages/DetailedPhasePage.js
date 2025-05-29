@@ -53,6 +53,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import ZoomOutMapIcon from "@mui/icons-material/ZoomOutMap";
 import WarningIcon from "@mui/icons-material/Warning";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import EditIcon from "@mui/icons-material/Edit";
 
 const WorkshopText = styled(Typography)(({ theme }) => ({
   fontWeight: "bold",
@@ -136,6 +137,14 @@ const DetailedPhasePage = () => {
   // Add new state for image preview
   const [previewImage, setPreviewImage] = useState(null);
   const [showPreviewDialog, setShowPreviewDialog] = useState(false);
+
+  // Add state for notes
+  const [noteBefore, setNoteBefore] = useState("");
+  const [noteAfter, setNoteAfter] = useState("");
+  const [existingNotes, setExistingNotes] = useState({
+    note_before: "",
+    note_after: "",
+  });
 
   // Add helper function to convert URLs to thumbnails
   const convertToThumbnailUrl = (url) => {
@@ -405,6 +414,8 @@ const DetailedPhasePage = () => {
           date_updated: new Date().toISOString(),
           status_phase_details:
             pendingScore === "không đạt" ? "CHƯA KHẮC PHỤC" : null,
+          clearBefore: pendingScore === "đạt",
+          note_before: isSupervisor ? noteBefore.trim() : undefined, // Add supervisor note
         };
 
         // Save the score
@@ -543,6 +554,7 @@ const DetailedPhasePage = () => {
     if (selectedDepartment) {
       fetchCriterionStatus(selectedDepartment.id, criterion.id);
       fetchCriterionImages(selectedDepartment.id, criterion.id);
+      fetchCriterionNotes(selectedDepartment.id, criterion.id);
     }
     setOpenDialog(true);
   };
@@ -551,6 +563,10 @@ const DetailedPhasePage = () => {
     setOpenDialog(false);
     setSelectedCriterion(null);
     handleClearImages(); // Clear images when closing the dialog
+    // Clear notes when closing dialog
+    setNoteBefore("");
+    setNoteAfter("");
+    setExistingNotes({ note_before: "", note_after: "" });
   };
 
   const handleDepartmentClick = (event) => {
@@ -641,6 +657,14 @@ const DetailedPhasePage = () => {
       });
 
       if (response.data.success) {
+        // Save note_after to database (always save, even if empty)
+        await axios.post(`${API_URL}/save-note-after`, {
+          id_department: selectedDepartment.id,
+          id_criteria: selectedCriterion.id,
+          id_phase: phaseId,
+          note_after: noteAfter.trim(),
+        });
+
         // Reset state sau khi upload thành công
         setSelectedImages([]);
         setIsUploading(false);
@@ -651,6 +675,11 @@ const DetailedPhasePage = () => {
             selectedCriterion.id
           );
           await fetchCriterionImages(
+            selectedDepartment.id,
+            selectedCriterion.id
+          );
+          // Fetch notes to show updated notes
+          await fetchCriterionNotes(
             selectedDepartment.id,
             selectedCriterion.id
           );
@@ -1364,6 +1393,7 @@ const DetailedPhasePage = () => {
         date_updated: new Date().toISOString(),
         status_phase_details: score === "không đạt" ? "CHƯA KHẮC PHỤC" : null,
         clearBefore: score === "đạt",
+        note_before: isSupervisor ? noteBefore.trim() : undefined, // Add supervisor note
       };
 
       // Save the score
@@ -1505,6 +1535,16 @@ const DetailedPhasePage = () => {
     try {
       setIsUploading(true);
 
+      // Save note_before first if supervisor has entered any note
+      if (isSupervisor && noteBefore.trim()) {
+        await axios.post(`${API_URL}/save-note-before`, {
+          id_department: selectedDepartment.id,
+          id_criteria: selectedCriterion.id,
+          id_phase: phaseId,
+          note_before: noteBefore.trim(),
+        });
+      }
+
       const formData = new FormData();
 
       // Thêm ảnh vào formData
@@ -1531,9 +1571,12 @@ const DetailedPhasePage = () => {
       });
 
       if (response.data.success) {
+        // Reset state sau khi upload thành công
         setSelectedImages([]);
         // Refresh data
         await fetchCriterionImages(selectedDepartment.id, selectedCriterion.id);
+        // Refresh notes to show updated notes
+        await fetchCriterionNotes(selectedDepartment.id, selectedCriterion.id);
       }
     } catch (error) {
       console.error("Upload error:", error);
@@ -1555,6 +1598,26 @@ const DetailedPhasePage = () => {
 
   const handleBack = () => {
     navigate("/create-phase"); // Adjust this path according to your routing setup
+  };
+
+  // Add function to fetch criterion notes
+  const fetchCriterionNotes = async (departmentId, criterionId) => {
+    try {
+      const response = await axios.get(
+        `${API_URL}/criterion-notes/${phaseId}/${departmentId}/${criterionId}`
+      );
+      setExistingNotes({
+        note_before: response.data.note_before || "",
+        note_after: response.data.note_after || "",
+      });
+      setNoteBefore(response.data.note_before || "");
+      setNoteAfter(response.data.note_after || "");
+    } catch (error) {
+      console.error("Error fetching criterion notes:", error);
+      setExistingNotes({ note_before: "", note_after: "" });
+      setNoteBefore("");
+      setNoteAfter("");
+    }
   };
 
   return (
@@ -1854,7 +1917,7 @@ const DetailedPhasePage = () => {
               <AccordionDetails>
                 <Grid container spacing={{ xs: 2, sm: 3 }}>
                   {category.criteria.map((criterion) => (
-                    <Grid item xs={12} sm={6} md={4} key={criterion.id}>
+                    <Grid size={{ xs: 12, sm: 6, md: 4 }} key={criterion.id}>
                       <Card
                         sx={{
                           height: "100%",
@@ -2123,34 +2186,36 @@ const DetailedPhasePage = () => {
                   )}
                 </DialogContent>
                 <DialogActions sx={{ p: 2, pt: 1 }}>
-                  {((previewImage?.type === "before" &&
-                    isSupervisor &&
-                    criterionImages.after.length === 0) ||
-                    (previewImage?.type === "after" && !isSupervisor)) && (
-                    <Button
-                      onClick={() => {
-                        setImageToDelete(previewImage);
-                        setShowDeleteDialog(true);
-                      }}
-                      startIcon={<DeleteIcon />}
-                      color="error"
-                      variant="outlined"
-                      sx={{
-                        mr: "auto",
-                        minWidth: { xs: 80, sm: 120 },
-                        borderColor: "error.main",
-                        fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                        py: { xs: 0.5, sm: 1 },
-                        px: { xs: 1, sm: 2 },
-                        "&:hover": {
-                          backgroundColor: "error.light",
-                          borderColor: "error.dark",
-                        },
-                      }}
-                    >
-                      Xóa ảnh
-                    </Button>
-                  )}
+                  {/* Chỉ hiển thị nút xóa nếu còn trong thời hạn */}
+                  {isWithinTimeLimit() &&
+                    ((previewImage?.type === "before" &&
+                      isSupervisor &&
+                      criterionImages.after.length === 0) ||
+                      (previewImage?.type === "after" && !isSupervisor)) && (
+                      <Button
+                        onClick={() => {
+                          setImageToDelete(previewImage);
+                          setShowDeleteDialog(true);
+                        }}
+                        startIcon={<DeleteIcon />}
+                        color="error"
+                        variant="outlined"
+                        sx={{
+                          mr: "auto",
+                          minWidth: { xs: 80, sm: 120 },
+                          borderColor: "error.main",
+                          fontSize: { xs: "0.75rem", sm: "0.875rem" },
+                          py: { xs: 0.5, sm: 1 },
+                          px: { xs: 1, sm: 2 },
+                          "&:hover": {
+                            backgroundColor: "error.light",
+                            borderColor: "error.dark",
+                          },
+                        }}
+                      >
+                        Xóa ảnh
+                      </Button>
+                    )}
                   <Button
                     onClick={() =>
                       previewImage?.url &&
@@ -2270,6 +2335,161 @@ const DetailedPhasePage = () => {
                   </Box>
                 </Box>
               )}
+
+              {/* Phần ghi chú */}
+              <Box sx={{ mt: 3 }}>
+                {/* Hiển thị ghi chú hiện có */}
+                {(existingNotes.note_before || existingNotes.note_after) && (
+                  <Box sx={{ mb: 2 }}>
+                    <Typography
+                      variant="subtitle1"
+                      gutterBottom
+                      fontWeight="bold"
+                    >
+                      Ghi chú hiện có:
+                    </Typography>
+                    {existingNotes.note_before && (
+                      <Box
+                        sx={{
+                          mb: 1,
+                          p: 2,
+                          border: "3px solid #FF0000",
+                          borderRadius: 1,
+                        }}
+                      >
+                        <Typography
+                          variant="body2"
+                          fontWeight="bold"
+                          color="#FF0000"
+                        >
+                          Ghi chú vi phạm:
+                        </Typography>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            mt: 0.5,
+                            whiteSpace: "pre-wrap",
+                            wordBreak: "break-word",
+                          }}
+                        >
+                          {existingNotes.note_before}
+                        </Typography>
+                      </Box>
+                    )}
+                    {existingNotes.note_after && (
+                      <Box
+                        sx={{
+                          p: 2,
+                          border: "3px solid #4CAF50",
+                          borderRadius: 1,
+                        }}
+                      >
+                        <Typography
+                          variant="body2"
+                          fontWeight="bold"
+                          color="#4CAF50"
+                        >
+                          Ghi chú khắc phục:
+                        </Typography>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            mt: 0.5,
+                            whiteSpace: "pre-wrap",
+                            wordBreak: "break-word",
+                          }}
+                        >
+                          {existingNotes.note_after}
+                        </Typography>
+                      </Box>
+                    )}
+                  </Box>
+                )}
+
+                {/* Form ghi chú cho supervisor */}
+                {isSupervisor && (
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      fullWidth
+                      multiline
+                      rows={5}
+                      maxRows={5}
+                      label="Bổ sung ghi chú vi phạm"
+                      placeholder="Nhập ghi chú về vi phạm, yêu cầu khắc phục..."
+                      value={noteBefore}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        const lineBreaks = (value.match(/\n/g) || []).length;
+                        if (lineBreaks <= 4 || !value.includes("\n")) {
+                          setNoteBefore(value);
+                        }
+                      }}
+                      variant="outlined"
+                      sx={{
+                        mb: 1,
+                        "& .MuiInputBase-root": {
+                          whiteSpace: "pre-wrap",
+                        },
+                      }}
+                      InputProps={{
+                        startAdornment: (
+                          <EditIcon sx={{ mr: 1, color: "primary.main" }} />
+                        ),
+                        style: {
+                          whiteSpace: "pre-wrap",
+                        },
+                      }}
+                    />
+                    <Typography variant="caption" color="text.secondary">
+                      Ghi chú này sẽ được lưu khi chấm điểm/bổ sung ảnh vi phạm
+                    </Typography>
+                  </Box>
+                )}
+
+                {/* Form ghi chú cho user thường */}
+                {!isSupervisor &&
+                  failedCriteria[selectedDepartment?.id]?.has(
+                    selectedCriterion?.id
+                  ) &&
+                  isWithinTimeLimit() && (
+                    <Box sx={{ mb: 2 }}>
+                      <TextField
+                        fullWidth
+                        multiline
+                        rows={5}
+                        maxRows={5}
+                        label="Bổ sung ghi chú khắc phục"
+                        placeholder="Nhập ghi chú về khắc phục, biện pháp khắc phục..."
+                        value={noteAfter}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          const lineBreaks = (value.match(/\n/g) || []).length;
+                          if (lineBreaks <= 4 || !value.includes("\n")) {
+                            setNoteAfter(value);
+                          }
+                        }}
+                        variant="outlined"
+                        sx={{
+                          mb: 1,
+                          "& .MuiInputBase-root": {
+                            whiteSpace: "pre-wrap",
+                          },
+                        }}
+                        InputProps={{
+                          startAdornment: (
+                            <EditIcon sx={{ mr: 1, color: "primary.main" }} />
+                          ),
+                          style: {
+                            whiteSpace: "pre-wrap",
+                          },
+                        }}
+                      />
+                      <Typography variant="caption" color="text.secondary">
+                        Ghi chú này sẽ được lưu khi khắc phục
+                      </Typography>
+                    </Box>
+                  )}
+              </Box>
 
               {/* Hiển thị ImageHandler cho supervisor hoặc user trong thời hạn */}
               {(isSupervisor ||
@@ -2563,8 +2783,9 @@ const DetailedPhasePage = () => {
                     fontWeight: "medium",
                   }}
                 >
-                  Đây là ảnh khắc phục cuối cùng. Nếu xóa, tiêu chí này sẽ
-                  chuyển về trạng thái chưa khắc phục.
+                  Đây là ảnh khắc phục duy nhất. Nếu xóa, tiêu chí này sẽ chuyển
+                  về trạng thái chưa khắc phục và ghi chú khắc phục cũng sẽ bị
+                  xóa.
                 </Typography>
               </Box>
             )}
@@ -2651,6 +2872,13 @@ const DetailedPhasePage = () => {
                         ),
                       }))
                     );
+
+                    // Xóa ghi chú khắc phục trong state
+                    setNoteAfter("");
+                    setExistingNotes((prev) => ({
+                      ...prev,
+                      note_after: "",
+                    }));
                   }
 
                   // Xóa ảnh
@@ -2668,6 +2896,13 @@ const DetailedPhasePage = () => {
                     selectedDepartment.id,
                     selectedCriterion.id
                   );
+
+                  // Refresh notes after deletion
+                  await fetchCriterionNotes(
+                    selectedDepartment.id,
+                    selectedCriterion.id
+                  );
+
                   setShowDeleteDialog(false);
                   setShowPreviewDialog(false);
                 } catch (error) {

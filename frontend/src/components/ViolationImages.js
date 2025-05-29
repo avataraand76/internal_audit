@@ -360,7 +360,7 @@ const ViolationImages = ({
     const urls = images ? convertToIframeSrc(images) : null;
     if (!urls) {
       return (
-        <Grid item xs={12} sm={6} md={3}>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <Box sx={{ mb: 2 }}>
             <ImageFrame type={type} />
           </Box>
@@ -369,7 +369,7 @@ const ViolationImages = ({
     }
 
     return urls.map((src, index) => (
-      <Grid item xs={12} sm={6} md={3} key={index}>
+      <Grid size={{ xs: 12, sm: 6, md: 3 }} key={index}>
         <Box sx={{ mb: 2 }}>
           <ImageFrame
             src={src}
@@ -584,6 +584,44 @@ const ViolationImages = ({
                                       {images.codename} - {images.criterionName}
                                     </Typography>
 
+                                    {/* Hiển thị ghi chú vi phạm */}
+                                    <Box
+                                      sx={{
+                                        mb: 3,
+                                        p: 2,
+                                        border: "3px solid #FF0000",
+                                        borderRadius: 1,
+                                        opacity: images.note_before ? 1 : 0.7,
+                                      }}
+                                    >
+                                      <Typography
+                                        variant="subtitle1"
+                                        sx={{
+                                          fontWeight: "bold",
+                                          color: "#FF0000",
+                                          mb: 1,
+                                        }}
+                                      >
+                                        Ghi chú vi phạm:
+                                      </Typography>
+                                      <Typography
+                                        variant="body1"
+                                        sx={{
+                                          fontStyle: images.note_before
+                                            ? "normal"
+                                            : "italic",
+                                          color: images.note_before
+                                            ? "text.primary"
+                                            : "text.secondary",
+                                          whiteSpace: "pre-wrap",
+                                          wordBreak: "break-word",
+                                        }}
+                                      >
+                                        {images.note_before ||
+                                          "Không có ghi chú về vi phạm"}
+                                      </Typography>
+                                    </Box>
+
                                     <Box sx={{ mb: 3 }}>
                                       <Typography
                                         variant="subtitle2"
@@ -607,6 +645,44 @@ const ViolationImages = ({
                                       >
                                         {renderImages(images.before, "before")}
                                       </Box>
+                                    </Box>
+
+                                    {/* Hiển thị ghi chú khắc phục */}
+                                    <Box
+                                      sx={{
+                                        mb: 3,
+                                        p: 2,
+                                        border: "3px solid #4CAF50",
+                                        borderRadius: 1,
+                                        opacity: images.note_after ? 1 : 0.7,
+                                      }}
+                                    >
+                                      <Typography
+                                        variant="subtitle1"
+                                        sx={{
+                                          fontWeight: "bold",
+                                          color: "#4CAF50",
+                                          mb: 1,
+                                        }}
+                                      >
+                                        Ghi chú khắc phục:
+                                      </Typography>
+                                      <Typography
+                                        variant="body1"
+                                        sx={{
+                                          fontStyle: images.note_after
+                                            ? "normal"
+                                            : "italic",
+                                          color: images.note_after
+                                            ? "text.primary"
+                                            : "text.secondary",
+                                          whiteSpace: "pre-wrap",
+                                          wordBreak: "break-word",
+                                        }}
+                                      >
+                                        {images.note_after ||
+                                          "Không có ghi chú về khắc phục"}
+                                      </Typography>
                                     </Box>
 
                                     <Box>

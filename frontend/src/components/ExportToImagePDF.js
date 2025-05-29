@@ -60,6 +60,9 @@ const ExportToImagePDF = ({
   // State để lưu mapping department -> phases khi dùng star filter
   const [starFilterMapping, setStarFilterMapping] = useState({});
 
+  // Add orientation state
+  const [orientation, setOrientation] = useState("landscape");
+
   // Reset selections when dialog opens
   useEffect(() => {
     if (isDialogOpen) {
@@ -320,6 +323,11 @@ const ExportToImagePDF = ({
     }
   };
 
+  // Handle orientation change to ensure only one is selected
+  const handleOrientationChange = (newOrientation) => {
+    setOrientation(newOrientation);
+  };
+
   const applyStarFilter = (
     greenOnly,
     redOnly,
@@ -422,6 +430,13 @@ const ExportToImagePDF = ({
           <div class="images-row">
             <div class="image-column">
               <div class="image-header violation-label">Ảnh vi phạm:</div>
+              <!-- Ghi chú vi phạm -->
+              <div class="note-section violation-note">
+                <div class="note-header">Ghi chú vi phạm:</div>
+                <div class="note-content">${
+                  images.note_before || "Không có ghi chú về vi phạm"
+                }</div>
+              </div>
               <div class="images-grid">
                 ${
                   beforeUrls.length > 0
@@ -440,6 +455,13 @@ const ExportToImagePDF = ({
             
             <div class="image-column">
               <div class="image-header fix-label">Ảnh sau khắc phục:</div>
+              <!-- Ghi chú khắc phục -->
+              <div class="note-section remediation-note">
+                <div class="note-header">Ghi chú khắc phục:</div>
+                <div class="note-content">${
+                  images.note_after || "Không có ghi chú về khắc phục"
+                }</div>
+              </div>
               <div class="images-grid">
                 ${
                   afterUrls.length > 0
@@ -927,10 +949,12 @@ const ExportToImagePDF = ({
 
   // Hàm tạo CSS cho print
   const getPrintStyles = () => {
+    const isLandscape = orientation === "landscape";
+
     return `
       @media print {
         @page {
-          size: portrait;
+          size: ${orientation};
           margin: 15mm;
         }
 
@@ -971,18 +995,18 @@ const ExportToImagePDF = ({
           text-align: center;
           page-break-after: always;
           background-color: white;
-          padding: 30mm 20mm;
+          padding: ${isLandscape ? "20mm 15mm" : "30mm 20mm"};
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 15mm;
+          gap: ${isLandscape ? "10mm" : "15mm"};
         }
 
         .header-row {
           display: flex !important;
           align-items: center !important;
           gap: 10mm !important;
-          margin-bottom: 20mm !important;
+          margin-bottom: ${isLandscape ? "15mm" : "20mm"} !important;
         }
 
         .company-logo {
@@ -1006,7 +1030,7 @@ const ExportToImagePDF = ({
         .report-title {
           font-size: 24pt !important;
           font-weight: bold !important;
-          line-height: 2 !important;
+          line-height: ${isLandscape ? "1.8" : "2"} !important;
           margin: 0 auto !important;
           max-width: 100% !important;
           text-align: center !important;
@@ -1014,7 +1038,7 @@ const ExportToImagePDF = ({
 
         .report-title br {
           display: block !important;
-          margin: 5mm 0 !important;
+          margin: ${isLandscape ? "3mm 0" : "5mm 0"} !important;
           content: "" !important;
         }
 
@@ -1058,7 +1082,7 @@ const ExportToImagePDF = ({
         .criteria-section {
           page-break-before: always;
           page-break-inside: avoid;
-          margin-bottom: 8mm !important;
+          margin-bottom: ${isLandscape ? "6mm" : "8mm"} !important;
         }
         
         /* Show combined workshop-department header before each criteria section */
@@ -1093,15 +1117,51 @@ const ExportToImagePDF = ({
           font-weight: bold !important;
         }
 
+        /* Note sections */
+        .note-section {
+          margin: ${isLandscape ? "2mm 0" : "3mm 0"} !important;
+          padding: 2mm !important;
+          border-radius: 2mm !important;
+          page-break-inside: avoid !important;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+
+        .violation-note {
+          background-color: #ffebee !important;
+          border: 3px solid #ffcdd2 !important;
+        }
+
+        .remediation-note {
+          background-color: #e8f5e9 !important;
+          border: 3px solid #c8e6c9 !important;
+        }
+
+        .note-header {
+          font-weight: bold !important;
+          font-size: 10pt !important;
+          margin-bottom: 1mm !important;
+          color: #000 !important;
+        }
+
+        .note-content {
+          font-size: 9pt !important;
+          line-height: 1.4 !important;
+          color: #000 !important;
+          word-wrap: break-word !important;
+          white-space: pre-wrap !important;
+          overflow-wrap: break-word !important;
+        }
+
         /* Images content layout */
         .images-content {
-          margin-top: 4mm !important;
+          margin-top: ${isLandscape ? "2mm" : "4mm"} !important;
         }
 
         .images-row {
           display: flex !important;
-          gap: 4mm !important;
-          margin-bottom: 8mm !important;
+          gap: ${isLandscape ? "6mm" : "4mm"} !important;
+          margin-bottom: ${isLandscape ? "4mm" : "8mm"} !important;
         }
 
         .image-column {
@@ -1135,8 +1195,10 @@ const ExportToImagePDF = ({
         /* Images grid */
         .images-grid {
           display: grid !important;
-          grid-template-columns: repeat(2, 1fr) !important;
-          gap: 3mm !important;
+          grid-template-columns: repeat(${
+            isLandscape ? "3" : "2"
+          }, 1fr) !important;
+          gap: ${isLandscape ? "2mm" : "3mm"} !important;
           margin: 0 !important;
           padding: 2mm !important;
           background-color: #ffffff !important;
@@ -1145,8 +1207,8 @@ const ExportToImagePDF = ({
 
         /* Image wrapper styles */
         .image-wrapper {
-          width: 45mm !important;
-          height: 45mm !important;
+          width: ${isLandscape ? "35mm" : "45mm"} !important;
+          height: ${isLandscape ? "35mm" : "45mm"} !important;
           background-color: white !important;
           border: 1px solid #e0e0e0 !important;
           border-radius: 1mm !important;
@@ -1161,7 +1223,7 @@ const ExportToImagePDF = ({
 
         .no-image {
           width: 100% !important;
-          height: 45mm !important;
+          height: ${isLandscape ? "35mm" : "45mm"} !important;
           display: flex !important;
           align-items: center !important;
           justify-content: center !important;
@@ -1172,6 +1234,7 @@ const ExportToImagePDF = ({
           font-style: italic !important;
           text-align: center !important;
           padding: 2mm !important;
+          font-size: ${isLandscape ? "8pt" : "9pt"} !important;
         }
       }
     `;
@@ -1246,6 +1309,58 @@ const ExportToImagePDF = ({
               </Typography>
             </Box>
 
+            {/* Page Orientation Selection */}
+            <Box
+              sx={{
+                mb: 3,
+                p: 2,
+                borderRadius: 1,
+                border: "1px solid",
+                borderColor: "info.main",
+              }}
+            >
+              <Grid size={12}>
+                <FormControl component="fieldset">
+                  <FormLabel
+                    component="legend"
+                    sx={{ mb: 1, fontWeight: "bold", color: "info.main" }}
+                  >
+                    Định hướng trang:
+                  </FormLabel>
+                  <FormGroup row>
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          checked={orientation === "portrait"}
+                          onChange={() => handleOrientationChange("portrait")}
+                        />
+                      }
+                      label="Dọc (Portrait)"
+                    />
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          checked={orientation === "landscape"}
+                          onChange={() => handleOrientationChange("landscape")}
+                        />
+                      }
+                      label="Ngang (Landscape)"
+                    />
+                  </FormGroup>
+                  <Typography
+                    variant="body1"
+                    color="text.secondary"
+                    sx={{ mt: 1 }}
+                    fontStyle={"italic"}
+                  >
+                    {orientation === "landscape"
+                      ? "Định hướng ngang - Tối ưu cho nhiều ảnh (3 cột), kích thước ảnh nhỏ hơn"
+                      : "Định hướng dọc - Tối ưu cho ít ảnh (2 cột), kích thước ảnh lớn hơn"}
+                  </Typography>
+                </FormControl>
+              </Grid>
+            </Box>
+
             {/* Phase Selection */}
             <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
               <Box
@@ -1286,7 +1401,10 @@ const ExportToImagePDF = ({
                 <FormGroup>
                   <Grid container spacing={2}>
                     {reportData?.phases?.map((phase) => (
-                      <Grid item xs={12} sm={6} md={3} key={phase.id_phase}>
+                      <Grid
+                        size={{ xs: 12, sm: 6, md: 3 }}
+                        key={phase.id_phase}
+                      >
                         <FormControlLabel
                           control={
                             <Checkbox
@@ -1317,7 +1435,7 @@ const ExportToImagePDF = ({
                     Lọc theo màu sao:
                   </Typography>
                   <Grid container spacing={2}>
-                    <Grid item xs={12} sm={6}>
+                    <Grid size={{ xs: 12, sm: 6 }}>
                       <FormControlLabel
                         control={
                           <Checkbox
@@ -1338,7 +1456,7 @@ const ExportToImagePDF = ({
                         }
                       />
                     </Grid>
-                    <Grid item xs={12} sm={6}>
+                    <Grid size={{ xs: 12, sm: 6 }}>
                       <FormControlLabel
                         control={
                           <Checkbox
@@ -1486,10 +1604,7 @@ const ExportToImagePDF = ({
 
                           return (
                             <Grid
-                              item
-                              xs={12}
-                              sm={6}
-                              md={3}
+                              size={{ xs: 12, sm: 6, md: 3 }}
                               key={dept.id_department}
                             >
                               <FormControlLabel
@@ -1582,6 +1697,29 @@ const ExportToImagePDF = ({
                 >
                   Đã chọn:
                 </Typography>
+
+                {/* Page Orientation Info */}
+                <Typography variant="body2" sx={{ mb: 1 }}>
+                  <strong>Định hướng trang:</strong>{" "}
+                  {orientation === "landscape"
+                    ? "Ngang (Landscape)"
+                    : "Dọc (Portrait)"}
+                  <span
+                    style={{
+                      marginLeft: "8px",
+                      fontStyle: "italic",
+                      color: "#666",
+                      fontSize: "0.8rem",
+                    }}
+                  >
+                    (
+                    {orientation === "landscape"
+                      ? "3 cột ảnh, kích thước nhỏ hơn"
+                      : "2 cột ảnh, kích thước lớn hơn"}
+                    )
+                  </span>
+                </Typography>
+
                 {selectedPhases.length > 0 && (
                   <Typography variant="body2" sx={{ mb: 1 }}>
                     <strong>Đợt kiểm tra:</strong>{" "}
@@ -1643,7 +1781,14 @@ const ExportToImagePDF = ({
                 {selectedDepartments.length > 0 && (
                   <Typography variant="body2">
                     <strong>Bộ phận:</strong> {selectedDepartments.length} bộ
-                    phận được chọn
+                    phận được chọn (
+                    {availableDepartments
+                      .filter((dept) =>
+                        selectedDepartments.includes(dept.id_department)
+                      )
+                      .map((dept) => dept.name_department)
+                      .join(", ")}
+                    )
                     {(filterGreenStarOnly || filterRedStarOnly) &&
                       Object.keys(starFilterMapping).length > 0 && (
                         <span
