@@ -1394,7 +1394,7 @@ const DetailedPhasePage = () => {
       ) {
         try {
           // Xóa tất cả ảnh vi phạm
-          const deleteResponse = await axios.delete(
+          await axios.delete(
             `${API_URL}/delete-image/${phaseId}/${selectedDepartment.id}/${selectedCriterion.id}/before/all`,
             {
               headers: {
