@@ -103,6 +103,7 @@ const DetailedPhasePage = () => {
   const [selectedImages, setSelectedImages] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
   const [isSupervisor, setIsSupervisor] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [allCategories, setAllCategories] = useState([]);
   const [criterionStatus, setCriterionStatus] = useState("");
   const [criteriaStatuses, setCriteriaStatuses] = useState({});
@@ -173,11 +174,13 @@ const DetailedPhasePage = () => {
         setUser(storedUser);
 
         // Kiểm tra các role của user
-        const [supervisorResponse] = await Promise.all([
+        const [supervisorResponse, adminResponse] = await Promise.all([
           axios.get(`${API_URL}/check-supervisor/${storedUser.id_user}`),
+          axios.get(`${API_URL}/check-admin/${storedUser.id_user}`),
         ]);
 
         setIsSupervisor(supervisorResponse.data.isSupervisor);
+        setIsAdmin(adminResponse.data.isAdmin);
 
         // Fetch phase details
         const phaseResponse = await axios.get(`${API_URL}/phases/${phaseId}`);
@@ -1383,6 +1386,37 @@ const DetailedPhasePage = () => {
     setIsUploading(score === "không đạt" && selectedImages.length > 0);
 
     try {
+      // Nếu supervisor chấm "Đạt" và có ảnh vi phạm, xóa tất cả ảnh vi phạm trước
+      if (
+        isSupervisor &&
+        score === "đạt" &&
+        criterionImages.before.length > 0
+      ) {
+        try {
+          // Xóa tất cả ảnh vi phạm
+          const deleteResponse = await axios.delete(
+            `${API_URL}/delete-image/${phaseId}/${selectedDepartment.id}/${selectedCriterion.id}/before/all`,
+            {
+              headers: {
+                "Content-Type": "application/json",
+              },
+            }
+          );
+
+          // Cập nhật state local để xóa ảnh vi phạm
+          setCriterionImages((prev) => ({
+            ...prev,
+            before: [],
+          }));
+        } catch (deleteError) {
+          console.error("Error deleting violation images:", deleteError);
+          // Không dừng lại nếu xóa ảnh thất bại, vẫn tiếp tục lưu điểm
+          console.warn(
+            "Failed to delete violation images, but continuing with scoring"
+          );
+        }
+      }
+
       // Prepare score data
       const scoreData = {
         id_department: selectedDepartment.id,
@@ -1518,6 +1552,23 @@ const DetailedPhasePage = () => {
       };
 
       await updateLocalStates();
+
+      // Refresh images and notes after all operations are complete
+      if (selectedDepartment && selectedCriterion) {
+        try {
+          await fetchCriterionImages(
+            selectedDepartment.id,
+            selectedCriterion.id
+          );
+          await fetchCriterionNotes(
+            selectedDepartment.id,
+            selectedCriterion.id
+          );
+        } catch (refreshError) {
+          console.error("Error refreshing criterion data:", refreshError);
+          // Don't throw error, just log it as this is just for UI refresh
+        }
+      }
 
       setIsUploading(false);
       handleCloseDialog();
@@ -2187,10 +2238,13 @@ const DetailedPhasePage = () => {
                 </DialogContent>
                 <DialogActions sx={{ p: 2, pt: 1 }}>
                   {/* Chỉ hiển thị nút xóa nếu còn trong thời hạn */}
-                  {isWithinTimeLimit() &&
-                    ((previewImage?.type === "before" &&
-                      isSupervisor &&
-                      criterionImages.after.length === 0) ||
+                  {isWithinTimeLimit() && // Admin có thể xóa tất cả ảnh
+                    (isAdmin ||
+                      // Supervisor có thể xóa ảnh before nếu chưa có ảnh after
+                      (previewImage?.type === "before" &&
+                        isSupervisor &&
+                        criterionImages.after.length === 0) ||
+                      // User thường có thể xóa ảnh after
                       (previewImage?.type === "after" && !isSupervisor)) && (
                       <Button
                         onClick={() => {
@@ -2413,7 +2467,6 @@ const DetailedPhasePage = () => {
                       fullWidth
                       multiline
                       rows={5}
-                      maxRows={5}
                       label="Bổ sung ghi chú vi phạm"
                       placeholder="Nhập ghi chú về vi phạm, yêu cầu khắc phục..."
                       value={noteBefore}
@@ -2457,7 +2510,6 @@ const DetailedPhasePage = () => {
                         fullWidth
                         multiline
                         rows={5}
-                        maxRows={5}
                         label="Bổ sung ghi chú khắc phục"
                         placeholder="Nhập ghi chú về khắc phục, biện pháp khắc phục..."
                         value={noteAfter}
@@ -2790,6 +2842,34 @@ const DetailedPhasePage = () => {
               </Box>
             )}
 
+          {/* Cảnh báo đặc biệt cho admin */}
+          {isAdmin && (
+            <Box
+              sx={{
+                mt: 2,
+                mb: 2,
+                bgcolor: "#e3f2fd",
+                p: 2,
+                borderRadius: 1,
+                border: "1px solid #2196f3",
+                display: "flex",
+                alignItems: "center",
+                gap: 1,
+              }}
+            >
+              <WarningIcon color="info" />
+              <Typography
+                sx={{
+                  color: "info.dark",
+                  fontWeight: "medium",
+                }}
+              >
+                Với quyền Admin, bạn có thể xóa bất kỳ ảnh nào. Hãy cân nhắc kỹ
+                trước khi xóa.
+              </Typography>
+            </Box>
+          )}
+
           {/* Thông báo không thể hoàn tác */}
           <Box
             sx={{
@@ -2837,9 +2917,9 @@ const DetailedPhasePage = () => {
             onClick={async () => {
               if (imageToDelete) {
                 try {
-                  // Nếu là user thường xóa ảnh khắc phục cuối cùng
+                  // Nếu là user thường hoặc admin xóa ảnh khắc phục cuối cùng
                   if (
-                    !isSupervisor &&
+                    (!isSupervisor || isAdmin) &&
                     imageToDelete.type === "after" &&
                     criterionImages.after.length === 1
                   ) {

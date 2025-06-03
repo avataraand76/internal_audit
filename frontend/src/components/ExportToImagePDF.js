@@ -1222,7 +1222,7 @@ const ExportToImagePDF = ({
         }
 
         .no-image {
-          width: 100% !important;
+          width: ${isLandscape ? "35mm" : "45mm"} !important;
           height: ${isLandscape ? "35mm" : "45mm"} !important;
           display: flex !important;
           align-items: center !important;

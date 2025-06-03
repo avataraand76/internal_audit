@@ -2571,44 +2571,91 @@ app.delete(
         ? currentData[descField].split("; ")
         : [];
 
-      // Get the URL to delete and extract file ID
-      let fileDeleted = false;
-      if (index >= 0 && index < urls.length) {
-        const urlToDelete = urls[index];
-        const fileId = extractFileIdFromUrl(urlToDelete);
+      let filesDeleted = 0;
+      let totalFiles = 0;
 
-        if (fileId) {
-          console.log(
-            `Attempting to delete file from Google Drive with ID: ${fileId}`
-          );
-          try {
-            const deleteResult = await deleteFile(fileId);
-            if (deleteResult) {
-              console.log(
-                `Successfully deleted file from Google Drive: ${fileId}`
-              );
-              fileDeleted = true;
-            } else {
-              console.warn(
-                `Failed to delete file from Google Drive: ${fileId}`
-              );
-            }
-          } catch (driveError) {
-            console.error(
-              `Error deleting file from Google Drive: ${fileId}`,
-              driveError
+      // Handle "all" case - delete all images of the specified type
+      if (index === "all") {
+        totalFiles = urls.length;
+
+        // Delete all files from Google Drive
+        for (let i = 0; i < urls.length; i++) {
+          const urlToDelete = urls[i];
+          const fileId = extractFileIdFromUrl(urlToDelete);
+
+          if (fileId) {
+            console.log(
+              `Attempting to delete file from Google Drive with ID: ${fileId}`
             );
-            // Continue with database deletion even if Google Drive deletion fails
+            try {
+              const deleteResult = await deleteFile(fileId);
+              if (deleteResult) {
+                console.log(
+                  `Successfully deleted file from Google Drive: ${fileId}`
+                );
+                filesDeleted++;
+              } else {
+                console.warn(
+                  `Failed to delete file from Google Drive: ${fileId}`
+                );
+              }
+            } catch (driveError) {
+              console.error(
+                `Error deleting file from Google Drive: ${fileId}`,
+                driveError
+              );
+              // Continue with next file even if this one fails
+            }
+          } else {
+            console.warn(`Could not extract file ID from URL: ${urlToDelete}`);
           }
-        } else {
-          console.warn(`Could not extract file ID from URL: ${urlToDelete}`);
         }
 
-        // Remove the specified URL and description from arrays
-        urls.splice(index, 1);
-        descriptions.splice(index, 1);
+        // Clear all URLs and descriptions
+        urls.length = 0;
+        descriptions.length = 0;
       } else {
-        return res.status(400).json({ error: "Invalid image index" });
+        // Handle single image deletion (existing logic)
+        const imageIndex = parseInt(index);
+
+        if (imageIndex >= 0 && imageIndex < urls.length) {
+          totalFiles = 1;
+          const urlToDelete = urls[imageIndex];
+          const fileId = extractFileIdFromUrl(urlToDelete);
+
+          if (fileId) {
+            console.log(
+              `Attempting to delete file from Google Drive with ID: ${fileId}`
+            );
+            try {
+              const deleteResult = await deleteFile(fileId);
+              if (deleteResult) {
+                console.log(
+                  `Successfully deleted file from Google Drive: ${fileId}`
+                );
+                filesDeleted = 1;
+              } else {
+                console.warn(
+                  `Failed to delete file from Google Drive: ${fileId}`
+                );
+              }
+            } catch (driveError) {
+              console.error(
+                `Error deleting file from Google Drive: ${fileId}`,
+                driveError
+              );
+              // Continue with database deletion even if Google Drive deletion fails
+            }
+          } else {
+            console.warn(`Could not extract file ID from URL: ${urlToDelete}`);
+          }
+
+          // Remove the specified URL and description from arrays
+          urls.splice(imageIndex, 1);
+          descriptions.splice(imageIndex, 1);
+        } else {
+          return res.status(400).json({ error: "Invalid image index" });
+        }
       }
 
       // Join arrays back into strings
@@ -2651,10 +2698,15 @@ app.delete(
 
       res.json({
         success: true,
-        fileDeleted,
-        message: fileDeleted
-          ? "Image deleted from both database and Google Drive"
-          : "Image deleted from database only",
+        filesDeleted,
+        totalFiles,
+        deletionType: index === "all" ? "all" : "single",
+        message:
+          index === "all"
+            ? `Deleted ${filesDeleted}/${totalFiles} images from Google Drive and database`
+            : filesDeleted > 0
+            ? "Image deleted from both database and Google Drive"
+            : "Image deleted from database only",
       });
     } catch (error) {
       console.error("Error deleting image:", error);
