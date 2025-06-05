@@ -16,6 +16,7 @@ const TopErrorsChart = ({
   showOnlySIGP,
 }) => {
   const [topErrors, setTopErrors] = useState([]);
+  const [showLabels, setShowLabels] = useState(false);
 
   useEffect(() => {
     const fetchTopErrors = async () => {
@@ -33,9 +34,11 @@ const TopErrorsChart = ({
           params.append("phaseId", phaseId);
         }
 
-        // Thêm filter SIGP
+        // Thêm filter workshop type
         if (showOnlySIGP) {
           params.append("workshopType", "SIGP");
+        } else {
+          params.append("workshopType", "VLH");
         }
 
         // Thêm params vào URL nếu có
@@ -46,6 +49,8 @@ const TopErrorsChart = ({
         const response = await fetch(url);
         const data = await response.json();
         setTopErrors(data);
+        // Reset labels khi có dữ liệu mới
+        setShowLabels(false);
       } catch (error) {
         console.error("Error fetching top errors:", error);
         setTopErrors([]);
@@ -55,7 +60,7 @@ const TopErrorsChart = ({
     fetchTopErrors();
   }, [month, year, selectedPhaseOption, showOnlySIGP]);
 
-  const chartData = {
+  const baseChartData = {
     labels: topErrors.map(
       (error) => `${error.codename} (${error.error_count})`
     ),
@@ -72,103 +77,152 @@ const TopErrorsChart = ({
     ],
   };
 
-  const options = {
+  // Shared legend configuration
+  const getLegendConfig = () => ({
+    display: true,
+    position: "right",
+    onClick: () => {},
+    labels: {
+      font: {
+        size: 18,
+        weight: "bold",
+      },
+      padding: 20,
+      generateLabels: (chart) => {
+        const datasets = chart.data.datasets;
+        return datasets[0].data.map((value, index) => ({
+          text: `${chart.data.labels[index]}\n${topErrors[index].name_category}`,
+          fillStyle: datasets[0].backgroundColor[index],
+          hidden: false,
+          lineCap: "butt",
+          lineDash: [],
+          lineDashOffset: 0,
+          lineJoin: "miter",
+          lineWidth: 1,
+          strokeStyle: datasets[0].borderColor,
+          pointStyle: "circle",
+          datasetIndex: 0,
+          index: index,
+        }));
+      },
+    },
+  });
+
+  // Shared tooltip configuration
+  const getTooltipConfig = () => ({
+    callbacks: {
+      title: (tooltipItems) => {
+        const index = tooltipItems[0].dataIndex;
+        const error = topErrors[index];
+        return [
+          `Hạng mục: ${error.name_category}`,
+          `Mã tiêu chí: ${error.codename}`,
+          `Tên tiêu chí: ${error.name_criteria}`,
+        ];
+      },
+      label: (context) => {
+        const error = topErrors[context.dataIndex];
+        return [
+          `Tỷ lệ: ${error.error_rate}%`,
+          `Số lần vi phạm: ${error.error_count}`,
+          `Số bộ phận vi phạm: ${error.departments.length}`,
+        ];
+      },
+      afterBody: (tooltipItems) => {
+        const index = tooltipItems[0].dataIndex;
+        const error = topErrors[index];
+        return [
+          "",
+          "Các bộ phận:",
+          ...error.departments.map((dept) => `- ${dept}`),
+        ];
+      },
+    },
+  });
+
+  // Options cho chart không có labels (animation ban đầu)
+  const initialOptions = {
     responsive: true,
     maintainAspectRatio: false,
+    animation: {
+      duration: 1000,
+      easing: "easeInOutQuart",
+      onComplete: (chart) => {
+        // Hiển thị labels sau khi animation hoàn toàn xong
+        setTimeout(() => {
+          setShowLabels(true);
+        }, 200);
+      },
+    },
     plugins: {
-      legend: {
-        display: true,
-        position: "right",
-        onClick: () => {},
-        labels: {
-          font: {
-            size: 18,
-            weight: "bold",
-          },
-          padding: 20,
-          generateLabels: (chart) => {
-            const datasets = chart.data.datasets;
-            return datasets[0].data.map((value, index) => ({
-              text: `${chart.data.labels[index]}\n${topErrors[index].name_category}`,
-              fillStyle: datasets[0].backgroundColor[index],
-              hidden: false,
-              lineCap: "butt",
-              lineDash: [],
-              lineDashOffset: 0,
-              lineJoin: "miter",
-              lineWidth: 1,
-              strokeStyle: datasets[0].borderColor,
-              pointStyle: "circle",
-              datasetIndex: 0,
-              index: index,
-            }));
-          },
-        },
-      },
-      tooltip: {
-        callbacks: {
-          title: (tooltipItems) => {
-            const index = tooltipItems[0].dataIndex;
-            const error = topErrors[index];
-            return [
-              `Hạng mục: ${error.name_category}`,
-              `Mã tiêu chí: ${error.codename}`,
-              `Tên tiêu chí: ${error.name_criteria}`,
-            ];
-          },
-          label: (context) => {
-            const error = topErrors[context.dataIndex];
-            return [
-              `Tỷ lệ: ${error.error_rate}%`,
-              `Số lần vi phạm: ${error.error_count}`,
-              `Số bộ phận vi phạm: ${error.departments.length}`,
-            ];
-          },
-          afterBody: (tooltipItems) => {
-            const index = tooltipItems[0].dataIndex;
-            const error = topErrors[index];
-            return [
-              "",
-              "Các bộ phận:",
-              ...error.departments.map((dept) => `- ${dept}`),
-            ];
-          },
-        },
-      },
+      legend: getLegendConfig(),
+      tooltip: getTooltipConfig(),
       datalabels: {
-        display: true,
-        color: "black",
-        font: {
-          weight: "bold",
-          size: 18,
-        },
-        formatter: (value, context) => {
-          const error = topErrors[context.dataIndex];
-          return `${error.error_count} (${error.error_rate}%)`;
-        },
-        anchor: "center",
-        align: "center",
-        rotation: (context) => {
-          const chart = context.chart;
-          const meta = chart.getDatasetMeta(0);
-          const arc = meta.data[context.dataIndex];
-          const { startAngle, endAngle } = arc;
-          const midAngle = (startAngle + endAngle) / 2; // Góc giữa của phần biểu đồ
-          let rotation = (midAngle * 180) / Math.PI; // Chuyển đổi radian sang độ
-
-          // Điều chỉnh góc để chữ không bị lật ngược
-          const normalizedAngle = (rotation + 360) % 360; // Chuẩn hóa góc về khoảng 0-360
-          if (normalizedAngle > 90 && normalizedAngle < 270) {
-            rotation += 180; // Xoay thêm 180 độ nếu góc nằm ở nửa bên trái (90° đến 270°)
-          }
-
-          return rotation;
-        },
-        padding: {
-          top: 5,
-          bottom: 5,
-        },
+        display: false, // Không hiển thị labels trong chart ban đầu
       },
+    },
+  };
+
+  // Datalabels configuration
+  const getDataLabelsConfig = () => ({
+    display: true,
+    color: "black",
+    font: {
+      weight: "bold",
+      size: 18,
+    },
+    formatter: (value, context) => {
+      const error = topErrors[context.dataIndex];
+      return `${error.error_count} (${error.error_rate}%)`;
+    },
+    anchor: "center",
+    align: "center",
+    rotation: (context) => {
+      const chart = context.chart;
+      const meta = chart.getDatasetMeta(0);
+
+      // Kiểm tra an toàn để đảm bảo chart đã được render đầy đủ
+      if (!meta || !meta.data || !meta.data[context.dataIndex]) {
+        return 0; // Trả về 0 độ nếu chưa có dữ liệu
+      }
+
+      const arc = meta.data[context.dataIndex];
+
+      // Kiểm tra xem arc có các thuộc tính cần thiết không
+      if (
+        typeof arc.startAngle === "undefined" ||
+        typeof arc.endAngle === "undefined"
+      ) {
+        return 0; // Trả về 0 độ nếu chưa có góc
+      }
+
+      const { startAngle, endAngle } = arc;
+      const midAngle = (startAngle + endAngle) / 2; // Góc giữa của phần biểu đồ
+      let rotation = (midAngle * 180) / Math.PI; // Chuyển đổi radian sang độ
+
+      // Điều chỉnh góc để chữ không bị lật ngược
+      const normalizedAngle = (rotation + 360) % 360; // Chuẩn hóa góc về khoảng 0-360
+      if (normalizedAngle > 90 && normalizedAngle < 270) {
+        rotation += 180; // Xoay thêm 180 độ nếu góc nằm ở nửa bên trái (90° đến 270°)
+      }
+
+      return rotation;
+    },
+    padding: {
+      top: 5,
+      bottom: 5,
+    },
+  });
+
+  // Options cho chart có labels (sau khi animation xong)
+  const finalOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false, // Không có animation cho chart thứ 2
+    plugins: {
+      legend: getLegendConfig(),
+      tooltip: getTooltipConfig(),
+      datalabels: getDataLabelsConfig(),
     },
   };
 
@@ -210,7 +264,15 @@ const TopErrorsChart = ({
           }}
         >
           {topErrors.length > 0 ? (
-            <Pie data={chartData} options={options} />
+            showLabels ? (
+              <Pie key="final" data={baseChartData} options={finalOptions} />
+            ) : (
+              <Pie
+                key="initial"
+                data={baseChartData}
+                options={initialOptions}
+              />
+            )
           ) : (
             <Typography variant="h6" color="text.secondary">
               Không có dữ liệu
