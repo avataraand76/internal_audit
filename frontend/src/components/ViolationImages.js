@@ -11,16 +11,35 @@ import {
   Button,
   ButtonGroup,
   IconButton,
+  Modal,
+  Backdrop,
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import axios from "axios";
 import API_URL from "../data/api";
 import ZoomOutMapIcon from "@mui/icons-material/ZoomOutMap";
+import ZoomInIcon from "@mui/icons-material/ZoomIn";
+import ZoomOutIcon from "@mui/icons-material/ZoomOut";
+import CenterFocusStrongIcon from "@mui/icons-material/CenterFocusStrong";
+import FlipIcon from "@mui/icons-material/Flip";
+import RotateLeftIcon from "@mui/icons-material/RotateLeft";
+import RotateRightIcon from "@mui/icons-material/RotateRight";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import DownloadIcon from "@mui/icons-material/Download";
+import CloseIcon from "@mui/icons-material/Close";
 import ExportToImagePDF from "./ExportToImagePDF";
 
 // Component ImageFrame cho việc hiển thị ảnh
 const ImageFrame = ({ src, title, type }) => {
   const [isVisible, setIsVisible] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [scale, setScale] = useState(1);
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const [rotation, setRotation] = useState(0);
+  const [flipHorizontal, setFlipHorizontal] = useState(false);
+  const [flipVertical, setFlipVertical] = useState(false);
 
   // Thêm hàm chuyển đổi URL cho nút phóng to
   const convertToGoogleDriveViewUrl = (url) => {
@@ -32,6 +51,124 @@ const ImageFrame = ({ src, title, type }) => {
       }
     }
     return url;
+  };
+
+  // Hàm chuyển đổi URL cho nút tải xuống
+  const convertToGoogleDriveDownloadUrl = (url) => {
+    if (!url) return null;
+    if (url.includes("drive.google.com/file/d/")) {
+      const fileId = url.match(/\/d\/(.*?)\/|\/d\/(.*?)$/);
+      if (fileId) {
+        return `https://drive.google.com/uc?export=download&id=${
+          fileId[1] || fileId[2]
+        }`;
+      }
+    }
+    return url;
+  };
+
+  // Hàm tải ảnh xuống
+  const downloadImage = async (url, filename) => {
+    try {
+      const downloadUrl = convertToGoogleDriveDownloadUrl(url);
+      if (!downloadUrl) return;
+
+      // Tạo link tạm thời để tải xuống
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = filename || "violation-image.jpg";
+      link.target = "_blank";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (error) {
+      console.error("Error downloading image:", error);
+      // Fallback: mở link trong tab mới
+      window.open(convertToGoogleDriveDownloadUrl(url), "_blank");
+    }
+  };
+
+  // Hàm reset modal khi đóng
+  const handleCloseModal = () => {
+    setModalOpen(false);
+    setScale(1);
+    setPosition({ x: 0, y: 0 });
+    setIsDragging(false);
+    setRotation(0);
+    setFlipHorizontal(false);
+    setFlipVertical(false);
+  };
+
+  // Hàm zoom in
+  const handleZoomIn = () => {
+    setScale((prev) => Math.min(prev * 1.2, 5));
+  };
+
+  // Hàm zoom out
+  const handleZoomOut = () => {
+    setScale((prev) => Math.max(prev / 1.2, 0.5));
+  };
+
+  // Hàm reset tất cả
+  const handleResetAll = () => {
+    setScale(1);
+    setPosition({ x: 0, y: 0 });
+    setRotation(0);
+    setFlipHorizontal(false);
+    setFlipVertical(false);
+  };
+
+  // Hàm xoay trái
+  const handleRotateLeft = () => {
+    setRotation((prev) => prev - 90);
+  };
+
+  // Hàm xoay phải
+  const handleRotateRight = () => {
+    setRotation((prev) => prev + 90);
+  };
+
+  // Hàm lật ngang
+  const handleFlipHorizontal = () => {
+    setFlipHorizontal((prev) => !prev);
+  };
+
+  // Hàm lật dọc
+  const handleFlipVertical = () => {
+    setFlipVertical((prev) => !prev);
+  };
+
+  // Xử lý wheel zoom
+  const handleWheel = (e) => {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? 0.9 : 1.1;
+    setScale((prev) => Math.min(Math.max(prev * delta, 0.5), 5));
+  };
+
+  // Xử lý mouse down để bắt đầu drag
+  const handleMouseDown = (e) => {
+    if (scale > 1) {
+      setIsDragging(true);
+      setDragStart({
+        x: e.clientX - position.x,
+        y: e.clientY - position.y,
+      });
+    }
+  };
+
+  // Xử lý mouse move để drag
+  const handleMouseMove = (e) => {
+    if (isDragging && scale > 1) {
+      setPosition({
+        x: e.clientX - dragStart.x,
+        y: e.clientY - dragStart.y,
+      });
+    }
+  };
+
+  // Xử lý mouse up để kết thúc drag
+  const handleMouseUp = () => {
+    setIsDragging(false);
   };
 
   useEffect(() => {
@@ -57,6 +194,26 @@ const ImageFrame = ({ src, title, type }) => {
       }
     };
   }, [src]);
+
+  // useEffect để xử lý wheel event với passive: false
+  useEffect(() => {
+    if (!modalOpen) return;
+
+    const handleWheelEvent = (e) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? 0.9 : 1.1;
+      setScale((prev) => Math.min(Math.max(prev * delta, 0.5), 5));
+    };
+
+    // Thêm event listener vào document để bắt wheel event trên toàn modal
+    document.addEventListener("wheel", handleWheelEvent, {
+      passive: false,
+    });
+
+    return () => {
+      document.removeEventListener("wheel", handleWheelEvent);
+    };
+  }, [modalOpen]);
 
   if (!src) {
     return (
@@ -129,6 +286,21 @@ const ImageFrame = ({ src, title, type }) => {
                 size="small"
                 sx={{ color: "white" }}
                 onClick={() => {
+                  setModalOpen(true);
+                  setScale(1);
+                  setPosition({ x: 0, y: 0 });
+                  setRotation(0);
+                  setFlipHorizontal(false);
+                  setFlipVertical(false);
+                }}
+                title="Phóng to ảnh"
+              >
+                <ZoomOutMapIcon />
+              </IconButton>
+              <IconButton
+                size="small"
+                sx={{ color: "white" }}
+                onClick={() => {
                   const originalUrl = src
                     .replace("thumbnail?id=", "file/d/")
                     .replace("&sz=w2000", "/view");
@@ -137,13 +309,265 @@ const ImageFrame = ({ src, title, type }) => {
                     "_blank"
                   );
                 }}
+                title="Mở trong Google Drive"
               >
-                <ZoomOutMapIcon />
+                <OpenInNewIcon />
+              </IconButton>
+              <IconButton
+                size="small"
+                sx={{ color: "white" }}
+                onClick={() => {
+                  const originalUrl = src
+                    .replace("thumbnail?id=", "file/d/")
+                    .replace("&sz=w2000", "");
+                  downloadImage(originalUrl, title);
+                }}
+                title="Tải ảnh xuống"
+              >
+                <DownloadIcon />
               </IconButton>
             </Box>
           </Box>
         </>
       )}
+
+      {/* Modal để phóng to ảnh */}
+      <Modal
+        open={modalOpen}
+        onClose={handleCloseModal}
+        closeAfterTransition
+        BackdropComponent={Backdrop}
+        BackdropProps={{
+          timeout: 500,
+          sx: { backgroundColor: "rgba(0, 0, 0, 0.9)" },
+        }}
+      >
+        <Box
+          sx={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100vw",
+            height: "100vh",
+            outline: "none",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            overflow: "hidden",
+          }}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onMouseLeave={handleMouseUp}
+          onClick={(e) => {
+            // Đóng modal khi click vào backdrop (không phải ảnh)
+            if (e.target === e.currentTarget) {
+              handleCloseModal();
+            }
+          }}
+        >
+          {/* Thanh công cụ zoom */}
+          <Box
+            sx={{
+              position: "absolute",
+              top: 20,
+              left: "50%",
+              transform: "translateX(-50%)",
+              display: "flex",
+              gap: 1,
+              backgroundColor: "rgba(0, 0, 0, 0.7)",
+              borderRadius: 2,
+              p: 1,
+              zIndex: 2,
+            }}
+            onClick={(e) => {
+              // Ngăn event bubbling để không đóng modal khi click vào thanh công cụ
+              e.stopPropagation();
+            }}
+          >
+            <IconButton
+              onClick={handleZoomIn}
+              sx={{ color: "white" }}
+              title="Phóng to"
+            >
+              <ZoomInIcon />
+            </IconButton>
+            <IconButton
+              onClick={handleZoomOut}
+              sx={{ color: "white" }}
+              title="Thu nhỏ"
+            >
+              <ZoomOutIcon />
+            </IconButton>
+            <IconButton
+              onClick={handleRotateLeft}
+              sx={{ color: "white" }}
+              title="Xoay trái"
+            >
+              <RotateLeftIcon />
+            </IconButton>
+            <IconButton
+              onClick={handleRotateRight}
+              sx={{ color: "white" }}
+              title="Xoay phải"
+            >
+              <RotateRightIcon />
+            </IconButton>
+            <IconButton
+              onClick={handleFlipHorizontal}
+              sx={{
+                color: "white",
+                backgroundColor: flipHorizontal
+                  ? "rgba(255, 255, 255, 0.2)"
+                  : "transparent",
+              }}
+              title="Lật ngang"
+            >
+              <FlipIcon />
+            </IconButton>
+            <IconButton
+              onClick={handleFlipVertical}
+              sx={{
+                color: "white",
+                backgroundColor: flipVertical
+                  ? "rgba(255, 255, 255, 0.2)"
+                  : "transparent",
+                transform: "rotate(90deg)",
+              }}
+              title="Lật dọc"
+            >
+              <FlipIcon />
+            </IconButton>
+            <IconButton
+              onClick={handleResetAll}
+              sx={{ color: "white" }}
+              title="Khôi phục tất cả"
+            >
+              <CenterFocusStrongIcon />
+            </IconButton>
+            <Typography
+              sx={{
+                color: "white",
+                alignSelf: "center",
+                px: 1,
+                minWidth: "60px",
+                textAlign: "center",
+              }}
+            >
+              {Math.round(scale * 100)}%
+            </Typography>
+          </Box>
+
+          {/* Nút đóng */}
+          <IconButton
+            onClick={handleCloseModal}
+            sx={{
+              position: "absolute",
+              top: 20,
+              right: 20,
+              color: "white",
+              backgroundColor: "rgba(0, 0, 0, 0.7)",
+              "&:hover": {
+                backgroundColor: "rgba(0, 0, 0, 0.9)",
+              },
+              zIndex: 2,
+            }}
+          >
+            <CloseIcon />
+          </IconButton>
+
+          {/* Container ảnh có thể zoom và drag */}
+          <img
+            src={src}
+            alt={title}
+            onMouseDown={scale > 1 ? handleMouseDown : undefined}
+            onClick={(e) => {
+              // Luôn ngăn event bubbling để không đóng modal khi click vào ảnh
+              e.stopPropagation();
+            }}
+            style={{
+              maxWidth: scale === 1 ? "90%" : "none",
+              maxHeight: scale === 1 ? "90%" : "none",
+              transform: `scale(${scale}) translate(${position.x / scale}px, ${
+                position.y / scale
+              }px) rotate(${rotation}deg) scaleX(${
+                flipHorizontal ? -1 : 1
+              }) scaleY(${flipVertical ? -1 : 1})`,
+              transformOrigin: "center center",
+              transition: isDragging ? "none" : "transform 0.2s ease",
+              borderRadius: "8px",
+              boxShadow: "0 4px 20px rgba(0, 0, 0, 0.5)",
+              userSelect: "none",
+              pointerEvents: "auto", // Luôn cho phép click để stopPropagation
+              cursor:
+                scale > 1 ? (isDragging ? "grabbing" : "grab") : "default",
+            }}
+            draggable={false}
+          />
+
+          {/* Tiêu đề ảnh */}
+          {title && (
+            <Box
+              sx={{
+                position: "absolute",
+                bottom: 20,
+                left: "50%",
+                transform: "translateX(-50%)",
+                backgroundColor: "rgba(0, 0, 0, 0.7)",
+                borderRadius: 1,
+                px: 2,
+                py: 1,
+                zIndex: 2,
+              }}
+              onClick={(e) => {
+                // Ngăn event bubbling để không đóng modal khi click vào tiêu đề
+                e.stopPropagation();
+              }}
+            >
+              <Typography
+                variant="h6"
+                sx={{
+                  color: "white",
+                  textAlign: "center",
+                }}
+              >
+                {title}
+              </Typography>
+            </Box>
+          )}
+
+          {/* Hướng dẫn sử dụng */}
+          <Box
+            sx={{
+              position: "absolute",
+              bottom: 20,
+              right: 20,
+              backgroundColor: "rgba(0, 0, 0, 0.7)",
+              borderRadius: 1,
+              p: 1,
+              zIndex: 2,
+            }}
+            onClick={(e) => {
+              // Ngăn event bubbling để không đóng modal khi click vào hướng dẫn
+              e.stopPropagation();
+            }}
+          >
+            <Typography
+              variant="caption"
+              sx={{
+                color: "white",
+                fontSize: "0.75rem",
+                lineHeight: 1.2,
+              }}
+            >
+              Cuộn chuột: Phóng to/thu nhỏ
+              <br />
+              Kéo thả: Di chuyển
+              <br />
+              Xoay: ↻ ↺ | Lật: ⟷ ↕
+            </Typography>
+          </Box>
+        </Box>
+      </Modal>
     </Box>
   );
 };
@@ -618,7 +1042,7 @@ const ViolationImages = ({
                                         }}
                                       >
                                         {images.note_before ||
-                                          "Không có ghi chú về vi phạm"}
+                                          "Không có ghi chú vi phạm"}
                                       </Typography>
                                     </Box>
 
@@ -681,7 +1105,7 @@ const ViolationImages = ({
                                         }}
                                       >
                                         {images.note_after ||
-                                          "Không có ghi chú về khắc phục"}
+                                          "Không có ghi chú khắc phục"}
                                       </Typography>
                                     </Box>
 

@@ -434,7 +434,7 @@ const ExportToImagePDF = ({
               <div class="note-section violation-note">
                 <div class="note-header">Ghi chú vi phạm:</div>
                 <div class="note-content">${
-                  images.note_before || "Không có ghi chú về vi phạm"
+                  images.note_before || "Không có ghi chú vi phạm"
                 }</div>
               </div>
               <div class="images-grid">
@@ -459,7 +459,7 @@ const ExportToImagePDF = ({
               <div class="note-section remediation-note">
                 <div class="note-header">Ghi chú khắc phục:</div>
                 <div class="note-content">${
-                  images.note_after || "Không có ghi chú về khắc phục"
+                  images.note_after || "Không có ghi chú khắc phục"
                 }</div>
               </div>
               <div class="images-grid">
