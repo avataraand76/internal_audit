@@ -202,7 +202,42 @@ const ImageFrame = ({ src, title, type }) => {
     const handleWheelEvent = (e) => {
       e.preventDefault();
       const delta = e.deltaY > 0 ? 0.9 : 1.1;
-      setScale((prev) => Math.min(Math.max(prev * delta, 0.5), 5));
+
+      // Lấy vị trí con trỏ chuột
+      const mouseX = e.clientX;
+      const mouseY = e.clientY;
+
+      // Lấy container để tính center
+      const container =
+        document.querySelector("[data-modal-container]") || e.currentTarget;
+      const containerRect = container.getBoundingClientRect();
+      const centerX = containerRect.width / 2;
+      const centerY = containerRect.height / 2;
+
+      // Vị trí chuột relative đến container
+      const mouseRelativeX = mouseX - containerRect.left;
+      const mouseRelativeY = mouseY - containerRect.top;
+
+      setScale((prevScale) => {
+        const newScale = Math.min(Math.max(prevScale * delta, 0.5), 5);
+
+        setPosition((prevPos) => {
+          // Công thức zoom-to-point chuẩn:
+          // 1. Tính vị trí chuột trong coordinate system hiện tại
+          const currentMouseX =
+            (mouseRelativeX - centerX - prevPos.x) / prevScale;
+          const currentMouseY =
+            (mouseRelativeY - centerY - prevPos.y) / prevScale;
+
+          // 2. Tính vị trí mới để giữ điểm chuột cố định
+          const newX = mouseRelativeX - centerX - currentMouseX * newScale;
+          const newY = mouseRelativeY - centerY - currentMouseY * newScale;
+
+          return { x: newX, y: newY };
+        });
+
+        return newScale;
+      });
     };
 
     // Thêm event listener vào document để bắt wheel event trên toàn modal
@@ -343,6 +378,7 @@ const ImageFrame = ({ src, title, type }) => {
         }}
       >
         <Box
+          data-modal-container
           sx={{
             position: "fixed",
             top: 0,
@@ -477,6 +513,7 @@ const ImageFrame = ({ src, title, type }) => {
 
           {/* Container ảnh có thể zoom và drag */}
           <img
+            data-zoom-image
             src={src}
             alt={title}
             onMouseDown={scale > 1 ? handleMouseDown : undefined}
