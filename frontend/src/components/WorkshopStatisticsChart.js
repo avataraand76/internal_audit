@@ -26,7 +26,7 @@ ChartJS.register(
 // Thêm constant DEPARTMENT_GROUPS vào đầu file
 const DEPARTMENT_GROUPS = {
   XUONG_1: {
-    id: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 74], // id của các bộ phận thuộc xưởng 1
+    id: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 74, 75], // id của các bộ phận thuộc xưởng 1
     // 1-CHUYỀN 1
     // 2-CHUYỀN 2
     // 3-CHUYỀN 3
@@ -39,10 +39,11 @@ const DEPARTMENT_GROUPS = {
     // 10-CHUYỀN 10
     // 11-NGOÀI CHUYỀN MAY X1
     // 74-CHUYỀN 10.01
+    // 75-CHUYỀN CHUYÊN DÙNG - XƯỞNG 1
     title: "XƯỞNG 1",
   },
   XUONG_2: {
-    id: [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24], // id của các bộ phận thuộc xưởng 2
+    id: [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 76], // id của các bộ phận thuộc xưởng 2
     // 12-CHUYỀN 11
     // 13-CHUYỀN 12
     // 14-CHUYỀN 20.01
@@ -56,10 +57,11 @@ const DEPARTMENT_GROUPS = {
     // 22-CHUYỀN 20
     // 23-CHUYỀN HOÀN THÀNH - XƯỞNG 2
     // 24-NGOÀI CHUYỀN MAY X2
+    // 76-CHUYỀN CHUYÊN DÙNG - XƯỞNG 2
     title: "XƯỞNG 2",
   },
   XUONG_3: {
-    id: [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35], // id của các bộ phận thuộc xưởng 3
+    id: [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 77], // id của các bộ phận thuộc xưởng 3
     // 25-CHUYỀN 21
     // 26-CHUYỀN 22
     // 27-CHUYỀN 23
@@ -71,6 +73,7 @@ const DEPARTMENT_GROUPS = {
     // 33-CHUYỀN 29
     // 34-CHUYỀN 30
     // 35-NGOÀI CHUYỀN MAY X3
+    // 77-CHUYỀN CHUYÊN DÙNG - XƯỞNG 3
     title: "XƯỞNG 3",
   },
   XUONG_4: {
