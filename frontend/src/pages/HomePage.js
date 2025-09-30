@@ -472,6 +472,21 @@ function HomePage() {
             >
               Báo cáo tổng hợp
             </Button>
+
+            {isSupervisor && (
+              <Button
+                variant="contained"
+                color="warning"
+                onClick={() => navigate("/criteria-config")}
+                fullWidth={isMobile}
+                sx={{
+                  minWidth: { xs: "100%", sm: "200px" },
+                  py: { xs: 1.5, sm: 2 },
+                }}
+              >
+                Cấu hình tiêu chí
+              </Button>
+            )}
           </Stack>
 
           {Object.keys(groupedData).length > 0 && (

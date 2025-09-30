@@ -139,11 +139,11 @@ const ImageFrame = ({ src, title, type }) => {
   };
 
   // Xử lý wheel zoom
-  const handleWheel = (e) => {
-    e.preventDefault();
-    const delta = e.deltaY > 0 ? 0.9 : 1.1;
-    setScale((prev) => Math.min(Math.max(prev * delta, 0.5), 5));
-  };
+  // const handleWheel = (e) => {
+  //   e.preventDefault();
+  //   const delta = e.deltaY > 0 ? 0.9 : 1.1;
+  //   setScale((prev) => Math.min(Math.max(prev * delta, 0.5), 5));
+  // };
 
   // Xử lý mouse down để bắt đầu drag
   const handleMouseDown = (e) => {

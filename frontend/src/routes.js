@@ -6,6 +6,7 @@ import LoginPage from "./pages/LoginPage.js";
 import CreatePhasePage from "./pages/CreatePhasePage.js";
 import DetailedPhasePage from "./pages/DetailedPhasePage.js";
 import ReportPage from "./pages/ReportPage.js";
+import CriteriaConfigPage from "./pages/CriteriaConfigPage.js";
 
 const AppRoutes = () => {
   return (
@@ -20,6 +21,7 @@ const AppRoutes = () => {
         />
         <Route path="/report" element={<ReportPage />} />
         <Route path="/report/:month/:year" element={<ReportPage />} />
+        <Route path="/criteria-config" element={<CriteriaConfigPage />} />
       </Routes>
     </Router>
   );

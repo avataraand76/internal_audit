@@ -359,6 +359,8 @@ app.get("/supervised-categories/:userId/:departmentId", (req, res) => {
     )
     WHERE us.id_user = ? 
     AND dc.id_department = ?
+    AND dc.start_date <= CURDATE()
+    AND (dc.stop_date IS NULL OR dc.stop_date >= CURDATE())
     ORDER BY c.id_category, cr.id_criteria
   `;
 
@@ -748,6 +750,8 @@ app.get("/categories/:userId/:departmentId", (req, res) => {
     INNER JOIN tb_user_supervisor us ON c.id_category = us.id_category
     INNER JOIN tb_department_criteria dc ON cr.id_criteria = dc.id_criteria
     WHERE us.id_user = ? AND dc.id_department = ?
+    AND dc.start_date <= CURDATE()
+    AND (dc.stop_date IS NULL OR dc.stop_date >= CURDATE())
     ORDER BY c.id_category, cr.id_criteria
   `;
 
@@ -885,6 +889,8 @@ app.get("/total-criteria/:departmentId", (req, res) => {
     SELECT COUNT(*) as total_criteria
     FROM tb_department_criteria
     WHERE id_department = ?
+      AND start_date <= CURDATE()
+      AND (stop_date IS NULL OR stop_date >= CURDATE())
   `;
 
   pool.query(query, [departmentId], (err, results) => {
@@ -1058,7 +1064,9 @@ app.post("/phase-details", (req, res) => {
       const totalCriteriaQuery = `
         SELECT COUNT(*) as total
         FROM tb_department_criteria
-        WHERE id_department = ?`;
+        WHERE id_department = ? 
+          AND start_date <= CURDATE()
+          AND (stop_date IS NULL OR stop_date >= CURDATE())`;
 
       const [totalResult] = await new Promise((resolve, reject) => {
         pool.query(totalCriteriaQuery, [id_department], (err, results) => {
@@ -1386,7 +1394,9 @@ app.get("/total-point/:phaseId/:departmentId", async (req, res) => {
     const totalCriteriaQuery = `
       SELECT COUNT(*) as total
       FROM tb_department_criteria
-      WHERE id_department = ?`;
+      WHERE id_department = ? 
+        AND start_date <= CURDATE()
+        AND (stop_date IS NULL OR stop_date >= CURDATE())`;
 
     const [totalResult] = await new Promise((resolve, reject) => {
       pool.query(totalCriteriaQuery, [departmentId], (err, results) => {
@@ -1404,6 +1414,8 @@ app.get("/total-point/:phaseId/:departmentId", async (req, res) => {
       JOIN tb_criteria c ON dc.id_criteria = c.id_criteria
       WHERE dc.id_department = ? 
         AND c.failing_point_type = 2
+        AND dc.start_date <= CURDATE()
+        AND (dc.stop_date IS NULL OR dc.stop_date >= CURDATE())
       GROUP BY c.id_category`;
 
     const [failingType2Counts] = await new Promise((resolve, reject) => {
@@ -1427,6 +1439,8 @@ app.get("/total-point/:phaseId/:departmentId", async (req, res) => {
       FROM tb_department_criteria dc
       JOIN tb_criteria c ON dc.id_criteria = c.id_criteria
       WHERE dc.id_department = ? AND c.id_category IN (1, 4, 5)
+        AND dc.start_date <= CURDATE()
+        AND (dc.stop_date IS NULL OR dc.stop_date >= CURDATE())
       GROUP BY c.id_category`;
 
     const [categoryResults] = await new Promise((resolve, reject) => {
@@ -2763,6 +2777,8 @@ app.get("/monthly-report/:month/:year", async (req, res) => {
           SELECT COUNT(*) 
           FROM tb_department_criteria 
           WHERE id_department = d.id_department
+            AND start_date <= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d'))
+            AND (stop_date IS NULL OR stop_date >= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d')))
         ) as max_points
       FROM 
         tb_department d
@@ -2772,10 +2788,14 @@ app.get("/monthly-report/:month/:year", async (req, res) => {
     `;
 
     const [departments] = await new Promise((resolve, reject) => {
-      pool.query(departmentsQuery, (err, results) => {
-        if (err) reject(err);
-        else resolve([results, null]);
-      });
+      pool.query(
+        departmentsQuery,
+        [year, month, year, month],
+        (err, results) => {
+          if (err) reject(err);
+          else resolve([results, null]);
+        }
+      );
     });
 
     // For each phase and department, get detailed information
@@ -2804,6 +2824,8 @@ app.get("/monthly-report/:month/:year", async (req, res) => {
                 JOIN tb_criteria c ON dc.id_criteria = c.id_criteria
                 WHERE dc.id_department = ?
                   AND c.failing_point_type = 2
+                  AND dc.start_date <= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d'))
+                  AND (dc.stop_date IS NULL OR dc.stop_date >= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d')))
                 GROUP BY c.id_category
               ),
               category_counts AS (
@@ -2814,6 +2836,8 @@ app.get("/monthly-report/:month/:year", async (req, res) => {
                 JOIN tb_criteria c ON dc.id_criteria = c.id_criteria
                 WHERE dc.id_department = ?
                   AND c.id_category IN (1, 4, 5)
+                  AND dc.start_date <= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d'))
+                  AND (dc.stop_date IS NULL OR dc.stop_date >= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d')))
                 GROUP BY c.id_category
               )
               SELECT 
@@ -2898,7 +2922,15 @@ app.get("/monthly-report/:month/:year", async (req, res) => {
                   phase.id_phase,
                   dept.id_department, // For failed_criteria CTE
                   dept.id_department, // For failing_type2_counts CTE
+                  year,
+                  month,
+                  year,
+                  month, // For failing_type2_counts time conditions
                   dept.id_department, // For category_counts CTE
+                  year,
+                  month,
+                  year,
+                  month, // For category_counts time conditions
                   phase.id_phase,
                   dept.id_department, // For has_red_star
                   phase.id_phase,
@@ -3239,6 +3271,375 @@ app.get("/top-errors/:month/:year", (req, res) => {
 });
 //////////report page//////////
 
+//////////criteria config management//////////
+// Get all criteria with department assignments
+app.get("/criteria-config", (req, res) => {
+  const query = `
+    SELECT 
+      c.id_criteria,
+      c.codename,
+      c.name_criteria,
+      c.description,
+      c.failing_point_type,
+      c.red_star,
+      c.id_category,
+      cat.name_category,
+      DATE_FORMAT(dc.start_date, '%Y-%m-%d') as start_date,
+      DATE_FORMAT(dc.stop_date, '%Y-%m-%d') as stop_date,
+      dc.id_department,
+      d.name_department,
+      w.name_workshop
+    FROM tb_criteria c
+    LEFT JOIN tb_category cat ON c.id_category = cat.id_category
+    LEFT JOIN tb_department_criteria dc ON c.id_criteria = dc.id_criteria
+    LEFT JOIN tb_department d ON d.id_department = dc.id_department
+    LEFT JOIN tb_workshop w ON d.id_workshop = w.id_workshop
+    ORDER BY c.id_criteria, d.name_department
+  `;
+
+  pool.query(query, (err, results) => {
+    if (err) {
+      console.error("Error fetching criteria config:", err);
+      res.status(500).json({ error: "Error fetching criteria config" });
+      return;
+    }
+
+    // Group by criteria
+    const criteriaMap = {};
+    results.forEach((row) => {
+      if (!criteriaMap[row.id_criteria]) {
+        // Convert red_star to proper number format (0 or 1)
+        let redStarValue = 0;
+        if (
+          row.red_star === 1 ||
+          row.red_star === true ||
+          (Buffer.isBuffer(row.red_star) && row.red_star[0] === 1)
+        ) {
+          redStarValue = 1;
+        }
+
+        criteriaMap[row.id_criteria] = {
+          id_criteria: row.id_criteria,
+          codename: row.codename,
+          name_criteria: row.name_criteria,
+          description: row.description,
+          failing_point_type: row.failing_point_type,
+          red_star: redStarValue,
+          id_category: row.id_category,
+          name_category: row.name_category,
+          departments: [],
+        };
+      }
+
+      if (row.id_department) {
+        criteriaMap[row.id_criteria].departments.push({
+          id_department: row.id_department,
+          name_department: row.name_department,
+          name_workshop: row.name_workshop,
+          start_date: row.start_date,
+          stop_date: row.stop_date,
+        });
+      }
+    });
+
+    res.json(Object.values(criteriaMap));
+  });
+});
+
+// Get criteria config by ID
+app.get("/criteria-config/:criteriaId", (req, res) => {
+  const criteriaId = req.params.criteriaId;
+  const query = `
+    SELECT 
+      dc.id_criteria,
+      c.codename,
+      c.name_criteria,
+      c.description,
+      c.failing_point_type,
+      c.red_star,
+      c.id_category,
+      dc.start_date,
+      dc.stop_date,
+      dc.id_department,
+      d.name_department,
+      w.name_workshop
+    FROM tb_department_criteria dc
+    LEFT JOIN tb_department d ON d.id_department = dc.id_department
+    LEFT JOIN tb_workshop w ON d.id_workshop = w.id_workshop
+    LEFT JOIN tb_criteria c ON c.id_criteria = dc.id_criteria
+    WHERE dc.id_criteria = ?
+    ORDER BY d.name_department
+  `;
+
+  pool.query(query, [criteriaId], (err, results) => {
+    if (err) {
+      console.error("Error fetching criteria config by ID:", err);
+      res.status(500).json({ error: "Error fetching criteria config" });
+      return;
+    }
+    res.json(results);
+  });
+});
+
+// Get department assignments for a specific criteria
+app.get("/criteria/:criteriaId/departments", (req, res) => {
+  const criteriaId = req.params.criteriaId;
+
+  const query = `
+    SELECT 
+      dc.id_department,
+      DATE_FORMAT(dc.start_date, '%Y-%m-%d') as start_date,
+      DATE_FORMAT(dc.stop_date, '%Y-%m-%d') as stop_date,
+      d.name_department,
+      w.name_workshop
+    FROM tb_department_criteria dc
+    JOIN tb_department d ON dc.id_department = d.id_department
+    JOIN tb_workshop w ON d.id_workshop = w.id_workshop
+    WHERE dc.id_criteria = ?
+    ORDER BY w.name_workshop, d.name_department
+  `;
+
+  pool.query(query, [criteriaId], (err, results) => {
+    if (err) {
+      console.error("Error fetching department assignments:", err);
+      res.status(500).json({ error: "Error fetching department assignments" });
+      return;
+    }
+
+    // Format dates to ensure consistent format
+    const formattedResults = results.map((row) => ({
+      ...row,
+      start_date: row.start_date || null,
+      stop_date: row.stop_date || null,
+    }));
+
+    res.json(formattedResults);
+  });
+});
+
+// Update criteria basic info
+app.put("/criteria-config/:criteriaId", (req, res) => {
+  const criteriaId = req.params.criteriaId;
+  const { codename, name_criteria, description, failing_point_type, red_star } =
+    req.body;
+
+  const query = `
+    UPDATE tb_criteria 
+    SET codename = ?, name_criteria = ?, description = ?, failing_point_type = ?, red_star = ?
+    WHERE id_criteria = ?
+  `;
+
+  pool.query(
+    query,
+    [
+      codename,
+      name_criteria,
+      description,
+      failing_point_type,
+      red_star,
+      criteriaId,
+    ],
+    (err, result) => {
+      if (err) {
+        console.error("Error updating criteria:", err);
+        res.status(500).json({ error: "Error updating criteria" });
+        return;
+      }
+
+      if (result.affectedRows === 0) {
+        res.status(404).json({ error: "Criteria not found" });
+        return;
+      }
+
+      res.json({ message: "Criteria updated successfully" });
+    }
+  );
+});
+
+// Add department to criteria
+app.post("/criteria-config/:criteriaId/departments", (req, res) => {
+  const criteriaId = req.params.criteriaId;
+  const { id_department, start_date, stop_date } = req.body;
+
+  // Format dates
+  const formattedStartDate = start_date
+    ? moment(start_date).format("YYYY-MM-DD")
+    : null;
+  const formattedStopDate = stop_date
+    ? moment(stop_date).format("YYYY-MM-DD")
+    : null;
+
+  const query = `
+    INSERT INTO tb_department_criteria (id_criteria, id_department, start_date, stop_date)
+    VALUES (?, ?, ?, ?)
+    ON DUPLICATE KEY UPDATE
+    start_date = VALUES(start_date),
+    stop_date = VALUES(stop_date)
+  `;
+
+  pool.query(
+    query,
+    [criteriaId, id_department, formattedStartDate, formattedStopDate],
+    (err, result) => {
+      if (err) {
+        console.error("Error adding department to criteria:", err);
+        res.status(500).json({ error: "Error adding department to criteria" });
+        return;
+      }
+
+      res.json({ message: "Department assignment updated successfully" });
+    }
+  );
+});
+
+// Remove department from criteria
+app.delete(
+  "/criteria-config/:criteriaId/departments/:departmentId",
+  (req, res) => {
+    const { criteriaId, departmentId } = req.params;
+
+    const query = `
+    DELETE FROM tb_department_criteria 
+    WHERE id_criteria = ? AND id_department = ?
+  `;
+
+    pool.query(query, [criteriaId, departmentId], (err, result) => {
+      if (err) {
+        console.error("Error removing department from criteria:", err);
+        res
+          .status(500)
+          .json({ error: "Error removing department from criteria" });
+        return;
+      }
+
+      if (result.affectedRows === 0) {
+        res
+          .status(404)
+          .json({ error: "Department criteria assignment not found" });
+        return;
+      }
+
+      res.json({ message: "Department removed from criteria successfully" });
+    });
+  }
+);
+
+// Activate department for criteria (set start_date to current date)
+app.post(
+  "/criteria-config/:criteriaId/departments/:departmentId/activate",
+  (req, res) => {
+    const { criteriaId, departmentId } = req.params;
+    const currentDate = moment().format("YYYY-MM-DD");
+
+    const query = `
+    INSERT INTO tb_department_criteria (id_criteria, id_department, start_date, stop_date)
+    VALUES (?, ?, ?, NULL)
+    ON DUPLICATE KEY UPDATE
+    start_date = VALUES(start_date),
+    stop_date = NULL
+  `;
+
+    pool.query(
+      query,
+      [criteriaId, departmentId, currentDate],
+      (err, result) => {
+        if (err) {
+          console.error("Error activating department for criteria:", err);
+          res
+            .status(500)
+            .json({ error: "Error activating department for criteria" });
+          return;
+        }
+
+        res.json({
+          message: "Department activated successfully",
+          start_date: currentDate,
+        });
+      }
+    );
+  }
+);
+
+// Deactivate department for criteria (set stop_date to current date)
+app.post(
+  "/criteria-config/:criteriaId/departments/:departmentId/deactivate",
+  (req, res) => {
+    const { criteriaId, departmentId } = req.params;
+    const currentDate = moment().format("YYYY-MM-DD");
+
+    const query = `
+    UPDATE tb_department_criteria 
+    SET stop_date = ?
+    WHERE id_criteria = ? AND id_department = ?
+  `;
+
+    pool.query(
+      query,
+      [currentDate, criteriaId, departmentId],
+      (err, result) => {
+        if (err) {
+          console.error("Error deactivating department for criteria:", err);
+          res
+            .status(500)
+            .json({ error: "Error deactivating department for criteria" });
+          return;
+        }
+
+        if (result.affectedRows === 0) {
+          res
+            .status(404)
+            .json({ error: "Department criteria assignment not found" });
+          return;
+        }
+
+        res.json({
+          message: "Department deactivated successfully",
+          stop_date: currentDate,
+        });
+      }
+    );
+  }
+);
+
+// Update department assignment dates
+app.put(
+  "/criteria-config/:criteriaId/departments/:departmentId",
+  (req, res) => {
+    const { criteriaId, departmentId } = req.params;
+    const { start_date, stop_date } = req.body;
+
+    const query = `
+    UPDATE tb_department_criteria 
+    SET start_date = ?, stop_date = ?
+    WHERE id_criteria = ? AND id_department = ?
+  `;
+
+    pool.query(
+      query,
+      [start_date, stop_date, criteriaId, departmentId],
+      (err, result) => {
+        if (err) {
+          console.error("Error updating department dates:", err);
+          res.status(500).json({ error: "Error updating department dates" });
+          return;
+        }
+
+        if (result.affectedRows === 0) {
+          res.status(404).json({ error: "Department assignment not found" });
+          return;
+        }
+
+        res.json({
+          message: "Department dates updated successfully",
+          start_date: start_date,
+          stop_date: stop_date,
+        });
+      }
+    );
+  }
+);
+//////////criteria config management//////////
+
 //////////upload to gg sheet to power bi//////////
 // Khởi tạo và xác thực Google Sheets
 async function initGoogleSheet() {
@@ -3440,6 +3841,8 @@ async function formatReportDataForSheetData(month, year, allPhases) {
           SELECT COUNT(*) 
           FROM tb_department_criteria 
           WHERE id_department = d.id_department
+            AND start_date <= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d'))
+            AND (stop_date IS NULL OR stop_date >= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d')))
         ) as max_points,
         COALESCE(SUM(pd.is_fail), 0) as failed_count,
         COALESCE(tp.total_point, 100) as score_percentage,
@@ -3504,6 +3907,8 @@ async function formatReportDataForSheetData(month, year, allPhases) {
               JOIN tb_criteria c ON dc.id_criteria = c.id_criteria
               WHERE dc.id_department = d.id_department
                 AND c.failing_point_type = 2
+                AND dc.start_date <= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d'))
+                AND (dc.stop_date IS NULL OR dc.stop_date >= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d')))
               GROUP BY c.id_category
             ) dc2 ON fc2.id_category = dc2.id_category
           ) + (
@@ -3522,6 +3927,8 @@ async function formatReportDataForSheetData(month, year, allPhases) {
               JOIN tb_criteria c ON dc.id_criteria = c.id_criteria
               WHERE dc.id_department = d.id_department
                 AND c.id_category = 4
+                AND dc.start_date <= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d'))
+                AND (dc.stop_date IS NULL OR dc.stop_date >= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d')))
             ), 0)
             ELSE 0
             END
@@ -3545,10 +3952,29 @@ async function formatReportDataForSheetData(month, year, allPhases) {
     `;
 
     const [results] = await new Promise((resolve, reject) => {
-      pool.query(reportQuery, [month, year], (err, results) => {
-        if (err) reject(err);
-        else resolve([results]);
-      });
+      pool.query(
+        reportQuery,
+        [
+          year,
+          month,
+          year,
+          month,
+          year,
+          month,
+          year,
+          month,
+          year,
+          month,
+          year,
+          month,
+          month,
+          year,
+        ],
+        (err, results) => {
+          if (err) reject(err);
+          else resolve([results]);
+        }
+      );
     });
 
     // 3. Tạo cấu trúc dữ liệu cho từng department
