@@ -3272,6 +3272,58 @@ app.get("/top-errors/:month/:year", (req, res) => {
 //////////report page//////////
 
 //////////criteria config management//////////
+// Create new criteria
+app.post("/criteria", (req, res) => {
+  const {
+    codename,
+    name_criteria,
+    description,
+    failing_point_type,
+    red_star,
+    id_category,
+  } = req.body;
+
+  // Validate required fields
+  if (!codename || !name_criteria || !id_category) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const query = `
+    INSERT INTO tb_criteria 
+    (codename, name_criteria, description, failing_point_type, red_star, id_category)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `;
+
+  pool.query(
+    query,
+    [
+      codename,
+      name_criteria,
+      description || "",
+      failing_point_type || 0,
+      red_star || 0,
+      id_category,
+    ],
+    (err, result) => {
+      if (err) {
+        console.error("Error creating criteria:", err);
+
+        // Check for duplicate entry error
+        if (err.code === "ER_DUP_ENTRY") {
+          return res.status(409).json({ error: "Mã tiêu chí đã tồn tại" });
+        }
+
+        return res.status(500).json({ error: "Error creating criteria" });
+      }
+
+      res.status(201).json({
+        message: "Criteria created successfully",
+        id_criteria: result.insertId,
+      });
+    }
+  );
+});
+
 // Get all criteria with department assignments
 app.get("/criteria-config", (req, res) => {
   const query = `

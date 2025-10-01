@@ -47,6 +47,7 @@ import {
   CheckCircle as CheckCircleIcon,
   Cancel as CancelIcon,
   Settings as SettingsIcon,
+  Add as AddIcon,
 } from "@mui/icons-material";
 import Header from "../components/Header";
 
@@ -1305,9 +1306,18 @@ const CriteriaConfigPage = () => {
   const [selectedCriteria, setSelectedCriteria] = useState(null);
   const [editingCriteria, setEditingCriteria] = useState(null);
   const [openUnifiedDialog, setOpenUnifiedDialog] = useState(false);
+  const [openNewCriteriaDialog, setOpenNewCriteriaDialog] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [expandedCategories, setExpandedCategories] = useState(new Set());
+  const [newCriteria, setNewCriteria] = useState({
+    codename: "",
+    name_criteria: "",
+    description: "",
+    failing_point_type: 0,
+    red_star: 0,
+    id_category: "",
+  });
 
   useEffect(() => {
     fetchInitialData();
@@ -1650,6 +1660,46 @@ const CriteriaConfigPage = () => {
     await refreshCriteriaAndUpdateSelected();
   };
 
+  const handleCreateCriteria = async () => {
+    // Validate required fields
+    if (
+      !newCriteria.codename ||
+      !newCriteria.name_criteria ||
+      !newCriteria.id_category
+    ) {
+      alert(
+        "Vui lòng điền đầy đủ thông tin bắt buộc: Mã tiêu chí, Tên tiêu chí và Hạng mục"
+      );
+      return;
+    }
+
+    try {
+      // Call API to create new criteria
+      await axios.post(`${API_URL}/criteria`, newCriteria);
+
+      // Reset form
+      setNewCriteria({
+        codename: "",
+        name_criteria: "",
+        description: "",
+        failing_point_type: 0,
+        red_star: 0,
+        id_category: "",
+      });
+
+      // Close dialog
+      setOpenNewCriteriaDialog(false);
+
+      // Refresh data
+      await fetchInitialData();
+
+      alert("Thêm tiêu chí mới thành công!");
+    } catch (error) {
+      console.error("Error creating criteria:", error);
+      alert("Lỗi khi thêm tiêu chí mới");
+    }
+  };
+
   if (loading) {
     return (
       <Box sx={{ flexGrow: 1 }}>
@@ -1694,33 +1744,54 @@ const CriteriaConfigPage = () => {
             Quản lý thông tin tiêu chí và phân công bộ phận
           </Typography>
 
-          {/* Search bar */}
-          <TextField
-            fullWidth
-            variant="outlined"
-            placeholder="Tìm kiếm theo mã tiêu chí, tên tiêu chí hoặc mô tả..."
-            value={searchTerm}
-            onChange={handleSearch}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon />
-                </InputAdornment>
-              ),
-              endAdornment: searchTerm && (
-                <InputAdornment position="end">
-                  <IconButton
-                    aria-label="clear search"
-                    onClick={handleClearSearch}
-                    edge="end"
-                    size="small"
-                  >
-                    <ClearIcon />
-                  </IconButton>
-                </InputAdornment>
-              ),
-            }}
-          />
+          {/* Search and Create button row */}
+          <Box sx={{ display: "flex", gap: 2, alignItems: "center", mb: 2 }}>
+            <TextField
+              fullWidth
+              variant="outlined"
+              placeholder="Tìm kiếm theo mã tiêu chí, tên tiêu chí hoặc mô tả..."
+              value={searchTerm}
+              onChange={handleSearch}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon />
+                  </InputAdornment>
+                ),
+                endAdornment: searchTerm && (
+                  <InputAdornment position="end">
+                    <IconButton
+                      aria-label="clear search"
+                      onClick={handleClearSearch}
+                      edge="end"
+                      size="small"
+                    >
+                      <ClearIcon />
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              }}
+            />
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<AddIcon />}
+              onClick={() => setOpenNewCriteriaDialog(true)}
+              sx={{
+                borderRadius: 2,
+                px: 3,
+                py: 1,
+                whiteSpace: "nowrap",
+                background: "linear-gradient(135deg, #4CAF50 0%, #2E7D32 100%)",
+                "&:hover": {
+                  background:
+                    "linear-gradient(135deg, #43A047 0%, #1B5E20 100%)",
+                },
+              }}
+            >
+              Thêm tiêu chí
+            </Button>
+          </Box>
         </Container>
       </Paper>
 
@@ -2071,7 +2142,7 @@ const CriteriaConfigPage = () => {
                     onChange={(e) =>
                       setEditingCriteria({
                         ...editingCriteria,
-                        codename: e.target.value,
+                        codename: e.target.value.toUpperCase(),
                       })
                     }
                     sx={{
@@ -2290,6 +2361,285 @@ const CriteriaConfigPage = () => {
               Lưu
             </Button>
           )}
+        </DialogActions>
+      </Dialog>
+
+      {/* New Criteria Dialog */}
+      <Dialog
+        open={openNewCriteriaDialog}
+        onClose={() => setOpenNewCriteriaDialog(false)}
+        maxWidth="md"
+        fullWidth
+        fullScreen={isMobile}
+        PaperProps={{
+          sx: {
+            borderRadius: isMobile ? 0 : 3,
+            boxShadow: "0 20px 40px rgba(0,0,0,0.1)",
+          },
+        }}
+      >
+        <DialogTitle
+          sx={{
+            background: "linear-gradient(135deg, #4CAF50 0%, #2E7D32 100%)",
+            color: "white",
+            pb: 2,
+          }}
+        >
+          <Stack direction="row" spacing={2} alignItems="center">
+            <Box
+              sx={{
+                p: 1,
+                borderRadius: 2,
+                bgcolor: "rgba(255,255,255,0.2)",
+              }}
+            >
+              <AddIcon sx={{ fontSize: 24 }} />
+            </Box>
+            <Box>
+              <Typography variant="h6" fontWeight="bold">
+                Thêm tiêu chí mới
+              </Typography>
+              <Typography variant="caption" sx={{ opacity: 0.9 }}>
+                Thêm tiêu chí đánh giá mới
+              </Typography>
+            </Box>
+          </Stack>
+        </DialogTitle>
+        <DialogContent sx={{ p: isMobile ? 2 : 3, pt: 3, mt: 3 }}>
+          <Stack spacing={3}>
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 12, md: 6 }}>
+                <TextField
+                  fullWidth
+                  required
+                  label="Mã tiêu chí"
+                  variant="outlined"
+                  value={newCriteria.codename}
+                  onChange={(e) =>
+                    setNewCriteria({
+                      ...newCriteria,
+                      codename: e.target.value.toUpperCase(),
+                    })
+                  }
+                  sx={{
+                    "& .MuiOutlinedInput-root": {
+                      borderRadius: 2,
+                    },
+                  }}
+                  placeholder="Ví dụ: ATLĐ1"
+                />
+              </Grid>
+              <Grid size={{ xs: 12, md: 6 }}>
+                <FormControl
+                  fullWidth
+                  required
+                  sx={{
+                    "& .MuiOutlinedInput-root": {
+                      borderRadius: 2,
+                    },
+                  }}
+                >
+                  <InputLabel>Hạng mục</InputLabel>
+                  <Select
+                    value={newCriteria.id_category}
+                    label="Hạng mục"
+                    onChange={(e) =>
+                      setNewCriteria({
+                        ...newCriteria,
+                        id_category: e.target.value,
+                      })
+                    }
+                  >
+                    {categories.map((category) => (
+                      <MenuItem key={category.id} value={category.id}>
+                        {category.name}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Grid>
+            </Grid>
+
+            <TextField
+              fullWidth
+              required
+              label="Tên tiêu chí"
+              variant="outlined"
+              value={newCriteria.name_criteria}
+              onChange={(e) =>
+                setNewCriteria({
+                  ...newCriteria,
+                  name_criteria: e.target.value,
+                })
+              }
+              sx={{
+                "& .MuiOutlinedInput-root": {
+                  borderRadius: 2,
+                },
+              }}
+            />
+
+            <TextField
+              fullWidth
+              label="Mô tả"
+              variant="outlined"
+              multiline
+              rows={4}
+              value={newCriteria.description}
+              onChange={(e) =>
+                setNewCriteria({
+                  ...newCriteria,
+                  description: e.target.value,
+                })
+              }
+              sx={{
+                "& .MuiOutlinedInput-root": {
+                  borderRadius: 2,
+                },
+              }}
+            />
+
+            <FormControl
+              fullWidth
+              sx={{
+                "& .MuiOutlinedInput-root": {
+                  borderRadius: 2,
+                },
+              }}
+            >
+              <InputLabel>Loại điểm liệt</InputLabel>
+              <Select
+                value={newCriteria.failing_point_type}
+                label="Loại điểm liệt"
+                onChange={(e) =>
+                  setNewCriteria({
+                    ...newCriteria,
+                    failing_point_type: parseInt(e.target.value),
+                  })
+                }
+              >
+                <MenuItem value={0}>
+                  <Stack direction="row" alignItems="center" spacing={1}>
+                    <Box
+                      sx={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: "50%",
+                        bgcolor: "grey.400",
+                      }}
+                    />
+                    <Typography>Thường</Typography>
+                  </Stack>
+                </MenuItem>
+                <MenuItem value={2}>
+                  <Stack direction="row" alignItems="center" spacing={1}>
+                    <Box
+                      sx={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: "50%",
+                        bgcolor: "warning.main",
+                      }}
+                    />
+                    <Typography>Điểm liệt</Typography>
+                  </Stack>
+                </MenuItem>
+                <MenuItem value={3}>
+                  <Stack direction="row" alignItems="center" spacing={1}>
+                    <Box
+                      sx={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: "50%",
+                        bgcolor: "error.main",
+                      }}
+                    />
+                    <Typography>Điểm liệt sao đỏ</Typography>
+                  </Stack>
+                </MenuItem>
+              </Select>
+            </FormControl>
+
+            <Paper
+              sx={{
+                p: 2,
+                bgcolor: "grey.50",
+                borderRadius: 2,
+                border: "1px solid",
+                borderColor: "grey.200",
+              }}
+            >
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={isRedStar(newCriteria.red_star)}
+                    onChange={(e) =>
+                      setNewCriteria({
+                        ...newCriteria,
+                        red_star: e.target.checked ? 1 : 0,
+                      })
+                    }
+                    sx={{
+                      color: "error.main",
+                      "&.Mui-checked": {
+                        color: "error.main",
+                      },
+                    }}
+                  />
+                }
+                label={
+                  <Stack direction="row" alignItems="center" spacing={1}>
+                    <StarIcon sx={{ color: "error.main", fontSize: 18 }} />
+                    <Typography variant="body1" fontWeight="medium">
+                      Sao đỏ
+                    </Typography>
+                  </Stack>
+                }
+              />
+            </Paper>
+          </Stack>
+        </DialogContent>
+        <DialogActions
+          sx={{
+            p: isMobile ? 2 : 3,
+            bgcolor: "grey.50",
+            borderTop: "1px solid",
+            borderColor: "grey.200",
+            gap: 2,
+          }}
+        >
+          <Button
+            onClick={() => setOpenNewCriteriaDialog(false)}
+            variant="outlined"
+            size={isMobile ? "medium" : "large"}
+            sx={{
+              borderRadius: 2,
+              px: isMobile ? 2 : 4,
+              py: isMobile ? 1 : 1.5,
+              borderWidth: 2,
+              "&:hover": { borderWidth: 2 },
+            }}
+          >
+            Hủy
+          </Button>
+          <Button
+            onClick={handleCreateCriteria}
+            variant="contained"
+            size={isMobile ? "medium" : "large"}
+            startIcon={<AddIcon />}
+            sx={{
+              borderRadius: 2,
+              px: isMobile ? 2 : 4,
+              py: isMobile ? 1 : 1.5,
+              background: "linear-gradient(135deg, #4CAF50 0%, #2E7D32 100%)",
+              "&:hover": {
+                background: "linear-gradient(135deg, #43A047 0%, #1B5E20 100%)",
+              },
+              fontWeight: "bold",
+            }}
+          >
+            Thêm tiêu chí
+          </Button>
         </DialogActions>
       </Dialog>
     </Box>
