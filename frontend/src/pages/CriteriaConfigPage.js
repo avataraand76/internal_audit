@@ -48,6 +48,7 @@ import {
   Cancel as CancelIcon,
   Settings as SettingsIcon,
   Add as AddIcon,
+  WarningAmber as WarningAmberIcon,
 } from "@mui/icons-material";
 import Header from "../components/Header";
 
@@ -1310,6 +1311,7 @@ const CriteriaConfigPage = () => {
   const [activeTab, setActiveTab] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [expandedCategories, setExpandedCategories] = useState(new Set());
+  const [sensitiveFieldsUnlocked, setSensitiveFieldsUnlocked] = useState(false);
   const [newCriteria, setNewCriteria] = useState({
     codename: "",
     name_criteria: "",
@@ -1991,6 +1993,7 @@ const CriteriaConfigPage = () => {
           setSelectedCriteria(null);
           setEditingCriteria(null);
           setActiveTab(0);
+          setSensitiveFieldsUnlocked(false);
         }}
         maxWidth="xl"
         fullWidth
@@ -2190,105 +2193,187 @@ const CriteriaConfigPage = () => {
                     }}
                   />
 
-                  <FormControl
-                    fullWidth
-                    sx={{
-                      "& .MuiOutlinedInput-root": {
-                        borderRadius: 2,
-                      },
-                    }}
-                  >
-                    <InputLabel>Loại điểm liệt</InputLabel>
-                    <Select
-                      value={editingCriteria?.failing_point_type || 0}
-                      label="Loại điểm liệt"
-                      onChange={(e) =>
-                        setEditingCriteria({
-                          ...editingCriteria,
-                          failing_point_type: parseInt(e.target.value),
-                        })
-                      }
+                  {/* Unlock Button - Above Censored Fields */}
+                  {!sensitiveFieldsUnlocked && (
+                    <Box
+                      sx={{
+                        display: "flex",
+                        justifyContent: "center",
+                        mb: 2,
+                      }}
                     >
-                      <MenuItem value={0}>
-                        <Stack direction="row" alignItems="center" spacing={1}>
-                          <Box
-                            sx={{
-                              width: 8,
-                              height: 8,
-                              borderRadius: "50%",
-                              bgcolor: "grey.400",
-                            }}
-                          />
-                          <Typography>Thường</Typography>
-                        </Stack>
-                      </MenuItem>
-                      <MenuItem value={2}>
-                        <Stack direction="row" alignItems="center" spacing={1}>
-                          <Box
-                            sx={{
-                              width: 8,
-                              height: 8,
-                              borderRadius: "50%",
-                              bgcolor: "warning.main",
-                            }}
-                          />
-                          <Typography>Điểm liệt</Typography>
-                        </Stack>
-                      </MenuItem>
-                      <MenuItem value={3}>
-                        <Stack direction="row" alignItems="center" spacing={1}>
-                          <Box
-                            sx={{
-                              width: 8,
-                              height: 8,
-                              borderRadius: "50%",
-                              bgcolor: "error.main",
-                            }}
-                          />
-                          <Typography>Điểm liệt sao đỏ</Typography>
-                        </Stack>
-                      </MenuItem>
-                    </Select>
-                  </FormControl>
+                      <Button
+                        variant="contained"
+                        size="large"
+                        onClick={() => setSensitiveFieldsUnlocked(true)}
+                        sx={{
+                          borderRadius: 3,
+                          px: 4,
+                          py: 1.8,
+                          fontWeight: "bold",
+                          fontSize: "1.1rem",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 1.5,
+                          boxShadow: "0 4px 14px rgba(255,0,0,0.4)",
+                          background:
+                            "linear-gradient(135deg, #f44336 0%, #b71c1c 100%)",
+                          "&:hover": {
+                            background:
+                              "linear-gradient(135deg, #e53935 0%, #8e0000 100%)",
+                            transform: "scale(1.05)",
+                            boxShadow: "0 6px 16px rgba(255,0,0,0.5)",
+                          },
+                          transition: "all 0.3s ease",
+                        }}
+                      >
+                        <WarningAmberIcon
+                          sx={{
+                            fontSize: 36,
+                            color: "#FFD600",
+                            filter: "drop-shadow(0 0 6px rgba(0,0,0,0.4))",
+                          }}
+                        />
+                        2 MỤC SAU ẢNH HƯỞNG TRỰC TIẾP ĐẾN KẾT QUẢ ĐÁNH GIÁ, CÂN
+                        NHẮC TRƯỚC KHI TIẾP TỤC
+                      </Button>
+                    </Box>
+                  )}
 
+                  {/* Sensitive Fields Section with Spoiler */}
                   <Paper
                     sx={{
-                      p: 2,
-                      bgcolor: "grey.50",
+                      p: 3,
+                      bgcolor: sensitiveFieldsUnlocked ? "white" : "grey.100",
                       borderRadius: 2,
-                      border: "1px solid",
-                      borderColor: "grey.200",
+                      border: "2px solid",
+                      borderColor: sensitiveFieldsUnlocked
+                        ? "warning.main"
+                        : "grey.300",
+                      position: "relative",
+                      filter: sensitiveFieldsUnlocked ? "none" : "blur(8px)",
+                      pointerEvents: sensitiveFieldsUnlocked ? "auto" : "none",
+                      transition: "all 0.3s ease",
                     }}
                   >
-                    <FormControlLabel
-                      control={
-                        <Checkbox
-                          checked={isRedStar(editingCriteria?.red_star)}
+                    <Stack spacing={3}>
+                      <FormControl
+                        fullWidth
+                        sx={{
+                          "& .MuiOutlinedInput-root": {
+                            borderRadius: 2,
+                          },
+                        }}
+                      >
+                        <InputLabel>Loại điểm liệt</InputLabel>
+                        <Select
+                          value={editingCriteria?.failing_point_type || 0}
+                          label="Loại điểm liệt"
                           onChange={(e) =>
                             setEditingCriteria({
                               ...editingCriteria,
-                              red_star: e.target.checked ? 1 : 0,
+                              failing_point_type: parseInt(e.target.value),
                             })
                           }
-                          sx={{
-                            color: "error.main",
-                            "&.Mui-checked": {
-                              color: "error.main",
-                            },
-                          }}
+                        >
+                          <MenuItem value={0}>
+                            <Stack
+                              direction="row"
+                              alignItems="center"
+                              spacing={1}
+                            >
+                              <Box
+                                sx={{
+                                  width: 8,
+                                  height: 8,
+                                  borderRadius: "50%",
+                                  bgcolor: "grey.400",
+                                }}
+                              />
+                              <Typography>Thường</Typography>
+                            </Stack>
+                          </MenuItem>
+                          <MenuItem value={2}>
+                            <Stack
+                              direction="row"
+                              alignItems="center"
+                              spacing={1}
+                            >
+                              <Box
+                                sx={{
+                                  width: 8,
+                                  height: 8,
+                                  borderRadius: "50%",
+                                  bgcolor: "warning.main",
+                                }}
+                              />
+                              <Typography>Điểm liệt</Typography>
+                            </Stack>
+                          </MenuItem>
+                          <MenuItem value={3}>
+                            <Stack
+                              direction="row"
+                              alignItems="center"
+                              spacing={1}
+                            >
+                              <Box
+                                sx={{
+                                  width: 8,
+                                  height: 8,
+                                  borderRadius: "50%",
+                                  bgcolor: "error.main",
+                                }}
+                              />
+                              <Typography>Điểm liệt sao đỏ</Typography>
+                            </Stack>
+                          </MenuItem>
+                        </Select>
+                      </FormControl>
+
+                      <Paper
+                        sx={{
+                          p: 2,
+                          bgcolor: "grey.50",
+                          borderRadius: 2,
+                          border: "1px solid",
+                          borderColor: "grey.200",
+                        }}
+                      >
+                        <FormControlLabel
+                          control={
+                            <Checkbox
+                              checked={isRedStar(editingCriteria?.red_star)}
+                              onChange={(e) =>
+                                setEditingCriteria({
+                                  ...editingCriteria,
+                                  red_star: e.target.checked ? 1 : 0,
+                                })
+                              }
+                              sx={{
+                                color: "error.main",
+                                "&.Mui-checked": {
+                                  color: "error.main",
+                                },
+                              }}
+                            />
+                          }
+                          label={
+                            <Stack
+                              direction="row"
+                              alignItems="center"
+                              spacing={1}
+                            >
+                              <StarIcon
+                                sx={{ color: "error.main", fontSize: 18 }}
+                              />
+                              <Typography variant="body1" fontWeight="medium">
+                                Sao đỏ
+                              </Typography>
+                            </Stack>
+                          }
                         />
-                      }
-                      label={
-                        <Stack direction="row" alignItems="center" spacing={1}>
-                          <StarIcon
-                            sx={{ color: "error.main", fontSize: 18 }}
-                          />
-                          <Typography variant="body1" fontWeight="medium">
-                            Sao đỏ
-                          </Typography>
-                        </Stack>
-                      }
-                    />
+                      </Paper>
+                    </Stack>
                   </Paper>
                 </Stack>
               </Paper>
@@ -2325,6 +2410,7 @@ const CriteriaConfigPage = () => {
               setSelectedCriteria(null);
               setEditingCriteria(null);
               setActiveTab(0);
+              setSensitiveFieldsUnlocked(false);
             }}
             variant="outlined"
             size={isMobile ? "medium" : "large"}
