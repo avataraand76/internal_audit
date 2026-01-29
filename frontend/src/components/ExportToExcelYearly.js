@@ -516,14 +516,26 @@ export class YearlyExcelExportService {
             : EXCEL_STYLES.badScore;
         }
       }
-      // %TB column (column 15)
+      // %TB column (column 15) - xác định sao xanh/đỏ cho cả năm
       else if (colNumber === 15) {
         if (yearlyAverage !== "--") {
-          const lastValidMonth = monthlyScores.reduce(
-            (last, curr) => curr || last,
-            null
-          );
-          cellStyle = lastValidMonth?.isGreen
+          // Đếm số tháng có dữ liệu và số tháng đạt sao xanh
+          const validMonthsCount = monthlyScores.filter(
+            (monthScore) => monthScore
+          ).length;
+          const greenMonthsCount = monthlyScores.filter(
+            (monthScore) => monthScore && monthScore.isGreen
+          ).length;
+
+          // Điều kiện sao xanh năm:
+          // - Điểm trung bình năm >= 80
+          // - Có ít nhất 75% số tháng có dữ liệu đạt sao xanh
+          const isYearGreen =
+            validMonthsCount > 0 &&
+            yearlyAverage >= 80 &&
+            greenMonthsCount / validMonthsCount >= 0.75;
+
+          cellStyle = isYearGreen
             ? EXCEL_STYLES.goodScore
             : EXCEL_STYLES.badScore;
         }

@@ -45,9 +45,7 @@ import logoVLH from "../assets/logo_vlh.jpg";
 import logoSIGP from "../assets/logo_sigp.jpg";
 import PhaseSelectionBubble from "../components/PhaseSelectionBubble";
 import StarIcon from "@mui/icons-material/Star";
-///cho báo cáo năm///
-// import YearlyExcelExportService from "../components/ExportToExcelYearly";
-///cho báo cáo năm///
+import YearlyExcelExportService from "../components/ExportToExcelYearly";
 
 const StyledTableCell = styled(TableCell)(({ theme }) => ({
   border: "1px solid rgba(240, 240, 240, 1)",
@@ -534,26 +532,24 @@ export default function MonthlyReportPage() {
     </Box>
   );
 
-  ///cho báo cáo năm///
   // Thêm state cho xuất báo cáo năm
-  // const [isExportingYearlyExcel, setIsExportingYearlyExcel] = useState(false);
+  const [isExportingYearlyExcel, setIsExportingYearlyExcel] = useState(false);
 
-  // // Thêm hàm xuất báo cáo năm
-  // const exportToYearlyExcel = async () => {
-  //   setIsExportingYearlyExcel(true);
-  //   try {
-  //     const yearlyExcelService = new YearlyExcelExportService(
-  //       year,
-  //       showOnlySIGP
-  //     );
-  //     await yearlyExcelService.exportToExcel();
-  //   } catch (error) {
-  //     console.error("Error exporting yearly Excel:", error);
-  //   } finally {
-  //     setIsExportingYearlyExcel(false);
-  //   }
-  // };
-  ///cho báo cáo năm///
+  // Thêm hàm xuất báo cáo năm
+  const exportToYearlyExcel = async () => {
+    setIsExportingYearlyExcel(true);
+    try {
+      const yearlyExcelService = new YearlyExcelExportService(
+        year,
+        showOnlySIGP
+      );
+      await yearlyExcelService.exportToExcel();
+    } catch (error) {
+      console.error("Error exporting yearly Excel:", error);
+    } finally {
+      setIsExportingYearlyExcel(false);
+    }
+  };
 
   // Thêm state để lưu error counts
   const [errorCountsData, setErrorCountsData] = useState({});
@@ -986,20 +982,13 @@ export default function MonthlyReportPage() {
                   }}
                   startIcon={<BackupTableIcon size={20} />}
                   onClick={exportToExcel}
-                  disabled={isExportingExcel || isExportingPdf}
-                  ///cho báo cáo năm///
-                  // disabled={
-                  //   isExportingExcel || isExportingPdf || isExportingYearlyExcel
-                  // }
-                  ///cho báo cáo năm///
+                  disabled={
+                    isExportingExcel || isExportingPdf || isExportingYearlyExcel
+                  }
                 >
-                  {isExportingExcel ? "Đang xuất Excel..." : "Xuất Excel"}
-                  {/* cho báo cáo năm */}
-                  {/* {isExportingExcel ? "Đang xuất Excel..." : "Xuất Excel tháng"} */}
-                  {/* cho báo cáo năm */}
+                  {isExportingExcel ? "Đang xuất Excel..." : "Xuất Excel tháng"}
                 </Button>
-                {/* cho báo cáo năm */}
-                {/* <Button
+                <Button
                   variant="contained"
                   sx={{
                     backgroundColor: "#217346",
@@ -1018,8 +1007,7 @@ export default function MonthlyReportPage() {
                   {isExportingYearlyExcel
                     ? "Đang xuất Excel..."
                     : "Xuất Excel năm"}
-                </Button> */}
-                {/* cho báo cáo năm */}
+                </Button>
 
                 <Button
                   variant="contained"
@@ -1033,12 +1021,9 @@ export default function MonthlyReportPage() {
                   }}
                   startIcon={<AssessmentIcon size={20} />}
                   onClick={exportToPdf}
-                  disabled={isExportingExcel || isExportingPdf}
-                  ///cho báo cáo năm///
-                  // disabled={
-                  //   isExportingExcel || isExportingPdf || isExportingYearlyExcel
-                  // }
-                  ///cho báo cáo năm///
+                  disabled={
+                    isExportingExcel || isExportingPdf || isExportingYearlyExcel
+                  }
                 >
                   {isExportingPdf ? "Đang xuất PDF..." : "Xuất PDF"}
                 </Button>
