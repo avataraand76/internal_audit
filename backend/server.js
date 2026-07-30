@@ -2719,8 +2719,8 @@ app.delete(
           index === "all"
             ? `Deleted ${filesDeleted}/${totalFiles} images from Google Drive and database`
             : filesDeleted > 0
-            ? "Image deleted from both database and Google Drive"
-            : "Image deleted from database only",
+              ? "Image deleted from both database and Google Drive"
+              : "Image deleted from database only",
       });
     } catch (error) {
       console.error("Error deleting image:", error);
@@ -2845,7 +2845,6 @@ app.get("/monthly-report/:month/:year", async (req, res) => {
                   SELECT COUNT(*)
                   FROM failed_criteria fc
                   WHERE fc.failing_point_type = 0
-                    AND fc.id_category != 4
                 ) + (
                   SELECT COUNT(*)
                   FROM failed_criteria fc
@@ -3226,8 +3225,8 @@ app.get("/top-errors/:month/:year", (req, res) => {
         workshopType === "SIGP"
           ? "AND w.name_workshop = 'SIGP'"
           : workshopType === "VLH"
-          ? "AND w.name_workshop != 'SIGP'"
-          : ""
+            ? "AND w.name_workshop != 'SIGP'"
+            : ""
       }
       GROUP BY c.id_criteria
     ),
@@ -3933,7 +3932,6 @@ async function formatReportDataForSheetData(month, year, allPhases) {
               AND pd2.id_department = d.id_department
               AND pd2.is_fail = 1
               AND c.failing_point_type = 0
-              AND c.id_category != 4
           ) + (
             SELECT COUNT(*)
             FROM tb_phase_details pd2
@@ -4675,10 +4673,13 @@ async function updateGoogleSheetDetails() {
 }
 
 // Thiết lập interval để chạy cập nhật mỗi 30 phút cho cả hai sheet
-setInterval(() => {
-  updateGoogleSheetData();
-  updateGoogleSheetDetails();
-}, 30 * 60 * 1000);
+setInterval(
+  () => {
+    updateGoogleSheetData();
+    updateGoogleSheetDetails();
+  },
+  30 * 60 * 1000
+);
 
 // Chạy lần đầu khi khởi động server cho cả hai sheet
 updateGoogleSheetData();

@@ -4,8 +4,8 @@ let API_URL = "";
 
 if (window.location.hostname === "localhost") {
   API_URL = "http://localhost:8081"; // localhost
-} else if (window.location.hostname === "192.168.1.61") {
-  API_URL = "http://192.168.1.61:8081"; // for mobile test
+} else if (window.location.hostname === "192.168.1.149") {
+  API_URL = "http://192.168.1.149:8081"; // for mobile test
 }
 //////local host//////
 
