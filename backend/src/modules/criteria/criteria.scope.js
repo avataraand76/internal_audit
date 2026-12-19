@@ -62,6 +62,39 @@ const resolveBoPhan = ({ phong_ban_ids, bo_phan_ids }, units) => {
   });
 };
 
+// Bỏ khỏi scope phần đã có trong cover (vd phân công tay trùng phần tự động Hi-TimeSheet):
+// - phòng ban cover lấy cả phòng ban -> bỏ hẳn;
+// - scope lấy cả phòng ban -> giữ nguyên cả phòng ban (để bộ phận mới thêm vẫn được áp dụng);
+// - scope thu hẹp -> chỉ giữ bộ phận cover chưa có, hết thì bỏ phòng ban.
+const subtractScope = (scope, cover, units) => {
+  if (!scope) return null;
+  if (!cover) return scope;
+  const byId = new Map(units.map((unit) => [unit.id, unit]));
+  const coverNarrowed = new Set(idList(cover.bo_phan_ids));
+  const coverFull = new Set(
+    idList(cover.phong_ban_ids).filter(
+      (id) => !(byId.get(id)?.boPhan || []).some((bp) => coverNarrowed.has(bp.id))
+    )
+  );
+  const chosen = new Set(idList(scope.bo_phan_ids));
+  const phongBan = [];
+  const boPhan = [];
+  idList(scope.phong_ban_ids).forEach((id) => {
+    if (coverFull.has(id)) return;
+    const children = (byId.get(id)?.boPhan || []).map((bp) => bp.id);
+    const picked = children.filter((child) => chosen.has(child));
+    if (!picked.length) {
+      phongBan.push(id);
+      return;
+    }
+    const left = picked.filter((child) => !coverNarrowed.has(child));
+    if (!left.length) return;
+    phongBan.push(id);
+    boPhan.push(...left);
+  });
+  return { phong_ban_ids: phongBan, bo_phan_ids: idList(boPhan) };
+};
+
 const toSnapshot = (criteria) => ({
   codename: criteria.codename,
   name_criteria: criteria.name_criteria,
@@ -90,6 +123,7 @@ module.exports = {
   idList,
   normalizeScope,
   resolveBoPhan,
+  subtractScope,
   toSnapshot,
   hashOf,
   changedFields,

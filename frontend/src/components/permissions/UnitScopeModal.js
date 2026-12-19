@@ -76,16 +76,22 @@ const UnitScopeModal = ({ open, user, users, units, onClose, onSaved }) => {
             </label>
             <EmployeeSelect value={target} onChange={handleEmployee} />
             {target && (
-              <div className="tw-text-sm tw-text-gray-500 tw-mt-1">{employeeText(target)}</div>
+              <div className="tw-text-sm tw-text-gray-500 tw-mt-1">
+                {employeeText(target)}
+              </div>
             )}
           </div>
         )}
         {target?.autoUnit && units && (
           <div>
             <div className="tw-text-sm tw-text-gray-500 tw-mb-1">
-              Đang phụ trách trên Hi-TimeSheet (tự động, không sửa ở đây):
+              Đang phụ trách trên Hi-TimeSheet (tự động):
             </div>
-            <ScopeSummary scope={target.autoUnit} index={units.index} max={10} />
+            <ScopeSummary
+              scope={target.autoUnit}
+              index={units.index}
+              max={10}
+            />
           </div>
         )}
         <Alert
@@ -99,6 +105,7 @@ const UnitScopeModal = ({ open, user, users, units, onClose, onSaved }) => {
             index={units.index}
             value={scope}
             onChange={setScope}
+            locked={target?.autoUnit}
           />
         )}
       </div>

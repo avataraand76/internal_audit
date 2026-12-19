@@ -283,7 +283,7 @@ const PermissionsPage = () => {
               onClick={() => setUnitModal({ open: true, user })}
             />
           </Tooltip>
-          {user.unit && (
+          {(user.unit || user.has_manual_unit) && (
             <Tooltip title="Bỏ phân công (giữ phần tự động từ Hi-TimeSheet)">
               <Button
                 danger

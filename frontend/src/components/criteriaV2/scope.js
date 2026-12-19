@@ -40,18 +40,27 @@ export const scopeToCheckedKeys = (scope, index) => {
   });
 };
 
-// Danh sách khoá đang tích -> phạm vi
-export const checkedKeysToScope = (keys, index) => {
+// Danh sách khoá đang tích -> phạm vi.
+// lockedKeys: bộ phận đã có sẵn (tích sẵn, không chọn được) - không đưa vào phạm vi; tích hết
+// các bộ phận còn lại của phòng ban = cả phòng ban.
+export const checkedKeysToScope = (keys, index, lockedKeys = []) => {
+  const locked = new Set(
+    lockedKeys.filter((key) => key.startsWith("bp-")).map((key) => Number(key.slice(3)))
+  );
   const checked = new Set(
-    keys.filter((key) => key.startsWith("bp-")).map((key) => Number(key.slice(3)))
+    keys
+      .filter((key) => key.startsWith("bp-"))
+      .map((key) => Number(key.slice(3)))
+      .filter((id) => !locked.has(id))
   );
   const phongBanIds = [];
   const boPhanIds = [];
   index.phongBan.forEach((pb) => {
-    const picked = pb.boPhan.filter((bp) => checked.has(bp.id));
+    const free = pb.boPhan.filter((bp) => !locked.has(bp.id));
+    const picked = free.filter((bp) => checked.has(bp.id));
     if (!picked.length) return;
     phongBanIds.push(pb.id);
-    if (picked.length < pb.boPhan.length) boPhanIds.push(...picked.map((bp) => bp.id));
+    if (picked.length < free.length) boPhanIds.push(...picked.map((bp) => bp.id));
   });
   return { phong_ban_ids: phongBanIds, bo_phan_ids: boPhanIds };
 };

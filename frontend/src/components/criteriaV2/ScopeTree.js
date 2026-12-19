@@ -2,6 +2,8 @@
 // Chọn phạm vi áp dụng: công ty > phòng ban > bộ phận (Hi-TimeSheet).
 // Tích phòng ban = cả phòng ban (kể cả bộ phận mới thêm sau này);
 // chỉ tích vài bộ phận = thu hẹp trong phòng ban đó.
+// locked: phạm vi có sẵn (vd người phụ trách trên Hi-TimeSheet) - tích sẵn, không bỏ được,
+// không tính vào value.
 import React, { useMemo, useState } from "react";
 import { Button, Empty, Input, Tree } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
@@ -28,15 +30,61 @@ const collectLeafKeys = (nodes) =>
     node.children?.length ? collectLeafKeys(node.children) : [node.key]
   );
 
-const ScopeTree = ({ companies, index, value, onChange }) => {
+const ScopeTree = ({ companies, index, value, onChange, locked }) => {
   const [keyword, setKeyword] = useState("");
-  const treeData = useMemo(() => buildTreeData(companies), [companies]);
+  const lockedKeys = useMemo(
+    () => (locked ? scopeToCheckedKeys(locked, index) : []),
+    [locked, index]
+  );
+  const treeData = useMemo(
+    () => lockTree(buildTreeData(companies), new Set(lockedKeys)),
+    [companies, lockedKeys]
+  );
   const search = normalize(keyword.trim());
   const visibleTree = useMemo(
     () => (search ? filterTree(treeData, search) : treeData),
     [treeData, search]
   );
-  const checkedKeys = useMemo(() => scopeToCheckedKeys(value, index), [value, index]);
+  const checkedKeys = useMemo(
+    () => [...new Set([...scopeToCheckedKeys(value, index), ...lockedKeys])],
+    [value, index, lockedKeys]
+  );
+
+  // Có phần khoá: tự tính trạng thái tích (checkStrictly), vì antd bỏ qua nút bị khoá khi
+  // tính nút cha -> phòng ban có bộ phận đã tích sẵn vẫn hiện ô trống.
+  const strict = lockedKeys.length > 0;
+  const manualKeys = useMemo(() => scopeToCheckedKeys(value, index), [value, index]);
+  const strictChecked = useMemo(() => {
+    if (!strict) return null;
+    const on = new Set(checkedKeys);
+    const checked = [];
+    const halfChecked = [];
+    const walk = (nodes) =>
+      nodes.forEach((node) => {
+        if (!node.children?.length) {
+          if (on.has(node.key)) checked.push(node.key);
+          return;
+        }
+        walk(node.children);
+        const leaves = collectLeafKeys(node.children);
+        const count = leaves.filter((key) => on.has(key)).length;
+        if (count && count === leaves.length) checked.push(node.key);
+        else if (count) halfChecked.push(node.key);
+      });
+    walk(visibleTree);
+    return { checked, halfChecked };
+  }, [strict, checkedKeys, visibleTree]);
+
+  const handleStrictCheck = (_, { node }) => {
+    const free = new Set(lockedKeys);
+    const leaves = (node.children?.length ? collectLeafKeys(node.children) : [node.key])
+      .filter((key) => !free.has(key));
+    if (!leaves.length) return;
+    const current = new Set(manualKeys);
+    const allOn = leaves.every((key) => current.has(key));
+    leaves.forEach((key) => (allOn ? current.delete(key) : current.add(key)));
+    onChange(checkedKeysToScope([...current], index, lockedKeys));
+  };
 
   const handleCheck = (checked) => {
     const keys = Array.isArray(checked) ? checked : checked.checked;
@@ -44,7 +92,7 @@ const ScopeTree = ({ companies, index, value, onChange }) => {
     const visible = new Set(collectLeafKeys(visibleTree));
     const hidden = checkedKeys.filter((key) => !visible.has(key));
     const next = [...hidden, ...keys.filter((key) => String(key).startsWith("bp-"))];
-    onChange(checkedKeysToScope(next, index));
+    onChange(checkedKeysToScope(next, index, lockedKeys));
   };
 
   const selectedCount = value.phong_ban_ids.length;
@@ -77,8 +125,9 @@ const ScopeTree = ({ companies, index, value, onChange }) => {
             checkable
             selectable={false}
             treeData={visibleTree}
-            checkedKeys={checkedKeys}
-            onCheck={handleCheck}
+            checkStrictly={strict}
+            checkedKeys={strict ? strictChecked : checkedKeys}
+            onCheck={strict ? handleStrictCheck : handleCheck}
             defaultExpandedKeys={treeData.map((node) => node.key)}
             {...(search ? { expandedKeys: collectParentKeys(visibleTree) } : {})}
           />
@@ -89,6 +138,18 @@ const ScopeTree = ({ companies, index, value, onChange }) => {
     </div>
   );
 };
+
+// Đánh dấu nút có sẵn: không tích/bỏ được; nút cha mà mọi con đều có sẵn cũng khoá
+const lockTree = (nodes, locked) =>
+  nodes.map((node) => {
+    if (!node.children?.length) {
+      return locked.has(node.key) ? { ...node, disableCheckbox: true } : node;
+    }
+    const children = lockTree(node.children, locked);
+    return children.every((child) => child.disableCheckbox)
+      ? { ...node, children, disableCheckbox: true }
+      : { ...node, children };
+  });
 
 const collectParentKeys = (nodes) =>
   nodes.flatMap((node) =>

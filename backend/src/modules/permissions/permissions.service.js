@@ -4,7 +4,7 @@ const ApiError = require("../../utils/ApiError");
 const { ROLE } = require("../auth/auth.access");
 const { USER_TYPE } = require("../auth/auth.repository");
 const { actorCode } = require("../auth/auth.token");
-const { normalizeScope, resolveBoPhan } = require("../criteria/criteria.scope");
+const { normalizeScope, resolveBoPhan, subtractScope } = require("../criteria/criteria.scope");
 
 const ROLE_IDS = {
   admin: ROLE.ADMIN,
@@ -99,9 +99,10 @@ const createPermissionsService = (repository, options = {}) => {
   // Chế độ test: gắn phạm vi khắc phục (tự động + phân công) và thêm người chỉ có phạm vi
   // (người phụ trách trên Hi-TimeSheet, người được phân công) chưa có tài khoản KSNB
   const withRemediators = async (base) => {
-    const [manualRows, autoRows] = await Promise.all([
+    const [manualRows, autoRows, units] = await Promise.all([
       userUnits.findAllManual(),
       userUnits.findAllAuto(),
+      loadUnits(),
     ]);
     const manual = new Map(manualRows.map((r) => [personKey(r.user_type, r.ma_nv), r]));
     const autoByMa = new Map();
@@ -162,12 +163,22 @@ const createPermissionsService = (repository, options = {}) => {
         return { ...row, unit: null, autoUnit: null };
       }
       const auto = row.user_type === USER_TYPE.VLH ? autoByMa.get(row.ma_nv) : null;
-      const unit = manual.get(personKey(row.user_type, row.ma_nv));
+      const autoUnit = auto ? userUnits.toAutoScope(auto) : null;
+      const stored = manual.get(personKey(row.user_type, row.ma_nv));
+      // Phân công tay chỉ hiện phần Hi-TimeSheet chưa có (bản lưu cũ có thể trùng)
+      const unit = stored
+        ? subtractScope(
+            { phong_ban_ids: stored.phong_ban_ids, bo_phan_ids: stored.bo_phan_ids },
+            autoUnit,
+            units.phongBan
+          )
+        : null;
       return {
         ...row,
         // Phân công tay (sửa được) và phần tự động từ Hi-TimeSheet (chỉ xem)
-        unit: unit ? { phong_ban_ids: unit.phong_ban_ids, bo_phan_ids: unit.bo_phan_ids } : null,
-        autoUnit: auto ? userUnits.toAutoScope(auto) : null,
+        unit: unit && unit.phong_ban_ids.length ? unit : null,
+        has_manual_unit: Boolean(stored),
+        autoUnit,
       };
     });
   };
@@ -268,9 +279,18 @@ const createPermissionsService = (repository, options = {}) => {
       throw ApiError.badRequest("Admin và Kiểm soát viên đã xem được mọi bộ phận, không cần phân công.");
     }
     const units = await loadUnits();
-    const scope = normalizeScope(body || {}, units.phongBan);
+    // Không lưu lại phần người này đã phụ trách trên Hi-TimeSheet
+    const auto =
+      userType === USER_TYPE.VLH ? await userUnits.findAllAuto(maNv) : [];
+    const scope = subtractScope(
+      normalizeScope(body || {}, units.phongBan),
+      auto.length ? userUnits.toAutoScope(auto) : null,
+      units.phongBan
+    );
     if (!scope.phong_ban_ids.length) {
-      throw ApiError.badRequest("Vui lòng chọn ít nhất một phòng ban.");
+      throw ApiError.badRequest(
+        "Vui lòng chọn ít nhất một phòng ban / bộ phận ngoài phần đang phụ trách trên Hi-TimeSheet."
+      );
     }
     await userUnits.saveManual(userType, maNv, scope, actorCode(currentUser));
     return scope;
