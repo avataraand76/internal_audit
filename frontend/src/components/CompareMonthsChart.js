@@ -1,6 +1,7 @@
 // frontend/src/components/CompareMonthsChart.js
 import React, { useState } from "react";
-import { Paper, Typography, Box, Button } from "@mui/material";
+import { Button, Card } from "antd";
+import { SwapOutlined } from "@ant-design/icons";
 import { Bar } from "react-chartjs-2";
 import {
   Chart as ChartJS,
@@ -12,7 +13,6 @@ import {
   Legend,
 } from "chart.js";
 import ChartDataLabels from "chartjs-plugin-datalabels";
-import CompareArrowsIcon from "@mui/icons-material/CompareArrows";
 
 ChartJS.register(
   CategoryScale,
@@ -149,12 +149,12 @@ const CompareMonthsChart = ({
     }
   };
 
-  // Helper function to get departments by IDs
-  const getDepartmentsByIds = (ids, data) => {
-    return data.workshops
-      .flatMap((w) => w.departments)
-      .filter((d) => ids.includes(d.id_department));
-  };
+  // Bộ phận của một nhóm, chọn theo tên xưởng (XƯỞNG 1..4, SIGP) thay cho danh sách
+  // mã bộ phận cũ, để dùng được cả với báo cáo theo bộ phận Hi-TimeSheet (chế độ test)
+  const getDepartmentsOfGroup = (group, data) =>
+    data.workshops
+      .filter((w) => w.workshopName === group.title)
+      .flatMap((w) => w.departments);
 
   // Helper function to calculate average score for a dataset
   const calculateAverageScore = (data, selectedPhase = null) => {
@@ -174,7 +174,7 @@ const CompareMonthsChart = ({
     let activeCount = 0;
 
     workshopGroups.forEach((group) => {
-      const departments = getDepartmentsByIds(group.id, data);
+      const departments = getDepartmentsOfGroup(group, data);
 
       departments.forEach((dept) => {
         if (selectedPhaseOption === "month") {
@@ -239,7 +239,7 @@ const CompareMonthsChart = ({
         ];
 
     workshopGroups.forEach((group) => {
-      const departments = getDepartmentsByIds(group.id, reportData);
+      const departments = getDepartmentsOfGroup(group, reportData);
 
       departments.forEach((dept) => {
         if (selectedPhaseOption === "month") {
@@ -660,74 +660,49 @@ const CompareMonthsChart = ({
   };
 
   return (
-    <Box sx={{ width: "100%", mt: 4, mb: 4 }}>
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          mb: 2,
-        }}
-      >
-        <Typography variant="h5" align="center" sx={{ fontWeight: "bold" }}>
+    <div className="tw-w-full tw-my-6">
+      <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-2 tw-mb-3">
+        <h3 className="tw-text-lg tw-font-semibold tw-m-0">
           {isSIGPOnly
             ? "TỔNG HỢP ĐIỂM CÁC BỘ PHẬN SIGP"
             : "TỔNG HỢP ĐIỂM CÁC BỘ PHẬN / 4 XƯỞNG"}
-        </Typography>
+        </h3>
         {previousMonthData && (
           <Button
-            variant="contained"
-            color="primary"
-            startIcon={<CompareArrowsIcon />}
+            type="primary"
+            icon={<SwapOutlined />}
             onClick={handleComparisonToggle}
-            sx={{ ml: 2 }}
           >
             {showComparison ? "Ẩn so sánh" : "So sánh tháng trước"}
           </Button>
         )}
-      </Box>
+      </div>
 
-      <Paper
-        elevation={3}
-        sx={{ p: 3, mb: 4 }}
+      <Card
+        className="report-chart-card"
+        styles={{ body: { padding: 16 } }}
         data-chart-id="compare-months-chart"
       >
-        <Typography
-          variant="h5"
-          align="center"
-          sx={{
-            fontWeight: "bold",
-            mb: 3,
-          }}
-        >
+        <h4 className="tw-text-base tw-font-semibold tw-text-center tw-mt-0 tw-mb-4">
           {isSIGPOnly
             ? `ĐIỂM CÁC BỘ PHẬN SIGP${getPhaseTitle()}`
             : `ĐIỂM CÁC BỘ PHẬN / 4 XƯỞNG${getPhaseTitle()}`}
-        </Typography>
-        <Box
-          sx={{
-            height: "500px",
-            maxHeight: "500px",
-            position: "relative",
-            overflowX: "auto",
-            overflowY: "hidden",
-          }}
-        >
-          <Box
-            sx={{
-              height: "100%",
+        </h4>
+        <div className="tw-relative tw-h-[500px] tw-overflow-x-auto tw-overflow-y-hidden">
+          <div
+            className="tw-relative tw-h-full"
+            style={{
               minWidth: `${Math.max(
                 (stats.departments.length + 1) * 80,
                 100
               )}px`,
-              position: "relative",
             }}
           >
             <Bar data={chartData} options={chartOptions} />
-          </Box>
-        </Box>
-      </Paper>
-    </Box>
+          </div>
+        </div>
+      </Card>
+    </div>
   );
 };
 

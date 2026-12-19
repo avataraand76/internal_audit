@@ -1,73 +1,33 @@
 // frontend/src/pages/CreatePhasePage.js
-import React, { useState, useEffect, useCallback, memo, useRef } from "react";
+import React, { useState, useEffect, useCallback, memo } from "react";
 import { useNavigate } from "react-router-dom";
-import ReactSelect from "react-select";
 import {
-  Typography,
+  Alert,
   Button,
-  Stack,
   Card,
-  CardContent,
-  CardActions,
-  IconButton,
-  Fab,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  Container,
-  useTheme,
-  useMediaQuery,
-  MenuItem,
-  FormControl,
-  Select as MuiSelect,
-  InputLabel,
-  Box,
-} from "@mui/material";
+  DatePicker,
+  Empty,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Table,
+  Tooltip,
+} from "antd";
 import {
-  Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
-  Business as BusinessIcon,
-  FilterAlt as FilterAltIcon,
-} from "@mui/icons-material";
-import Header from "../components/Header";
+  ApartmentOutlined,
+  ClearOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  EyeOutlined,
+  PlusOutlined,
+} from "@ant-design/icons";
+import dayjs from "dayjs";
 import API_URL from "../data/api";
+import { apiFetch } from "../utils/http";
+import { useIsMobile } from "../hooks/useMediaQuery";
 import moment from "moment";
 import axios from "axios";
-
-// ResizeObserverWrapper
-const ResizeObserverWrapper = memo(({ children }) => {
-  const [ready, setReady] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    setReady(true);
-    return () => setReady(false);
-  }, []);
-
-  // Disable ResizeObserver on unmount
-  useEffect(() => {
-    if (!ref.current) return;
-
-    const element = ref.current;
-    const resizeObserver = new ResizeObserver((entries) => {
-      window.requestAnimationFrame(() => {
-        if (!Array.isArray(entries) || !entries.length) return;
-      });
-    });
-
-    resizeObserver.observe(element);
-    return () => resizeObserver.disconnect();
-  }, []);
-
-  return (
-    <div ref={ref} style={{ width: "100%" }}>
-      {ready ? children : null}
-    </div>
-  );
-});
 
 // Thêm hàm sortDepartments trước DepartmentSelectionDialog component
 const sortDepartments = (departments) => {
@@ -113,6 +73,25 @@ const sortDepartments = (departments) => {
   });
 };
 
+// Hàm chuyển đổi tiếng Việt có dấu thành không dấu
+const removeVietnameseAccents = (str) =>
+  str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D");
+
+const filterDepartment = (searchText, option) => {
+  // antd gọi cả với nhóm; chỉ so trên từng bộ phận
+  if (option.options) return false;
+  const label = option.label.toLowerCase();
+  const search = searchText.toLowerCase();
+  return (
+    label.includes(search) || // Tìm kiếm bình thường
+    removeVietnameseAccents(label).includes(removeVietnameseAccents(search)) // Tìm kiếm không dấu
+  );
+};
+
 // DepartmentSelectionDialog component
 const DepartmentSelectionDialog = memo(
   ({
@@ -122,259 +101,95 @@ const DepartmentSelectionDialog = memo(
     selectedInactiveDepartments,
     onDepartmentSelection,
     onSave,
-    isMobile,
     selectedPhase,
     formatDate,
   }) => {
-    const [menuPortalTarget, setMenuPortalTarget] = useState(null);
-    const contentRef = useRef(null);
+    const workshopNames = [
+      ...new Set(departments.map((dept) => dept.workshopName)),
+    ];
 
-    useEffect(() => {
-      if (open) {
-        setMenuPortalTarget(document.body);
-        return () => setMenuPortalTarget(null);
-      }
-    }, [open]);
-
-    // Hàm chuyển đổi tiếng Việt có dấu thành không dấu
-    const removeVietnameseAccents = (str) => {
-      return str
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/đ/g, "d")
-        .replace(/Đ/g, "D");
-    };
-
-    // Convert departments array to react-select format
-    const options = departments
-      .reduce((acc, dept) => {
-        const workshop = dept.workshopName;
-        if (!acc.find((group) => group.label === workshop)) {
-          acc.push({
-            label: workshop,
-            options: [],
-          });
-        }
-        const workshopGroup = acc.find((group) => group.label === workshop);
-        workshopGroup.options.push({
-          value: dept.id,
-          label: dept.name,
-          normalizedLabel: removeVietnameseAccents(dept.name.toLowerCase()),
-          workshop: workshop,
-        });
-        return acc;
-      }, [])
-      .map((group) => ({
-        ...group,
-        options: sortDepartments(group.options),
-      }));
-
-    // Convert selected departments to react-select format
-    const selectedOptions = departments
-      .filter((dept) => selectedInactiveDepartments.includes(dept.id))
-      .map((dept) => ({
-        value: dept.id,
-        label: dept.name,
-        normalizedLabel: removeVietnameseAccents(dept.name.toLowerCase()),
-        workshop: dept.workshopName,
-      }));
-
-    // GroupHeading component
-    const GroupHeading = ({ children, ...props }) => {
-      const workshop = props.data.label;
+    const options = workshopNames.map((workshop) => {
       const workshopDepartments = departments.filter(
         (dept) => dept.workshopName === workshop
       );
-      const isAllSelected = workshopDepartments.every((dept) =>
-        selectedInactiveDepartments.includes(dept.id)
+      const workshopDeptIds = workshopDepartments.map((dept) => dept.id);
+      const isAllSelected = workshopDeptIds.every((id) =>
+        selectedInactiveDepartments.includes(id)
       );
 
-      const handleWorkshopClick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-
-        const workshopDeptIds = workshopDepartments.map((dept) => dept.id);
-        let newSelectedIds;
-
-        if (isAllSelected) {
-          newSelectedIds = selectedInactiveDepartments.filter(
-            (id) => !workshopDeptIds.includes(id)
-          );
-        } else {
-          newSelectedIds = [
-            ...new Set([...selectedInactiveDepartments, ...workshopDeptIds]),
-          ];
-        }
-        onDepartmentSelection(newSelectedIds);
+      const handleWorkshopClick = () => {
+        onDepartmentSelection(
+          isAllSelected
+            ? selectedInactiveDepartments.filter(
+                (id) => !workshopDeptIds.includes(id)
+              )
+            : [
+                ...new Set([
+                  ...selectedInactiveDepartments,
+                  ...workshopDeptIds,
+                ]),
+              ]
+        );
       };
 
-      return (
-        <div
-          style={{
-            padding: "8px",
-            cursor: "pointer",
-            backgroundColor: isAllSelected ? "#e3f2fd" : "transparent",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            transition: "background-color 0.2s ease",
-            userSelect: "none",
-          }}
-          onClick={handleWorkshopClick}
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          <div
-            style={{
-              fontWeight: "bold",
-              fontSize: "1.25rem",
-              color: "#2684ff",
-            }}
-          >
-            {children}
+      return {
+        key: workshop,
+        label: (
+          <div className="tw-flex tw-items-center tw-justify-between tw-gap-2">
+            <span className="tw-font-semibold tw-text-gray-800">
+              {workshop}
+            </span>
+            <Button
+              type="link"
+              size="small"
+              // Giữ ô chọn đang mở khi bấm
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleWorkshopClick}
+            >
+              {isAllSelected ? "Bỏ chọn tất cả" : "Chọn tất cả"}
+            </Button>
           </div>
-          <div style={{ fontSize: "1rem", color: "#000" }}>
-            Bấm để {isAllSelected ? "bỏ" : ""} chọn tất cả
-          </div>
-        </div>
-      );
-    };
-
-    // Updated styles
-    const customStyles = {
-      control: (base) => ({
-        ...base,
-        minHeight: 60,
-        backgroundColor: "white",
-      }),
-      menu: (base) => ({
-        ...base,
-        boxShadow: "0 2px 4px rgba(0,0,0,0.1)",
-        backgroundColor: "white",
-      }),
-      menuList: (base) => ({
-        ...base,
-        maxHeight: "300px",
-        padding: "5px",
-      }),
-      menuPortal: (base) => ({
-        ...base,
-        zIndex: 9999,
-      }),
-      option: (base, state) => ({
-        ...base,
-        backgroundColor: state.isSelected
-          ? "#2684ff"
-          : state.isFocused
-          ? "#deebff"
-          : "white",
-        cursor: "pointer",
-      }),
-      group: (base) => ({
-        ...base,
-        paddingTop: 8,
-        paddingBottom: 8,
-      }),
-      groupHeading: (base) => ({
-        ...base,
-        margin: 0,
-        padding: 0,
-      }),
-      multiValue: (base) => ({
-        ...base,
-        backgroundColor: "#e3f2fd",
-      }),
-      multiValueLabel: (base) => ({
-        ...base,
-        color: "#1976d2",
-      }),
-      multiValueRemove: (base) => ({
-        ...base,
-        ":hover": {
-          backgroundColor: "#F28B82",
-          color: "#C02615",
-        },
-      }),
-    };
-
-    const customFilter = (option, searchText) => {
-      if (!searchText) return true;
-
-      // Chuẩn hóa chuỗi tìm kiếm
-      const normalizedSearch = removeVietnameseAccents(
-        searchText.toLowerCase()
-      );
-
-      // Kiểm tra cả chuỗi gốc và chuỗi không dấu
-      return (
-        option.label.toLowerCase().includes(searchText.toLowerCase()) || // Tìm kiếm bình thường
-        option.normalizedLabel.includes(normalizedSearch) // Tìm kiếm không dấu
-      );
-    };
+        ),
+        options: sortDepartments(
+          workshopDepartments.map((dept) => ({
+            value: dept.id,
+            label: dept.name,
+          }))
+        ),
+      };
+    });
 
     return (
-      <Dialog
+      <Modal
         open={open}
-        onClose={onClose}
-        PaperProps={{
-          sx: {
-            width: "100%",
-            maxWidth: { xs: "100%", sm: 600 },
-            m: { xs: 0, sm: 2 },
-          },
-        }}
+        onCancel={onClose}
+        onOk={onSave}
+        okText="Lưu"
+        cancelText="Hủy"
+        width={600}
+        title="Chọn bộ phận không hoạt động"
       >
-        <DialogTitle>
-          <Stack direction="column" spacing={1}>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <BusinessIcon />
-              <Typography>Chọn bộ phận không hoạt động</Typography>
-            </Stack>
-            {selectedPhase && (
-              <Typography variant="subtitle1" color="text.secondary">
-                {selectedPhase.name_phase} -{" "}
-                {formatDate(selectedPhase.date_recorded)}
-              </Typography>
-            )}
-          </Stack>
-        </DialogTitle>
-        <DialogContent ref={contentRef}>
-          <Box sx={{ mt: 2 }}>
-            <ResizeObserverWrapper>
-              <ReactSelect
-                isMulti
-                options={options}
-                value={selectedOptions}
-                onChange={(selected) => {
-                  const selectedIds = selected
-                    ? selected.map((option) => option.value)
-                    : [];
-                  onDepartmentSelection(selectedIds);
-                }}
-                styles={customStyles}
-                components={{
-                  GroupHeading,
-                }}
-                menuPortalTarget={menuPortalTarget}
-                menuPosition="fixed"
-                menuPlacement="auto"
-                placeholder="Chọn bộ phận..."
-                noOptionsMessage={() => "Không có bộ phận nào"}
-                className="basic-multi-select"
-                classNamePrefix="select"
-                filterOption={(option, inputValue) =>
-                  customFilter(option.data, inputValue)
-                }
-              />
-            </ResizeObserverWrapper>
-          </Box>
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={onClose}>Hủy</Button>
-          <Button onClick={onSave} variant="contained">
-            Lưu
-          </Button>
-        </DialogActions>
-      </Dialog>
+        {selectedPhase && (
+          <p className="tw-text-gray-500 tw-mb-3">
+            {selectedPhase.name_phase} -{" "}
+            {formatDate(selectedPhase.date_recorded)}
+          </p>
+        )}
+        <Select
+          mode="multiple"
+          allowClear
+          className="tw-w-full"
+          aria-label="Bộ phận không hoạt động"
+          placeholder="Chọn bộ phận..."
+          notFoundContent="Không có bộ phận nào"
+          options={options}
+          value={departments
+            .filter((dept) => selectedInactiveDepartments.includes(dept.id))
+            .map((dept) => dept.id)}
+          onChange={onDepartmentSelection}
+          filterOption={filterDepartment}
+        />
+      </Modal>
     );
   }
 );
@@ -400,9 +215,8 @@ const generatePhaseName = (phases) => {
 };
 
 const CreatePhasePage = () => {
-  const theme = useTheme();
   const navigate = useNavigate();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const isMobile = useIsMobile();
 
   // States
   const [openDialog, setOpenDialog] = useState(false);
@@ -457,10 +271,13 @@ const CreatePhasePage = () => {
     initializePage();
   }, [navigate]);
 
-  // Fetch departments
-  const fetchDepartments = async () => {
+  // Fetch departments. Có phaseId: bộ phận của đợt đó (máy chủ chế độ test chốt bộ
+  // phận theo đợt; máy chủ cũ bỏ qua tham số này)
+  const fetchDepartments = async (phaseId) => {
     try {
-      const response = await fetch(`${API_URL}/workshops`);
+      const response = await apiFetch(
+        `${API_URL}/workshops${phaseId ? `?phaseId=${phaseId}` : ""}`
+      );
       if (response.ok) {
         const data = await response.json();
         const allDepartments = data.reduce((acc, workshop) => {
@@ -481,7 +298,7 @@ const CreatePhasePage = () => {
   // Fetch phases
   const fetchPhases = async () => {
     try {
-      const response = await fetch(`${API_URL}/phases`);
+      const response = await apiFetch(`${API_URL}/phases`);
       if (response.ok) {
         const data = await response.json();
         setPhases(data);
@@ -586,7 +403,7 @@ const CreatePhasePage = () => {
       };
 
       if (dialogMode === "create") {
-        const response = await fetch(`${API_URL}/phases`, {
+        const response = await apiFetch(`${API_URL}/phases`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(phaseData),
@@ -598,7 +415,7 @@ const CreatePhasePage = () => {
           filterPhases(selectedMonth);
         }
       } else {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_URL}/phases/${selectedPhase.id_phase}`,
           {
             method: "PUT",
@@ -634,7 +451,7 @@ const CreatePhasePage = () => {
     if (!isAdmin) return;
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/phases/${phaseToDelete.id_phase}`,
         {
           method: "DELETE",
@@ -660,7 +477,7 @@ const CreatePhasePage = () => {
 
   const handleSaveInactiveDepartments = async () => {
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/inactive-departments/${selectedPhase.id_phase}`,
         {
           method: "POST",
@@ -767,473 +584,287 @@ const CreatePhasePage = () => {
     setSelectedYear(moment().format("YYYY"));
   };
 
+  const openDepartments = (phase) => {
+    setSelectedPhase(phase);
+    fetchDepartments(phase.id_phase);
+    fetchInactiveDepartments(phase.id_phase);
+    setOpenDepartmentDialog(true);
+  };
+
+  const isEndBeforeStart = Boolean(
+    endDate && startDate && new Date(endDate) < new Date(startDate)
+  );
+
+  const formatTimeLimit = (phase) =>
+    phase.time_limit_start && phase.time_limit_end
+      ? `${formatDate(phase.time_limit_start)} - ${formatDate(
+          phase.time_limit_end
+        )}`
+      : "";
+
+  const renderActions = (phase) => (
+    <Space size="small" wrap>
+      <Button
+        type="primary"
+        icon={<EyeOutlined />}
+        onClick={() => handleViewDetails(phase.id_phase)}
+      >
+        Xem chi tiết
+      </Button>
+      {isSupervisor && (
+        <>
+          <Button
+            icon={<ApartmentOutlined />}
+            onClick={() => openDepartments(phase)}
+          >
+            {isMobile ? "Bộ phận không HĐ" : "Bộ phận không hoạt động"}
+          </Button>
+          <Tooltip title="Chỉnh sửa">
+            <Button
+              icon={<EditOutlined />}
+              aria-label="Chỉnh sửa"
+              onClick={() => handleOpenDialog("edit", phase)}
+            />
+          </Tooltip>
+          {isAdmin && (
+            <Tooltip title="Xóa">
+              <Button
+                danger
+                icon={<DeleteOutlined />}
+                aria-label="Xóa"
+                onClick={() => handleOpenDeleteDialog(phase)}
+              />
+            </Tooltip>
+          )}
+        </>
+      )}
+    </Space>
+  );
+
+  const columns = [
+    {
+      title: "Tên đợt",
+      dataIndex: "name_phase",
+      render: (name) => <span className="tw-font-semibold">{name}</span>,
+    },
+    {
+      title: "Ngày tạo",
+      dataIndex: "date_recorded",
+      width: 130,
+      render: formatDate,
+    },
+    {
+      title: "Thời hạn khắc phục",
+      key: "time_limit",
+      width: 220,
+      render: (_, phase) => formatTimeLimit(phase),
+    },
+    {
+      title: "Thao tác",
+      key: "actions",
+      width: isSupervisor ? 500 : 170,
+      render: (_, phase) => renderActions(phase),
+    },
+  ];
+
+  const emptyText = (
+    <Empty description="Không có đợt chấm điểm nào trong tháng này" />
+  );
+
   // JSX
   return (
     <>
-      <Header />
-      <Container maxWidth="lg" sx={{ mt: { xs: 2, sm: 4 } }}>
-        <Stack spacing={{ xs: 2, sm: 3, md: 4 }}>
-          {/* Header Section */}
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            justifyContent="space-between"
-            alignItems={{ xs: "flex-start", sm: "center" }}
-            spacing={2}
-            width="100%"
-          >
-            {/* Tiêu đề bên trái */}
-            <Typography
-              variant="h4"
-              component="h1"
-              sx={{
-                typography: {
-                  xs: "h5",
-                  sm: "h4",
-                  md: "h3",
-                },
-              }}
-            >
-              {isSupervisor ? "Quản lý đợt chấm điểm" : "Đợt chấm điểm"}
-            </Typography>
-
-            {/* Controls bên phải */}
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={2}
-              alignItems={{ xs: "stretch", sm: "center" }}
-              sx={{ width: { xs: "100%", sm: "auto" } }}
-            >
-              {/* Stack cho năm và tháng */}
-              <Stack
-                direction={{ xs: "row", sm: "row" }}
-                spacing={2}
-                alignItems="center"
-                sx={{ width: "100%" }}
-              >
-                <FormControl
-                  variant="outlined"
-                  sx={{
-                    flex: 1,
-                    minWidth: { xs: 0, sm: 120 },
-                  }}
-                >
-                  <InputLabel>Năm</InputLabel>
-                  <MuiSelect
-                    value={selectedYear}
-                    onChange={(e) => setSelectedYear(e.target.value)}
-                    label="Năm"
-                    size={isMobile ? "small" : "medium"}
-                  >
-                    <MenuItem value="all">Tất cả</MenuItem>
-                    {availableYears.map((year) => (
-                      <MenuItem
-                        key={year}
-                        value={year.toString()}
-                        sx={
-                          year.toString() === moment().format("YYYY")
-                            ? {
-                                fontWeight: "bold",
-                                backgroundColor: "action.hover",
-                              }
-                            : {}
-                        }
-                      >
-                        {year}
-                      </MenuItem>
-                    ))}
-                  </MuiSelect>
-                </FormControl>
-
-                <FormControl
-                  variant="outlined"
-                  sx={{
-                    flex: 1,
-                    minWidth: { xs: 0, sm: 120 },
-                  }}
-                >
-                  <InputLabel>Tháng</InputLabel>
-                  <MuiSelect
-                    value={selectedMonth}
-                    onChange={(e) => setSelectedMonth(e.target.value)}
-                    label="Tháng"
-                    size={isMobile ? "small" : "medium"}
-                  >
-                    <MenuItem value="all">Tất cả</MenuItem>
-                    {availableMonths.map((month) => (
-                      <MenuItem
-                        key={month}
-                        value={month}
-                        sx={
-                          month === moment().format("M") &&
-                          selectedYear === moment().format("YYYY")
-                            ? {
-                                fontWeight: "bold",
-                                backgroundColor: "action.hover",
-                              }
-                            : {}
-                        }
-                      >
-                        Tháng {month}
-                      </MenuItem>
-                    ))}
-                  </MuiSelect>
-                </FormControl>
-              </Stack>
-
-              {/* Nút xóa bộ lọc */}
-              <Button
-                startIcon={<FilterAltIcon />}
-                onClick={handleClearFilters}
-                variant="outlined"
-                fullWidth
-                sx={{
-                  minWidth: 0,
-                  width: "100%",
-                }}
-              >
-                Xóa bộ lọc
-              </Button>
-
-              {/* Nút tạo đợt chấm điểm */}
-              {!isMobile && isSupervisor && (
-                <Button
-                  variant="contained"
-                  color="primary"
-                  startIcon={<AddIcon />}
-                  onClick={() => handleOpenDialog("create")}
-                  sx={{
-                    minWidth: { sm: "200px" },
-                    py: { sm: 1, md: 1.5 },
-                  }}
-                >
-                  Tạo đợt chấm điểm mới
-                </Button>
-              )}
-            </Stack>
-          </Stack>
-
-          {/* Phases List */}
-          <Stack spacing={{ xs: 2, sm: 3 }}>
-            {filteredPhases.length === 0 ? (
-              <Card>
-                <CardContent>
-                  <Typography align="center" color="text.secondary">
-                    Không có đợt chấm điểm nào trong tháng này
-                  </Typography>
-                </CardContent>
-              </Card>
-            ) : (
-              filteredPhases.map((phase) => (
-                <Card key={phase.id_phase}>
-                  <CardContent>
-                    <Stack
-                      direction={{ xs: "column", sm: "row" }}
-                      justifyContent="space-between"
-                      alignItems={{ xs: "flex-start", sm: "center" }}
-                      spacing={{ xs: 1, sm: 0 }}
-                    >
-                      <Stack spacing={1}>
-                        <Typography
-                          variant="h5"
-                          sx={{
-                            typography: { xs: "h6", sm: "h5" },
-                            fontSize: { xs: "1.5rem", sm: "2rem" },
-                            fontWeight: "bold",
-                            mb: 1,
-                          }}
-                        >
-                          {phase.name_phase}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          Ngày tạo: {formatDate(phase.date_recorded)}
-                        </Typography>
-                        {phase.time_limit_start && phase.time_limit_end && (
-                          <Typography variant="body2" color="text.secondary">
-                            Thời hạn khắc phục:{" "}
-                            {formatDate(phase.time_limit_start)} -{" "}
-                            {formatDate(phase.time_limit_end)}
-                          </Typography>
-                        )}
-                      </Stack>
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        {isSupervisor && (
-                          <>
-                            <IconButton
-                              size="small"
-                              color="primary"
-                              onClick={() => handleOpenDialog("edit", phase)}
-                              title="Chỉnh sửa"
-                            >
-                              <EditIcon />
-                            </IconButton>
-                            {isAdmin && (
-                              <IconButton
-                                size="small"
-                                color="error"
-                                onClick={() => handleOpenDeleteDialog(phase)}
-                                title="Xóa"
-                              >
-                                <DeleteIcon />
-                              </IconButton>
-                            )}
-                          </>
-                        )}
-                      </Stack>
-                    </Stack>
-                  </CardContent>
-                  <CardActions sx={{ flexWrap: "wrap", gap: 1, px: 2, pb: 2 }}>
-                    <Button
-                      size={isMobile ? "small" : "medium"}
-                      variant="contained"
-                      onClick={() => handleViewDetails(phase.id_phase)}
-                      sx={{
-                        minWidth: { xs: "100%", sm: "auto" },
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        whiteSpace: { xs: "nowrap", sm: "normal" },
-                        typography: {
-                          xs: "caption",
-                          sm: "button",
-                        },
-                        py: { xs: 1, sm: 1.5 },
-                        px: { xs: 2, sm: 3 },
-                      }}
-                    >
-                      Xem chi tiết
-                    </Button>
-                    {isSupervisor && (
-                      <Button
-                        size={isMobile ? "small" : "medium"}
-                        variant="outlined"
-                        startIcon={<BusinessIcon />}
-                        onClick={() => {
-                          setSelectedPhase(phase);
-                          fetchInactiveDepartments(phase.id_phase);
-                          setOpenDepartmentDialog(true);
-                        }}
-                        sx={{
-                          minWidth: { xs: "100%", sm: "auto" },
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          whiteSpace: { xs: "nowrap", sm: "normal" },
-                          typography: {
-                            xs: "caption",
-                            sm: "button",
-                          },
-                          py: { xs: 1, sm: 1.5 },
-                          px: { xs: 2, sm: 3 },
-                          marginLeft: "0px !important",
-                        }}
-                      >
-                        {isMobile
-                          ? "BỘ PHẬN KHÔNG HĐ"
-                          : "BỘ PHẬN KHÔNG HOẠT ĐỘNG"}
-                      </Button>
-                    )}
-                  </CardActions>
-                </Card>
-              ))
-            )}
-          </Stack>
-        </Stack>
-
-        {/* Floating Action Button for mobile */}
-        {isMobile && isSupervisor && (
-          <Fab
-            color="primary"
-            sx={{
-              position: "fixed",
-              bottom: 16,
-              right: 16,
-              zIndex: theme.zIndex.fab,
-            }}
-            onClick={() => handleOpenDialog("create")}
-          >
-            <AddIcon />
-          </Fab>
-        )}
-
-        {/* Create/Edit Phase Dialog */}
-        <Dialog
-          // fullScreen={isMobile}
-          open={openDialog}
-          onClose={handleCloseDialog}
-          PaperProps={{
-            sx: {
-              width: "100%",
-              maxWidth: { xs: "100%", sm: 500 },
-              m: { xs: 0, sm: 2 },
-            },
-          }}
-        >
-          <DialogTitle>
-            <Stack direction="row" spacing={1} alignItems="center">
-              {dialogMode === "create" ? <AddIcon /> : <EditIcon />}
-              <Typography>
-                {dialogMode === "create"
-                  ? "Tạo đợt chấm điểm mới"
-                  : "Chỉnh sửa đợt chấm điểm"}
-              </Typography>
-            </Stack>
-          </DialogTitle>
-          <DialogContent>
-            <Stack spacing={3} sx={{ mt: 2 }}>
-              <TextField
-                autoFocus
-                margin="dense"
-                label="Tên đợt chấm điểm"
-                fullWidth
-                variant="outlined"
-                value={phaseName}
-                onChange={handlePhaseNameChange}
-                inputProps={{
-                  style: { textTransform: "uppercase" },
-                }}
-                required
-                error={!phaseName.trim()}
-                helperText={
-                  !phaseName.trim() && "Vui lòng nhập tên đợt chấm điểm"
-                }
-              />
-              <TextField
-                type="date"
-                label="Ngày bắt đầu khắc phục"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                fullWidth
-                variant="outlined"
-                InputLabelProps={{ shrink: true }}
-              />
-              <TextField
-                type="date"
-                label="Ngày kết thúc khắc phục"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                fullWidth
-                variant="outlined"
-                InputLabelProps={{ shrink: true }}
-                inputProps={{ min: startDate }}
-                error={Boolean(
-                  endDate &&
-                    startDate &&
-                    new Date(endDate) < new Date(startDate)
-                )}
-                helperText={
-                  endDate &&
-                  startDate &&
-                  new Date(endDate) < new Date(startDate) &&
-                  "Ngày kết thúc phải sau ngày bắt đầu"
-                }
-              />
-            </Stack>
-          </DialogContent>
-          <DialogActions sx={{ p: { xs: 2, sm: 2.5 } }}>
-            <Button onClick={handleCloseDialog}>Hủy</Button>
+      <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-3 tw-mb-4">
+        <h2 className="tw-text-xl tw-font-bold tw-m-0">
+          {isSupervisor ? "Quản lý đợt chấm điểm" : "Đợt chấm điểm"}
+        </h2>
+        <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2">
+          <Select
+            aria-label="Năm"
+            className="tw-w-[120px]"
+            value={selectedYear}
+            onChange={setSelectedYear}
+            options={[
+              { value: "all", label: "Tất cả năm" },
+              ...availableYears.map((year) => ({
+                value: year.toString(),
+                label: `Năm ${year}`,
+              })),
+            ]}
+          />
+          <Select
+            aria-label="Tháng"
+            className="tw-w-[130px]"
+            value={selectedMonth}
+            onChange={setSelectedMonth}
+            options={[
+              { value: "all", label: "Tất cả tháng" },
+              ...availableMonths.map((month) => ({
+                value: month,
+                label: `Tháng ${month}`,
+              })),
+            ]}
+          />
+          <Button icon={<ClearOutlined />} onClick={handleClearFilters}>
+            Xóa bộ lọc
+          </Button>
+          {isSupervisor && (
             <Button
-              onClick={handleSavePhase}
-              variant="contained"
-              disabled={Boolean(
-                !phaseName.trim() ||
-                  (endDate &&
-                    startDate &&
-                    new Date(endDate) < new Date(startDate))
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => handleOpenDialog("create")}
+            >
+              Tạo đợt chấm điểm mới
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Phases List */}
+      {isMobile ? (
+        <div className="tw-flex tw-flex-col tw-gap-3">
+          {filteredPhases.length === 0 && <Card>{emptyText}</Card>}
+          {filteredPhases.map((phase) => (
+            <Card key={phase.id_phase} size="small">
+              <div className="tw-font-semibold tw-text-base">
+                {phase.name_phase}
+              </div>
+              <div className="tw-text-gray-500 tw-text-sm">
+                Ngày tạo: {formatDate(phase.date_recorded)}
+              </div>
+              {formatTimeLimit(phase) && (
+                <div className="tw-text-gray-500 tw-text-sm">
+                  Thời hạn khắc phục: {formatTimeLimit(phase)}
+                </div>
               )}
-            >
-              {dialogMode === "create" ? "Tạo" : "Lưu"}
-            </Button>
-          </DialogActions>
-        </Dialog>
-
-        {/* Delete Confirmation Dialog */}
-        <Dialog
-          // fullScreen={isMobile}
-          open={openDeleteDialog}
-          onClose={() => setOpenDeleteDialog(false)}
-          PaperProps={{
-            sx: {
-              width: "100%",
-              maxWidth: { xs: "100%", sm: 400 },
-              m: { xs: 0, sm: 2 },
-            },
+              <div className="tw-mt-3">{renderActions(phase)}</div>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <Table
+          rowKey="id_phase"
+          columns={columns}
+          dataSource={filteredPhases}
+          scroll={{ x: isSupervisor ? 1060 : 720 }}
+          pagination={{
+            pageSize: 20,
+            showSizeChanger: false,
+            hideOnSinglePage: true,
           }}
-        >
-          <DialogTitle>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <DeleteIcon color="error" />
-              <Typography
-                sx={{
-                  color: "error.main",
-                  fontWeight: "bold",
-                  fontSize: "1.2rem",
-                }}
-              >
-                Xác nhận xóa đợt
-              </Typography>
-            </Stack>
-          </DialogTitle>
-          <DialogContent>
-            {/* <Alert severity="warning" sx={{ mb: 2 }}>
-              Hành động này không thể hoàn tác!
-            </Alert> */}
-            <Box
-              sx={{
-                mb: 2,
-                bgcolor: "#ffebee",
-                p: 2,
-                borderRadius: 1,
-                border: "1px solid #ef5350",
-              }}
-            >
-              <Typography
-                variant="subtitle2"
-                sx={{
-                  color: "#c62828",
-                  fontWeight: "bold",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 0.5,
-                }}
-              >
-                Lưu ý: Hành động này không thể hoàn tác!
-              </Typography>
-            </Box>
-            <Typography>
-              Bạn có chắc chắn muốn xóa đợt chấm điểm "
-              {phaseToDelete?.name_phase} -{" "}
-              {formatDate(phaseToDelete?.date_recorded)}" không?
-            </Typography>
-          </DialogContent>
-          <DialogActions sx={{ p: 2 }}>
-            <Button onClick={() => setOpenDeleteDialog(false)}>Hủy</Button>
-            <Button
-              onClick={handleDeletePhase}
-              color="error"
-              variant="contained"
-            >
-              Xóa
-            </Button>
-          </DialogActions>
-        </Dialog>
-
-        {/* Department Selection Dialog */}
-        <DepartmentSelectionDialog
-          open={openDepartmentDialog}
-          onClose={() => {
-            setOpenDepartmentDialog(false);
-            // Reset selected departments when closing without saving
-            fetchInactiveDepartments(selectedPhase?.id_phase);
-          }}
-          departments={departments}
-          selectedInactiveDepartments={selectedInactiveDepartments}
-          onDepartmentSelection={handleDepartmentSelection}
-          onSave={handleSaveInactiveDepartments}
-          isMobile={isMobile}
-          selectedPhase={selectedPhase}
-          formatDate={formatDate}
+          locale={{ emptyText }}
         />
-      </Container>
+      )}
+
+      {/* Create/Edit Phase Dialog */}
+      <Modal
+        open={openDialog}
+        onCancel={handleCloseDialog}
+        onOk={handleSavePhase}
+        okText={dialogMode === "create" ? "Tạo" : "Lưu"}
+        cancelText="Hủy"
+        okButtonProps={{ disabled: !phaseName.trim() || isEndBeforeStart }}
+        width={500}
+        title={
+          dialogMode === "create"
+            ? "Tạo đợt chấm điểm mới"
+            : "Chỉnh sửa đợt chấm điểm"
+        }
+      >
+        <div className="tw-flex tw-flex-col tw-gap-4 tw-py-2">
+          <div>
+            <label htmlFor="phase-name" className="tw-block tw-mb-1">
+              Tên đợt chấm điểm <span className="text-danger">*</span>
+            </label>
+            <Input
+              id="phase-name"
+              autoFocus
+              value={phaseName}
+              onChange={handlePhaseNameChange}
+              status={phaseName.trim() ? "" : "error"}
+            />
+            {!phaseName.trim() && (
+              <div className="text-danger tw-text-sm tw-mt-1">
+                Vui lòng nhập tên đợt chấm điểm
+              </div>
+            )}
+          </div>
+          <div>
+            <label htmlFor="phase-start" className="tw-block tw-mb-1">
+              Ngày bắt đầu khắc phục
+            </label>
+            <DatePicker
+              id="phase-start"
+              className="tw-w-full"
+              format="DD/MM/YYYY"
+              value={startDate ? dayjs(startDate) : null}
+              onChange={(date) =>
+                setStartDate(date ? date.format("YYYY-MM-DD") : "")
+              }
+            />
+          </div>
+          <div>
+            <label htmlFor="phase-end" className="tw-block tw-mb-1">
+              Ngày kết thúc khắc phục
+            </label>
+            <DatePicker
+              id="phase-end"
+              className="tw-w-full"
+              format="DD/MM/YYYY"
+              minDate={startDate ? dayjs(startDate) : undefined}
+              value={endDate ? dayjs(endDate) : null}
+              onChange={(date) =>
+                setEndDate(date ? date.format("YYYY-MM-DD") : "")
+              }
+              status={isEndBeforeStart ? "error" : ""}
+            />
+            {isEndBeforeStart && (
+              <div className="text-danger tw-text-sm tw-mt-1">
+                Ngày kết thúc phải sau ngày bắt đầu
+              </div>
+            )}
+          </div>
+        </div>
+      </Modal>
+
+      {/* Delete Confirmation Dialog */}
+      <Modal
+        open={openDeleteDialog}
+        onCancel={() => setOpenDeleteDialog(false)}
+        onOk={handleDeletePhase}
+        okText="Xóa"
+        cancelText="Hủy"
+        okButtonProps={{ danger: true }}
+        width={420}
+        title="Xác nhận xóa đợt"
+      >
+        <Alert
+          type="error"
+          showIcon
+          className="tw-mb-3"
+          message="Lưu ý: Hành động này không thể hoàn tác!"
+        />
+        <p className="tw-m-0">
+          Bạn có chắc chắn muốn xóa đợt chấm điểm "{phaseToDelete?.name_phase} -{" "}
+          {formatDate(phaseToDelete?.date_recorded)}" không?
+        </p>
+      </Modal>
+
+      {/* Department Selection Dialog */}
+      <DepartmentSelectionDialog
+        open={openDepartmentDialog}
+        onClose={() => {
+          setOpenDepartmentDialog(false);
+          // Reset selected departments when closing without saving
+          fetchInactiveDepartments(selectedPhase?.id_phase);
+        }}
+        departments={departments}
+        selectedInactiveDepartments={selectedInactiveDepartments}
+        onDepartmentSelection={handleDepartmentSelection}
+        onSave={handleSaveInactiveDepartments}
+        selectedPhase={selectedPhase}
+        formatDate={formatDate}
+      />
     </>
   );
 };

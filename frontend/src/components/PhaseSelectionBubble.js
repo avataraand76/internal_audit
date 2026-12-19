@@ -1,69 +1,40 @@
+// frontend/src/components/PhaseSelectionBubble.js
 import React from "react";
-import { Box, IconButton, Paper, Tooltip } from "@mui/material";
-import DateRangeIcon from "@mui/icons-material/DateRange";
-import PhaseIcon from "@mui/icons-material/Layers";
+import { FloatButton } from "antd";
+import { CalendarOutlined, FlagOutlined } from "@ant-design/icons";
 
 const PhaseSelectionBubble = ({ phases, selectedOption, onOptionChange }) => {
   const actions = [
     {
-      icon: <DateRangeIcon />,
+      icon: <CalendarOutlined />,
       name: "TỔNG THÁNG",
       value: "month",
     },
     ...phases.map((phase) => ({
-      icon: <PhaseIcon />,
+      icon: <FlagOutlined />,
       name: phase.name_phase,
       value: `phase-${phase.id_phase}`,
     })),
   ];
 
   return (
-    <Paper
-      elevation={3}
-      sx={{
-        position: "fixed",
-        bottom: 160,
-        right: 16,
-        borderRadius: "25px",
-        padding: "8px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 1,
-        backgroundColor: "background.paper",
-        zIndex: 1000,
-      }}
+    // Nằm ngay trên nút điều hướng (NavigationBubble: cao 40px, cách đáy 16px)
+    <FloatButton.Group
+      shape="square"
+      style={{ insetInlineEnd: 16, bottom: 72, zIndex: 1000 }}
     >
       {actions.map((action) => (
-        <Tooltip key={action.value} title={action.name} placement="left" arrow>
-          <Box>
-            <IconButton
-              onClick={() => onOptionChange(action.value)}
-              sx={{
-                width: 40,
-                height: 40,
-                backgroundColor:
-                  selectedOption === action.value
-                    ? "primary.main"
-                    : "background.paper",
-                color:
-                  selectedOption === action.value
-                    ? "common.white"
-                    : "primary.main",
-                "&:hover": {
-                  backgroundColor:
-                    selectedOption === action.value
-                      ? "primary.dark"
-                      : "primary.light",
-                },
-                transition: "all 0.3s",
-              }}
-            >
-              {action.icon}
-            </IconButton>
-          </Box>
-        </Tooltip>
+        <FloatButton
+          key={action.value}
+          type={selectedOption === action.value ? "primary" : "default"}
+          icon={action.icon}
+          tooltip={action.name}
+          aria-label={action.name}
+          aria-pressed={selectedOption === action.value}
+          onClick={() => onOptionChange(action.value)}
+        />
       ))}
-    </Paper>
+    </FloatButton.Group>
   );
 };
 

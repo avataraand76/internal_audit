@@ -1,36 +1,20 @@
 // frontend/src/pages/HomePage.js
 import React, { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import { Button, Card, Collapse, Select } from "antd";
 import {
-  Button,
-  Box,
-  Stack,
-  Typography,
-  useTheme,
-  useMediaQuery,
-  Accordion,
-  AccordionSummary,
-  AccordionDetails,
-  List,
-  ListItem,
-  ListItemText,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-} from "@mui/material";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
-import Header from "../components/Header";
+  BarChartOutlined,
+  ClearOutlined,
+  ExclamationCircleOutlined,
+  FileDoneOutlined,
+  SettingOutlined,
+} from "@ant-design/icons";
 import axios from "axios";
 import API_URL from "../data/api";
 import moment from "moment";
-import FilterAltIcon from "@mui/icons-material/FilterAlt";
 
 function HomePage() {
   const navigate = useNavigate();
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [displayName, setDisplayName] = useState("");
   const [isSupervisor, setIsSupervisor] = useState(false);
   const [departmentsWithoutRemediation, setDepartmentsWithoutRemediation] =
@@ -411,417 +395,239 @@ function HomePage() {
     }));
   };
 
-  return (
-    <Box sx={{ flexGrow: 1 }}>
-      <Header />
-      <Box
-        sx={{
-          p: { xs: 2, sm: 4 },
-          maxWidth: "lg",
-          mx: "auto",
+  const shortcuts = [
+    {
+      label: isSupervisor ? "Quản lý đợt chấm điểm" : "Xem đợt chấm điểm",
+      path: "/create-phase",
+      icon: <FileDoneOutlined />,
+      color: "#1677ff",
+      background: "#e6f4ff",
+    },
+    {
+      label: "Báo cáo tổng hợp",
+      path: "/report",
+      icon: <BarChartOutlined />,
+      color: "#16a34a",
+      background: "#dcfce7",
+    },
+    ...(isSupervisor
+      ? [
+          {
+            label: "Cấu hình tiêu chí",
+            path: "/criteria-config",
+            icon: <SettingOutlined />,
+            color: "#d97706",
+            background: "#fef3c7",
+          },
+        ]
+      : []),
+  ];
+
+  const renderDepartments = (departments) =>
+    // Nhóm các tiêu chí theo bộ phận
+    [...new Set(departments.map((d) => d.name_department))]
+      .sort(
+        // Sort theo thứ tự đã được sắp xếp trong availableDepartments
+        (a, b) =>
+          availableDepartments.indexOf(a) - availableDepartments.indexOf(b)
+      )
+      .map((deptName) => {
+        const deptCriteria = departments.filter(
+          (d) => d.name_department === deptName
+        );
+
+        return (
+          <div
+            key={deptName}
+            className="tw-py-2 tw-border-0 tw-border-b tw-border-solid tw-border-gray-200 last:tw-border-b-0"
+          >
+            <div className="tw-font-semibold">
+              {deptName} ({deptCriteria.length}/
+              {deptCriteria[0]?.total_failed_criteria_for_department || 0} tiêu
+              chí chưa tải ảnh khắc phục)
+            </div>
+            {deptCriteria.map((criteria, idx) => (
+              <div key={idx} className="tw-mt-1 tw-text-sm">
+                <div className="tw-text-red-600">
+                  {criteria.codename} - {criteria.name_criteria}
+                </div>
+                <div className="tw-text-gray-500">
+                  Cập nhật:{" "}
+                  {moment(criteria.date_updated).format("DD/MM/YYYY HH:mm")}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      });
+
+  const renderWorkshops = (phaseKey, workshops) => {
+    const keys = Object.keys(workshops).map((name) => `${phaseKey}-${name}`);
+    const activeKeys = keys.filter((key) => expandedWorkshops[key]);
+
+    return (
+      <Collapse
+        size="small"
+        activeKey={activeKeys}
+        onChange={(nextKeys) => {
+          const toggled = keys.find(
+            (key) => nextKeys.includes(key) !== activeKeys.includes(key)
+          );
+          if (toggled) handleWorkshopToggle(toggled);
         }}
-      >
-        <Stack
-          spacing={{ xs: 2, sm: 3 }}
-          alignItems="center"
-          sx={{ mt: { xs: 2, sm: 4 } }}
+        items={Object.entries(workshops)
+          .sort(([workshopA], [workshopB]) =>
+            workshopA.localeCompare(workshopB)
+          )
+          .map(([workshop, departments]) => ({
+            key: `${phaseKey}-${workshop}`,
+            label: (
+              <span className="tw-font-semibold">
+                {workshop} ({departments.length}/
+                {departments[0]?.total_failed_criteria_for_workshop || 0} tiêu
+                chí chưa tải ảnh khắc phục)
+              </span>
+            ),
+            children: renderDepartments(departments),
+          }))}
+      />
+    );
+  };
+
+  const phaseItems = Object.entries(filteredData)
+    .sort(([, dataA], [, dataB]) => {
+      const dateA = Object.values(dataA.workshops)[0][0].date_recorded;
+      const dateB = Object.values(dataB.workshops)[0][0].date_recorded;
+      return new Date(dateB) - new Date(dateA);
+    })
+    .map(([phaseKey, phaseData]) => {
+      const workshops = Object.values(phaseData.workshops);
+      const totalCriteria = workshops.reduce((sum, d) => sum + d.length, 0);
+      const totalFailedCriteria =
+        workshops[0]?.[0]?.total_failed_criteria_for_phase || 0;
+
+      return {
+        key: phaseKey,
+        label: (
+          <span className="tw-font-semibold tw-text-[#0958d9]">
+            {phaseData.name_phase} ({totalCriteria}/{totalFailedCriteria} tiêu
+            chí chưa tải ảnh khắc phục)
+          </span>
+        ),
+        children: renderWorkshops(phaseKey, phaseData.workshops),
+      };
+    });
+
+  return (
+    <>
+      <h2 className="tw-text-xl tw-font-bold tw-m-0 tw-mb-4">
+        Xin chào {displayName}
+      </h2>
+
+      <div className="tw-grid tw-grid-cols-1 md:tw-grid-cols-3 tw-gap-3 tw-mb-6">
+        {shortcuts.map((item) => (
+          <button
+            key={item.path}
+            type="button"
+            onClick={() => navigate(item.path)}
+            className="tw-flex tw-items-center tw-gap-3 tw-p-4 tw-text-left tw-bg-white tw-rounded-lg tw-border tw-border-solid tw-border-gray-200 hover:tw-border-[#1677ff] tw-transition-colors"
+          >
+            <span
+              className="tw-w-10 tw-h-10 tw-shrink-0 tw-rounded-[10px] tw-flex tw-items-center tw-justify-center tw-text-[19px]"
+              style={{ color: item.color, background: item.background }}
+            >
+              {item.icon}
+            </span>
+            <span className="tw-font-medium">{item.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {Object.keys(groupedData).length > 0 && (
+        <Card
+          styles={{ header: { paddingBlock: 12 } }}
+          title={
+            <span className="tw-text-red-600 tw-whitespace-normal">
+              <ExclamationCircleOutlined className="tw-mr-2" />
+              Danh sách bộ phận chưa tải ảnh khắc phục
+            </span>
+          }
         >
-          <Typography
-            variant={isMobile ? "h5" : "h4"}
-            component="h1"
-            textAlign="center"
-          >
-            Bạn đã đăng nhập thành công.
-          </Typography>
-          <Typography
-            variant={isMobile ? "h5" : "h4"}
-            component="h1"
-            textAlign="center"
-          >
-            Xin chào {displayName}
-          </Typography>
-
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            spacing={2}
-            width="100%"
-            justifyContent="center"
-          >
-            <Button
-              variant="contained"
-              color="primary"
-              onClick={() => navigate("/create-phase")}
-              fullWidth={isMobile}
-              sx={{
-                minWidth: { xs: "100%", sm: "200px" },
-                py: { xs: 1.5, sm: 2 },
-              }}
-            >
-              {isSupervisor ? "Quản lý đợt chấm điểm" : "Xem đợt chấm điểm"}
+          <div className="tw-grid tw-grid-cols-2 md:tw-flex md:tw-flex-wrap tw-gap-2 tw-mb-4">
+            <Select
+              aria-label="Năm"
+              className="md:tw-w-[130px]"
+              value={selectedYear}
+              onChange={setSelectedYear}
+              options={[
+                { value: "all", label: "Tất cả năm" },
+                ...availableYears.map((year) => ({
+                  value: year.toString(),
+                  label: `Năm ${year}`,
+                })),
+              ]}
+            />
+            <Select
+              aria-label="Tháng"
+              className="md:tw-w-[140px]"
+              value={selectedMonth}
+              onChange={setSelectedMonth}
+              options={[
+                { value: "all", label: "Tất cả tháng" },
+                ...availableMonths.map((month) => ({
+                  value: month,
+                  label: `Tháng ${month}`,
+                })),
+              ]}
+            />
+            <Select
+              aria-label="Đợt chấm điểm"
+              className="md:tw-w-[220px]"
+              value={selectedPhase}
+              onChange={setSelectedPhase}
+              options={[
+                { value: "all", label: "Tất cả đợt" },
+                ...availablePhases.map((phase) => ({
+                  value: phase,
+                  label: phase,
+                })),
+              ]}
+            />
+            <Select
+              aria-label="Bộ phận"
+              className="md:tw-w-[240px]"
+              showSearch
+              optionFilterProp="label"
+              value={selectedDepartment}
+              onChange={setSelectedDepartment}
+              options={[
+                { value: "all", label: "Tất cả bộ phận" },
+                ...availableDepartments.map((dept) => ({
+                  value: dept,
+                  label: dept,
+                })),
+              ]}
+            />
+            <Button icon={<ClearOutlined />} onClick={handleClearFilters}>
+              Xóa bộ lọc
             </Button>
+          </div>
 
-            <Button
-              variant="contained"
-              color="success"
-              onClick={() => navigate("/report")}
-              fullWidth={isMobile}
-              sx={{
-                minWidth: { xs: "100%", sm: "200px" },
-                py: { xs: 1.5, sm: 2 },
+          {phaseItems.length > 0 && (
+            <Collapse
+              activeKey={[...expandedPhases]}
+              onChange={(nextKeys) => {
+                const toggled = phaseItems.find(
+                  ({ key }) => nextKeys.includes(key) !== expandedPhases.has(key)
+                );
+                if (toggled) handlePhaseToggle(toggled.key);
               }}
-            >
-              Báo cáo tổng hợp
-            </Button>
-
-            {isSupervisor && (
-              <Button
-                variant="contained"
-                color="warning"
-                onClick={() => navigate("/criteria-config")}
-                fullWidth={isMobile}
-                sx={{
-                  minWidth: { xs: "100%", sm: "200px" },
-                  py: { xs: 1.5, sm: 2 },
-                }}
-              >
-                Cấu hình tiêu chí
-              </Button>
-            )}
-          </Stack>
-
-          {Object.keys(groupedData).length > 0 && (
-            <Box sx={{ width: "100%", mt: 4 }}>
-              <Typography
-                variant="h6"
-                component="h2"
-                sx={{
-                  mb: 2,
-                  color: theme.palette.error.main,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 1,
-                }}
-              >
-                <ErrorOutlineIcon />
-                Danh sách bộ phận chưa tải ảnh khắc phục
-              </Typography>
-
-              <Stack
-                direction={{ xs: "column", sm: "row" }}
-                spacing={2}
-                sx={{ mb: 3 }}
-                alignItems={{ xs: "stretch", sm: "center" }}
-                width="100%"
-              >
-                <Stack
-                  direction={{ xs: "row", sm: "row" }}
-                  spacing={2}
-                  alignItems="center"
-                  sx={{ width: "100%" }}
-                >
-                  <FormControl
-                    sx={{
-                      flex: 1,
-                      minWidth: { xs: 0, sm: 120 },
-                    }}
-                  >
-                    <InputLabel>Năm</InputLabel>
-                    <Select
-                      value={selectedYear}
-                      label="Năm"
-                      onChange={(e) => setSelectedYear(e.target.value)}
-                    >
-                      <MenuItem value="all">Tất cả</MenuItem>
-                      {availableYears.map((year) => (
-                        <MenuItem
-                          key={year}
-                          value={year.toString()}
-                          sx={
-                            year.toString() === moment().format("YYYY")
-                              ? {
-                                  fontWeight: "bold",
-                                  backgroundColor: "action.hover",
-                                }
-                              : {}
-                          }
-                        >
-                          {year}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-
-                  <FormControl
-                    sx={{
-                      flex: 1,
-                      minWidth: { xs: 0, sm: 120 },
-                    }}
-                  >
-                    <InputLabel>Tháng</InputLabel>
-                    <Select
-                      value={selectedMonth}
-                      label="Tháng"
-                      onChange={(e) => setSelectedMonth(e.target.value)}
-                    >
-                      <MenuItem value="all">Tất cả</MenuItem>
-                      {availableMonths.map((month) => (
-                        <MenuItem
-                          key={month}
-                          value={month}
-                          sx={
-                            month === moment().format("M") &&
-                            selectedYear === moment().format("YYYY")
-                              ? {
-                                  fontWeight: "bold",
-                                  backgroundColor: "action.hover",
-                                }
-                              : {}
-                          }
-                        >
-                          Tháng {month}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                </Stack>
-
-                <Stack
-                  direction={{ xs: "row", sm: "row" }}
-                  spacing={2}
-                  alignItems="center"
-                  sx={{ width: "100%" }}
-                >
-                  <FormControl
-                    sx={{
-                      flex: 1,
-                      minWidth: { xs: 0, sm: 200 },
-                    }}
-                  >
-                    <InputLabel>Đợt chấm điểm</InputLabel>
-                    <Select
-                      value={selectedPhase}
-                      label="Đợt chấm điểm"
-                      onChange={(e) => setSelectedPhase(e.target.value)}
-                    >
-                      <MenuItem value="all">Tất cả</MenuItem>
-                      {availablePhases.map((phase) => (
-                        <MenuItem key={phase} value={phase}>
-                          {phase}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-
-                  <FormControl
-                    sx={{
-                      flex: 1,
-                      minWidth: { xs: 0, sm: 200 },
-                    }}
-                  >
-                    <InputLabel>Bộ phận</InputLabel>
-                    <Select
-                      value={selectedDepartment}
-                      label="Bộ phận"
-                      onChange={(e) => setSelectedDepartment(e.target.value)}
-                    >
-                      <MenuItem value="all">Tất cả</MenuItem>
-                      {availableDepartments.map((dept) => (
-                        <MenuItem key={dept} value={dept}>
-                          {dept}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                </Stack>
-
-                <Button
-                  startIcon={<FilterAltIcon />}
-                  onClick={handleClearFilters}
-                  variant="outlined"
-                  fullWidth
-                  sx={{
-                    minWidth: 0,
-                    width: "100%",
-                  }}
-                >
-                  Xóa bộ lọc
-                </Button>
-              </Stack>
-
-              {Object.entries(filteredData)
-                .sort(([keyA, dataA], [keyB, dataB]) => {
-                  const dateA = Object.values(dataA.workshops)[0][0]
-                    .date_recorded;
-                  const dateB = Object.values(dataB.workshops)[0][0]
-                    .date_recorded;
-                  return new Date(dateB) - new Date(dateA);
-                })
-                .map(([phaseKey, phaseData]) => {
-                  const phaseStats = Object.values(phaseData.workshops).reduce(
-                    (acc, departments) => {
-                      const uniqueDepts = new Set(
-                        departments.map((d) => d.name_department)
-                      );
-                      acc.totalDepartments += uniqueDepts.size;
-                      acc.totalCriteria += departments.length;
-                      acc.totalFailedCriteria =
-                        departments[0]?.total_failed_criteria_for_phase || 0;
-                      return acc;
-                    },
-                    {
-                      totalDepartments: 0,
-                      totalCriteria: 0,
-                      totalFailedCriteria: 0,
-                    }
-                  );
-
-                  return (
-                    <Accordion
-                      key={phaseKey}
-                      expanded={expandedPhases.has(phaseKey)}
-                      onChange={() => handlePhaseToggle(phaseKey)}
-                    >
-                      <AccordionSummary
-                        expandIcon={<ExpandMoreIcon />}
-                        sx={{
-                          backgroundColor: theme.palette.primary.main,
-                          color: "white",
-                          "&:hover": {
-                            backgroundColor: theme.palette.primary.dark,
-                          },
-                        }}
-                      >
-                        <Typography sx={{ fontWeight: "bold" }}>
-                          {phaseData.name_phase} ({phaseStats.totalCriteria}/
-                          {phaseStats.totalFailedCriteria} tiêu chí chưa tải ảnh
-                          khắc phục)
-                        </Typography>
-                      </AccordionSummary>
-                      <AccordionDetails sx={{ p: 0 }}>
-                        {Object.entries(phaseData.workshops)
-                          .sort(([workshopA], [workshopB]) =>
-                            workshopA.localeCompare(workshopB)
-                          )
-                          .map(([workshop, departments]) => {
-                            const workshopKey = `${phaseKey}-${workshop}`;
-
-                            return (
-                              <Accordion
-                                key={workshopKey}
-                                expanded={!!expandedWorkshops[workshopKey]}
-                                onChange={() =>
-                                  handleWorkshopToggle(workshopKey)
-                                }
-                              >
-                                <AccordionSummary
-                                  expandIcon={<ExpandMoreIcon />}
-                                  sx={{
-                                    backgroundColor: theme.palette.grey[100],
-                                    "&:hover": {
-                                      backgroundColor: theme.palette.grey[200],
-                                    },
-                                  }}
-                                >
-                                  <Typography sx={{ fontWeight: "bold" }}>
-                                    {workshop} ({departments.length}/
-                                    {departments[0]
-                                      ?.total_failed_criteria_for_workshop ||
-                                      0}{" "}
-                                    tiêu chí chưa tải ảnh khắc phục)
-                                  </Typography>
-                                </AccordionSummary>
-                                <AccordionDetails>
-                                  <List disablePadding>
-                                    {/* Nhóm các tiêu chí theo bộ phận */}
-                                    {Array.from(
-                                      new Set(
-                                        departments.map(
-                                          (d) => d.name_department
-                                        )
-                                      )
-                                    )
-                                      .sort((a, b) => {
-                                        // Sort theo thứ tự đã được sắp xếp trong availableDepartments
-                                        return (
-                                          availableDepartments.indexOf(a) -
-                                          availableDepartments.indexOf(b)
-                                        );
-                                      })
-                                      .map((deptName) => {
-                                        const deptCriteria = departments.filter(
-                                          (d) => d.name_department === deptName
-                                        );
-
-                                        return (
-                                          <ListItem
-                                            key={deptName}
-                                            sx={{
-                                              borderBottom: "1px solid",
-                                              borderColor: "divider",
-                                              flexDirection: "column",
-                                              alignItems: "flex-start",
-                                              py: 1,
-                                            }}
-                                          >
-                                            <Typography
-                                              variant="subtitle1"
-                                              sx={{ fontWeight: "bold" }}
-                                            >
-                                              {deptName} ({deptCriteria.length}/
-                                              {deptCriteria[0]
-                                                ?.total_failed_criteria_for_department ||
-                                                0}{" "}
-                                              tiêu chí chưa tải ảnh khắc phục)
-                                            </Typography>
-                                            {deptCriteria.map(
-                                              (criteria, idx) => (
-                                                <ListItemText
-                                                  key={idx}
-                                                  secondary={
-                                                    <React.Fragment>
-                                                      <Typography
-                                                        component="span"
-                                                        variant="body2"
-                                                        color="error"
-                                                      >
-                                                        {criteria.codename} -{" "}
-                                                        {criteria.name_criteria}
-                                                      </Typography>
-                                                      <br />
-                                                      <Typography
-                                                        component="span"
-                                                        variant="body2"
-                                                        color="text.secondary"
-                                                      >
-                                                        Cập nhật:{" "}
-                                                        {moment(
-                                                          criteria.date_updated
-                                                        ).format(
-                                                          "DD/MM/YYYY HH:mm"
-                                                        )}
-                                                      </Typography>
-                                                    </React.Fragment>
-                                                  }
-                                                />
-                                              )
-                                            )}
-                                          </ListItem>
-                                        );
-                                      })}
-                                  </List>
-                                </AccordionDetails>
-                              </Accordion>
-                            );
-                          })}
-                      </AccordionDetails>
-                    </Accordion>
-                  );
-                })}
-            </Box>
+              items={phaseItems}
+            />
           )}
-        </Stack>
-      </Box>
-    </Box>
+        </Card>
+      )}
+    </>
   );
 }
 

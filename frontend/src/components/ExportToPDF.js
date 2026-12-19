@@ -1,4 +1,7 @@
 // frontend/src/components/ExportToPDF.js
+// Mỗi khối biểu đồ trong trang báo cáo phải có class này để được đưa vào PDF
+const CHART_CARD = ".report-chart-card";
+
 export default class ExportToPDF {
   constructor(
     month,
@@ -87,11 +90,6 @@ export default class ExportToPDF {
         [data-chart-id="green-star-chart"] .chart-container,
         [data-chart-id="error-stats-chart"] .chart-container {
           height: 85vh !important;
-        }
-
-        /* Remove other titles */
-        .MuiTypography-root:not(.chart-title) {
-          display: none !important;
         }
       }
     `;
@@ -209,17 +207,15 @@ export default class ExportToPDF {
 
     // Lưu tất cả charts để kiểm tra mode
     this.charts = [
-      ...refs.scoreChartRef.current.querySelectorAll(".MuiCard-root"),
-      ...refs.knockoutChartRef.current.querySelectorAll(".MuiCard-root"),
-      ...refs.workshopStatsRef.current.querySelectorAll(
-        ".MuiCard-root, .MuiPaper-root"
-      ),
-      ...refs.topErrorsRef.current.querySelectorAll(".MuiPaper-root"),
+      ...refs.scoreChartRef.current.querySelectorAll(CHART_CARD),
+      ...refs.knockoutChartRef.current.querySelectorAll(CHART_CARD),
+      ...refs.workshopStatsRef.current.querySelectorAll(CHART_CARD),
+      ...refs.topErrorsRef.current.querySelectorAll(CHART_CARD),
     ];
 
     // Capture Score Charts (6 charts)
     const scoreCharts =
-      refs.scoreChartRef.current.querySelectorAll(".MuiCard-root");
+      refs.scoreChartRef.current.querySelectorAll(CHART_CARD);
     for (const chart of scoreCharts) {
       const chartId = chart.dataset.chartId || "score-chart";
       const chartPage = await this.captureChart(
@@ -231,7 +227,7 @@ export default class ExportToPDF {
 
     // Capture Knockout Charts (4 charts)
     const knockoutCharts =
-      refs.knockoutChartRef.current.querySelectorAll(".MuiCard-root");
+      refs.knockoutChartRef.current.querySelectorAll(CHART_CARD);
     for (const chart of knockoutCharts) {
       const chartId = chart.dataset.chartId || "knockout-chart";
       const chartPage = await this.captureChart(
@@ -242,9 +238,8 @@ export default class ExportToPDF {
     }
 
     // Capture Workshop Stats Charts (2 charts)
-    const workshopCharts = refs.workshopStatsRef.current.querySelectorAll(
-      ".MuiCard-root, .MuiPaper-root"
-    );
+    const workshopCharts =
+      refs.workshopStatsRef.current.querySelectorAll(CHART_CARD);
     for (const chart of workshopCharts) {
       const chartId = chart.dataset.chartId || "workshop-chart";
       const chartPage = await this.captureChart(
@@ -256,7 +251,7 @@ export default class ExportToPDF {
 
     // Capture Top Errors Chart if ref exists
     const topErrorsChart =
-      refs.topErrorsRef.current.querySelectorAll(".MuiPaper-root");
+      refs.topErrorsRef.current.querySelectorAll(CHART_CARD);
     for (const chart of topErrorsChart) {
       const chartId = chart.dataset.chartId || "top-errors-chart";
       const chartPage = await this.captureChart(
@@ -283,7 +278,7 @@ export default class ExportToPDF {
 
         // Capture chart
         const chart =
-          refs.compareMonthsRef.current.querySelector(".MuiPaper-root");
+          refs.compareMonthsRef.current.querySelector(CHART_CARD);
         if (chart) {
           const chartPage = await this.captureChart(
             chart,

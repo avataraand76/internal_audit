@@ -1,13 +1,20 @@
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  /* Chừa chỗ cho thanh trên cùng (56px) khi cuộn tới một mục trong trang */
+  scroll-padding-top: 72px;
 }
 
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+body {
+  margin: 0;
+}
+
+/* Menu trái: thu gọn chiều cao mục như trang Tiện ích nội bộ */
+.custom-menu.ant-menu-inline .ant-menu-item,
+.custom-menu.ant-menu-inline .ant-menu-submenu-title {
+  height: 32px;
+  line-height: 32px;
+  margin-block: 1px;
 }

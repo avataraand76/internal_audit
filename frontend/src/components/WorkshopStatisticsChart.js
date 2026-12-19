@@ -1,6 +1,6 @@
 // frontend/src/components/WorkshopStatisticsChart.js
 import React from "react";
-import { Paper, Typography, Box } from "@mui/material";
+import { Card } from "antd";
 import { Bar } from "react-chartjs-2";
 import {
   Chart as ChartJS,
@@ -12,6 +12,7 @@ import {
   Legend,
 } from "chart.js";
 import ChartDataLabels from "chartjs-plugin-datalabels";
+import { departmentsOfGroup } from "../utils/reportGroups";
 
 ChartJS.register(
   CategoryScale,
@@ -139,11 +140,12 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
         DEPARTMENT_GROUPS.XUONG_4,
       ];
 
-  // Helper function to get departments by IDs
-  const getDepartmentsByIds = (ids) => {
-    return reportData.workshops
-      .flatMap((w) => w.departments)
-      .filter((d) => ids.includes(d.id_department));
+  // Bộ phận của một nhóm (theo mã cũ hoặc theo tên nhóm Hi-TimeSheet)
+  const getDepartmentsOfGroup = (group) => {
+    const key = Object.keys(DEPARTMENT_GROUPS).find(
+      (name) => DEPARTMENT_GROUPS[name] === group
+    );
+    return departmentsOfGroup(reportData, key, group.id);
   };
 
   // Helper function to determine if a department has green star
@@ -183,7 +185,7 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
     let totalGreenStarDepts = 0;
 
     workshopGroups.forEach((group) => {
-      const departments = getDepartmentsByIds(group.id);
+      const departments = getDepartmentsOfGroup(group);
 
       departments.forEach((dept) => {
         if (selectedPhaseOption === "month") {
@@ -250,7 +252,7 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
     let greenStarDepts = [];
 
     workshopGroups.forEach((group) => {
-      const departments = getDepartmentsByIds(group.id);
+      const departments = getDepartmentsOfGroup(group);
 
       departments.forEach((dept) => {
         if (selectedPhaseOption === "month") {
@@ -323,7 +325,7 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
   const calculateAverageErrorStats = () => {
     const workshopErrors = workshopGroups
       .map((group) => {
-        const departments = getDepartmentsByIds(group.id);
+        const departments = getDepartmentsOfGroup(group);
         let activeDepartments = 0;
         let knockoutsByDept = new Map();
 
@@ -670,75 +672,52 @@ const WorkshopStatisticsChart = ({ reportData, selectedPhaseOption }) => {
   };
 
   return (
-    <Box sx={{ width: "100%", mt: 4, mb: 4 }}>
-      <Typography
-        variant="h5"
-        align="center"
-        sx={{ fontWeight: "bold", mb: 2, mt: 4 }}
-      >
+    <div className="tw-w-full tw-my-6">
+      <h3 className="tw-text-lg tw-font-semibold tw-mt-0 tw-mb-3">
         {isSIGPOnly
           ? "THỐNG KÊ SAO XANH VÀ % ĐIỂM LIỆT CÁC BỘ PHẬN SIGP"
           : "THỐNG KÊ SAO XANH VÀ % ĐIỂM LIỆT CÁC BỘ PHẬN / 4 XƯỞNG"}
-      </Typography>
+      </h3>
 
       {/* Green Star Statistics */}
-      <Paper
-        elevation={3}
-        sx={{ p: 3, mb: 4 }}
+      <Card
+        className="report-chart-card tw-mb-4"
+        styles={{ body: { padding: 16 } }}
         data-chart-id="green-star-chart"
       >
-        <Typography
-          variant="h5"
-          align="center"
-          sx={{
-            fontWeight: "bold",
-            mb: 3,
-          }}
-        >
+        <h4 className="tw-text-base tw-font-semibold tw-text-center tw-mt-0 tw-mb-4">
           {isSIGPOnly
             ? `BỘ PHẬN ĐẠT SAO XANH SIGP${getPhaseTitle()}`
             : `BỘ PHẬN ĐẠT SAO XANH / 4 XƯỞNG${getPhaseTitle()}`}
-        </Typography>
-        <Box
-          sx={{
-            height: "500px",
-            maxHeight: "500px",
-            position: "relative",
-            overflowX: "auto",
-            overflowY: "hidden",
-          }}
-        >
-          <Box
-            sx={{
-              height: "100%",
+        </h4>
+        <div className="tw-relative tw-h-[500px] tw-overflow-x-auto tw-overflow-y-hidden">
+          <div
+            className="tw-relative tw-h-full"
+            style={{
               minWidth: `${Math.max((greenStarDepts.length + 1) * 80, 100)}px`,
-              position: "relative",
             }}
           >
             <Bar data={greenStarChartData} options={greenStarOptions} />
-          </Box>
-        </Box>
-      </Paper>
+          </div>
+        </div>
+      </Card>
 
       {/* Average Error Statistics */}
-      <Paper elevation={3} sx={{ p: 3 }} data-chart-id="error-stats-chart">
-        <Typography
-          variant="h5"
-          align="center"
-          sx={{
-            fontWeight: "bold",
-            mb: 3,
-          }}
-        >
+      <Card
+        className="report-chart-card"
+        styles={{ body: { padding: 16 } }}
+        data-chart-id="error-stats-chart"
+      >
+        <h4 className="tw-text-base tw-font-semibold tw-text-center tw-mt-0 tw-mb-4">
           {isSIGPOnly
             ? `% HẠNG MỤC ĐIỂM LIỆT CÁC BỘ PHẬN SIGP${getPhaseTitle()}`
             : `% HẠNG MỤC ĐIỂM LIỆT CÁC BỘ PHẬN / 4 XƯỞNG${getPhaseTitle()}`}
-        </Typography>
-        <Box sx={{ height: 400 }}>
+        </h4>
+        <div className="tw-relative tw-h-[400px]">
           <Bar data={errorChartData} options={errorOptions} />
-        </Box>
-      </Paper>
-    </Box>
+        </div>
+      </Card>
+    </div>
   );
 };
 

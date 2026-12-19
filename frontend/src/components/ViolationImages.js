@@ -1,33 +1,36 @@
 // frontend/src/components/ViolationImages.js
 import React, { useState, useEffect, useRef } from "react";
+import { Button, Card, Collapse, Modal } from "antd";
 import {
-  Accordion,
-  AccordionSummary,
-  AccordionDetails,
-  Typography,
-  Box,
-  Grid,
-  Paper,
-  Button,
-  ButtonGroup,
-  IconButton,
-  Modal,
-  Backdrop,
-} from "@mui/material";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+  AimOutlined,
+  CloseOutlined,
+  DownloadOutlined,
+  ExpandOutlined,
+  ExportOutlined,
+  RotateLeftOutlined,
+  RotateRightOutlined,
+  SwapOutlined,
+  ZoomInOutlined,
+  ZoomOutOutlined,
+} from "@ant-design/icons";
 import axios from "axios";
 import API_URL from "../data/api";
-import ZoomOutMapIcon from "@mui/icons-material/ZoomOutMap";
-import ZoomInIcon from "@mui/icons-material/ZoomIn";
-import ZoomOutIcon from "@mui/icons-material/ZoomOut";
-import CenterFocusStrongIcon from "@mui/icons-material/CenterFocusStrong";
-import FlipIcon from "@mui/icons-material/Flip";
-import RotateLeftIcon from "@mui/icons-material/RotateLeft";
-import RotateRightIcon from "@mui/icons-material/RotateRight";
-import OpenInNewIcon from "@mui/icons-material/OpenInNew";
-import DownloadIcon from "@mui/icons-material/Download";
-import CloseIcon from "@mui/icons-material/Close";
 import ExportToImagePDF from "./ExportToImagePDF";
+
+// Nút icon trắng trên nền tối (thanh công cụ của ảnh)
+const DarkIconButton = ({ title, active, ...props }) => (
+  <Button
+    type="text"
+    title={title}
+    aria-label={title}
+    className={
+      active
+        ? "!tw-text-white !tw-bg-white/20 hover:!tw-bg-white/30"
+        : "!tw-text-white hover:!tw-bg-white/20"
+    }
+    {...props}
+  />
+);
 
 // Component ImageFrame cho việc hiển thị ảnh
 const ImageFrame = ({ src, title, type }) => {
@@ -252,45 +255,21 @@ const ImageFrame = ({ src, title, type }) => {
 
   if (!src) {
     return (
-      <Box
-        sx={{
-          width: "300px",
-          height: "300px",
-          backgroundColor: "grey.100",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          borderRadius: 1,
-          border: "1px dashed rgba(0, 0, 0, 0.2)",
-        }}
-      >
-        <Typography color="text.secondary">
-          {type === "before"
-            ? "Không có hình ảnh vi phạm"
-            : "Không có hình ảnh khắc phục"}
-        </Typography>
-      </Box>
+      <div className="tw-flex tw-items-center tw-justify-center tw-w-full tw-max-w-[300px] tw-h-[300px] tw-bg-gray-50 tw-text-gray-500 tw-rounded tw-border tw-border-dashed tw-border-gray-300">
+        {type === "before"
+          ? "Không có hình ảnh vi phạm"
+          : "Không có hình ảnh khắc phục"}
+      </div>
     );
   }
 
   return (
-    <Box
+    <div
       id={`frame-${src}`}
-      sx={{
-        width: "300px",
-        height: "300px",
-        backgroundColor: "grey.100",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        position: "relative",
-        borderRadius: 1,
-        overflow: "hidden",
-      }}
+      className="tw-relative tw-flex tw-flex-col tw-items-center tw-justify-center tw-w-full tw-max-w-[300px] tw-h-[300px] tw-bg-gray-100 tw-rounded tw-overflow-hidden"
     >
       {!isVisible ? (
-        <Typography>Đang tải...</Typography>
+        <span>Đang tải...</span>
       ) : (
         <>
           <img
@@ -302,95 +281,61 @@ const ImageFrame = ({ src, title, type }) => {
               objectFit: "contain",
             }}
           />
-          <Box
-            sx={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              bgcolor: "rgba(0, 0, 0, 0.6)",
-              color: "white",
-              p: 1,
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <Box sx={{ display: "flex", gap: 1 }}>
-              <IconButton
-                size="small"
-                sx={{ color: "white" }}
-                onClick={() => {
-                  setModalOpen(true);
-                  setScale(1);
-                  setPosition({ x: 0, y: 0 });
-                  setRotation(0);
-                  setFlipHorizontal(false);
-                  setFlipVertical(false);
-                }}
-                title="Phóng to ảnh"
-              >
-                <ZoomOutMapIcon />
-              </IconButton>
-              <IconButton
-                size="small"
-                sx={{ color: "white" }}
-                onClick={() => {
-                  const originalUrl = src
-                    .replace("thumbnail?id=", "file/d/")
-                    .replace("&sz=w2000", "/view");
-                  window.open(
-                    convertToGoogleDriveViewUrl(originalUrl),
-                    "_blank"
-                  );
-                }}
-                title="Mở trong Google Drive"
-              >
-                <OpenInNewIcon />
-              </IconButton>
-              <IconButton
-                size="small"
-                sx={{ color: "white" }}
-                onClick={() => {
-                  const originalUrl = src
-                    .replace("thumbnail?id=", "file/d/")
-                    .replace("&sz=w2000", "");
-                  downloadImage(originalUrl, title);
-                }}
-                title="Tải ảnh xuống"
-              >
-                <DownloadIcon />
-              </IconButton>
-            </Box>
-          </Box>
+          <div className="tw-absolute tw-bottom-0 tw-inset-x-0 tw-flex tw-gap-1 tw-p-1 tw-bg-black/60">
+            <DarkIconButton
+              icon={<ExpandOutlined />}
+              onClick={() => {
+                setModalOpen(true);
+                setScale(1);
+                setPosition({ x: 0, y: 0 });
+                setRotation(0);
+                setFlipHorizontal(false);
+                setFlipVertical(false);
+              }}
+              title="Phóng to ảnh"
+            />
+            <DarkIconButton
+              icon={<ExportOutlined />}
+              onClick={() => {
+                const originalUrl = src
+                  .replace("thumbnail?id=", "file/d/")
+                  .replace("&sz=w2000", "/view");
+                window.open(convertToGoogleDriveViewUrl(originalUrl), "_blank");
+              }}
+              title="Mở trong Google Drive"
+            />
+            <DarkIconButton
+              icon={<DownloadOutlined />}
+              onClick={() => {
+                const originalUrl = src
+                  .replace("thumbnail?id=", "file/d/")
+                  .replace("&sz=w2000", "");
+                downloadImage(originalUrl, title);
+              }}
+              title="Tải ảnh xuống"
+            />
+          </div>
         </>
       )}
 
-      {/* Modal để phóng to ảnh */}
+      {/* Modal để phóng to ảnh. destroyOnClose: hàm zoom tìm [data-modal-container]
+          đầu tiên trong trang nên modal đã đóng không được để lại trong DOM */}
       <Modal
         open={modalOpen}
-        onClose={handleCloseModal}
-        closeAfterTransition
-        BackdropComponent={Backdrop}
-        BackdropProps={{
-          timeout: 500,
-          sx: { backgroundColor: "rgba(0, 0, 0, 0.9)" },
+        onCancel={handleCloseModal}
+        footer={null}
+        closable={false}
+        destroyOnClose
+        zIndex={1200}
+        transitionName="ant-fade"
+        styles={{
+          mask: { backgroundColor: "rgba(0, 0, 0, 0.9)" },
+          content: { padding: 0, background: "transparent", boxShadow: "none" },
         }}
       >
-        <Box
+        <div
           data-modal-container
-          sx={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            width: "100vw",
-            height: "100vh",
-            outline: "none",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            overflow: "hidden",
-          }}
+          className="tw-fixed tw-inset-0 tw-flex tw-items-center tw-justify-center tw-overflow-hidden"
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
           onMouseLeave={handleMouseUp}
@@ -402,114 +347,63 @@ const ImageFrame = ({ src, title, type }) => {
           }}
         >
           {/* Thanh công cụ zoom */}
-          <Box
-            sx={{
-              position: "absolute",
-              top: 20,
-              left: "50%",
-              transform: "translateX(-50%)",
-              display: "flex",
-              gap: 1,
-              backgroundColor: "rgba(0, 0, 0, 0.7)",
-              borderRadius: 2,
-              p: 1,
-              zIndex: 2,
-            }}
+          <div
+            className="tw-absolute tw-top-5 tw-left-1/2 tw--translate-x-1/2 tw-z-[2] tw-flex tw-flex-wrap tw-items-center tw-justify-center tw-gap-1 tw-w-max tw-max-w-[calc(100vw-128px)] tw-p-2 tw-rounded-lg tw-bg-black/70"
             onClick={(e) => {
               // Ngăn event bubbling để không đóng modal khi click vào thanh công cụ
               e.stopPropagation();
             }}
           >
-            <IconButton
+            <DarkIconButton
+              icon={<ZoomInOutlined />}
               onClick={handleZoomIn}
-              sx={{ color: "white" }}
               title="Phóng to"
-            >
-              <ZoomInIcon />
-            </IconButton>
-            <IconButton
+            />
+            <DarkIconButton
+              icon={<ZoomOutOutlined />}
               onClick={handleZoomOut}
-              sx={{ color: "white" }}
               title="Thu nhỏ"
-            >
-              <ZoomOutIcon />
-            </IconButton>
-            <IconButton
+            />
+            <DarkIconButton
+              icon={<RotateLeftOutlined />}
               onClick={handleRotateLeft}
-              sx={{ color: "white" }}
               title="Xoay trái"
-            >
-              <RotateLeftIcon />
-            </IconButton>
-            <IconButton
+            />
+            <DarkIconButton
+              icon={<RotateRightOutlined />}
               onClick={handleRotateRight}
-              sx={{ color: "white" }}
               title="Xoay phải"
-            >
-              <RotateRightIcon />
-            </IconButton>
-            <IconButton
+            />
+            <DarkIconButton
+              icon={<SwapOutlined />}
               onClick={handleFlipHorizontal}
-              sx={{
-                color: "white",
-                backgroundColor: flipHorizontal
-                  ? "rgba(255, 255, 255, 0.2)"
-                  : "transparent",
-              }}
+              active={flipHorizontal}
               title="Lật ngang"
-            >
-              <FlipIcon />
-            </IconButton>
-            <IconButton
+            />
+            <DarkIconButton
+              icon={<SwapOutlined rotate={90} />}
               onClick={handleFlipVertical}
-              sx={{
-                color: "white",
-                backgroundColor: flipVertical
-                  ? "rgba(255, 255, 255, 0.2)"
-                  : "transparent",
-                transform: "rotate(90deg)",
-              }}
+              active={flipVertical}
               title="Lật dọc"
-            >
-              <FlipIcon />
-            </IconButton>
-            <IconButton
+            />
+            <DarkIconButton
+              icon={<AimOutlined />}
               onClick={handleResetAll}
-              sx={{ color: "white" }}
               title="Khôi phục tất cả"
-            >
-              <CenterFocusStrongIcon />
-            </IconButton>
-            <Typography
-              sx={{
-                color: "white",
-                alignSelf: "center",
-                px: 1,
-                minWidth: "60px",
-                textAlign: "center",
-              }}
-            >
+            />
+            <span className="tw-min-w-[60px] tw-px-2 tw-text-center tw-text-white">
               {Math.round(scale * 100)}%
-            </Typography>
-          </Box>
+            </span>
+          </div>
 
           {/* Nút đóng */}
-          <IconButton
-            onClick={handleCloseModal}
-            sx={{
-              position: "absolute",
-              top: 20,
-              right: 20,
-              color: "white",
-              backgroundColor: "rgba(0, 0, 0, 0.7)",
-              "&:hover": {
-                backgroundColor: "rgba(0, 0, 0, 0.9)",
-              },
-              zIndex: 2,
-            }}
-          >
-            <CloseIcon />
-          </IconButton>
+          <div className="tw-absolute tw-top-5 tw-right-5 tw-z-[2] tw-rounded-lg tw-bg-black/70">
+            <DarkIconButton
+              icon={<CloseOutlined />}
+              onClick={handleCloseModal}
+              title="Đóng"
+            />
+          </div>
 
           {/* Container ảnh có thể zoom và drag */}
           <img
@@ -543,69 +437,34 @@ const ImageFrame = ({ src, title, type }) => {
 
           {/* Tiêu đề ảnh */}
           {title && (
-            <Box
-              sx={{
-                position: "absolute",
-                bottom: 20,
-                left: "50%",
-                transform: "translateX(-50%)",
-                backgroundColor: "rgba(0, 0, 0, 0.7)",
-                borderRadius: 1,
-                px: 2,
-                py: 1,
-                zIndex: 2,
-              }}
+            <div
+              className="tw-absolute tw-bottom-24 md:tw-bottom-5 tw-left-1/2 tw--translate-x-1/2 tw-z-[2] tw-px-4 tw-py-2 tw-rounded tw-bg-black/70 tw-text-white tw-text-base tw-text-center"
               onClick={(e) => {
                 // Ngăn event bubbling để không đóng modal khi click vào tiêu đề
                 e.stopPropagation();
               }}
             >
-              <Typography
-                variant="h6"
-                sx={{
-                  color: "white",
-                  textAlign: "center",
-                }}
-              >
-                {title}
-              </Typography>
-            </Box>
+              {title}
+            </div>
           )}
 
           {/* Hướng dẫn sử dụng */}
-          <Box
-            sx={{
-              position: "absolute",
-              bottom: 20,
-              right: 20,
-              backgroundColor: "rgba(0, 0, 0, 0.7)",
-              borderRadius: 1,
-              p: 1,
-              zIndex: 2,
-            }}
+          <div
+            className="tw-absolute tw-bottom-5 tw-right-5 tw-z-[2] tw-p-2 tw-rounded tw-bg-black/70 tw-text-white tw-text-xs"
             onClick={(e) => {
               // Ngăn event bubbling để không đóng modal khi click vào hướng dẫn
               e.stopPropagation();
             }}
           >
-            <Typography
-              variant="caption"
-              sx={{
-                color: "white",
-                fontSize: "0.75rem",
-                lineHeight: 1.2,
-              }}
-            >
-              Cuộn chuột: Phóng to/thu nhỏ
-              <br />
-              Kéo thả: Di chuyển
-              <br />
-              Xoay: ↻ ↺ | Lật: ⟷ ↕
-            </Typography>
-          </Box>
-        </Box>
+            Cuộn chuột: Phóng to/thu nhỏ
+            <br />
+            Kéo thả: Di chuyển
+            <br />
+            Xoay: ↻ ↺ | Lật: ⟷ ↕
+          </div>
+        </div>
       </Modal>
-    </Box>
+    </div>
   );
 };
 
@@ -820,27 +679,18 @@ const ViolationImages = ({
   const renderImages = (images, type) => {
     const urls = images ? convertToIframeSrc(images) : null;
     if (!urls) {
-      return (
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <Box sx={{ mb: 2 }}>
-            <ImageFrame type={type} />
-          </Box>
-        </Grid>
-      );
+      return <ImageFrame type={type} />;
     }
 
     return urls.map((src, index) => (
-      <Grid size={{ xs: 12, sm: 6, md: 3 }} key={index}>
-        <Box sx={{ mb: 2 }}>
-          <ImageFrame
-            src={src}
-            title={`${
-              type === "before" ? "Ảnh vi phạm" : "Ảnh sau khắc phục"
-            } ${index + 1}`}
-            type={type}
-          />
-        </Box>
-      </Grid>
+      <ImageFrame
+        key={index}
+        src={src}
+        title={`${type === "before" ? "Ảnh vi phạm" : "Ảnh sau khắc phục"} ${
+          index + 1
+        }`}
+        type={type}
+      />
     ));
   };
 
@@ -856,94 +706,120 @@ const ViolationImages = ({
     }
   };
 
-  // Add scroll function with dynamic delay
+  // Cuộn tới mục vừa mở, chờ hiệu ứng đóng/mở của Collapse (0.2s) chạy xong
   const scrollToElement = (id) => {
     const element = document.getElementById(id);
     if (element) {
-      // Get the content element (AccordionDetails)
-      const contentElement = element.querySelector(".MuiAccordionDetails-root");
-      if (!contentElement) return;
-
-      // Calculate delay based on content height
-      // Use a base delay of 200ms plus additional time based on content height
-      // Assuming roughly 100px can be animated in 100ms
-      const contentHeight = contentElement.scrollHeight;
-      const baseDelay = 300;
-      const heightBasedDelay = Math.min(
-        Math.floor(contentHeight / 100) * 100,
-        1200
-      );
-      const totalDelay = baseDelay + heightBasedDelay;
-
       setTimeout(() => {
-        const yOffset = -20;
+        const yOffset = -76; // thanh trên cùng 56px + 20px
         const y =
           element.getBoundingClientRect().top + window.pageYOffset + yOffset;
         window.scrollTo({
           top: y,
           behavior: "smooth",
         });
-      }, totalDelay);
+      }, 500);
     }
   };
 
+  // Nội dung của một bộ phận: ghi chú và ảnh theo từng tiêu chí
+  const renderCriteria = (criteria) =>
+    Object.entries(criteria).map(([criteriaId, images]) => (
+      <div key={criteriaId} className="tw-mb-8 last:tw-mb-0">
+        <div className="tw-bg-gray-100 tw-rounded tw-px-3 tw-py-2 tw-mb-3 tw-font-semibold">
+          {images.codename} - {images.criterionName}
+        </div>
+
+        {/* Hiển thị ghi chú vi phạm */}
+        <div
+          className="tw-mb-4 tw-p-3 tw-rounded tw-border tw-border-solid tw-border-red-500"
+          style={{ opacity: images.note_before ? 1 : 0.7 }}
+        >
+          <div className="tw-font-semibold tw-text-red-500 tw-mb-1">
+            Ghi chú vi phạm:
+          </div>
+          <div
+            className={
+              images.note_before
+                ? "tw-whitespace-pre-wrap tw-break-words"
+                : "tw-whitespace-pre-wrap tw-break-words tw-italic tw-text-gray-500"
+            }
+          >
+            {images.note_before || "Không có ghi chú vi phạm"}
+          </div>
+        </div>
+
+        <div className="tw-mb-4">
+          <div className="tw-text-base tw-font-semibold tw-text-red-500 tw-mb-2">
+            Ảnh vi phạm:
+          </div>
+          <div className="tw-grid tw-grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] tw-gap-4">
+            {renderImages(images.before, "before")}
+          </div>
+        </div>
+
+        {/* Hiển thị ghi chú khắc phục */}
+        <div
+          className="tw-mb-4 tw-p-3 tw-rounded tw-border tw-border-solid tw-border-green-600"
+          style={{ opacity: images.note_after ? 1 : 0.7 }}
+        >
+          <div className="tw-font-semibold tw-text-green-600 tw-mb-1">
+            Ghi chú khắc phục:
+          </div>
+          <div
+            className={
+              images.note_after
+                ? "tw-whitespace-pre-wrap tw-break-words"
+                : "tw-whitespace-pre-wrap tw-break-words tw-italic tw-text-gray-500"
+            }
+          >
+            {images.note_after || "Không có ghi chú khắc phục"}
+          </div>
+        </div>
+
+        <div>
+          <div className="tw-text-base tw-font-semibold tw-text-green-600 tw-mb-2">
+            Ảnh sau khắc phục:
+          </div>
+          <div className="tw-grid tw-grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] tw-gap-4">
+            {renderImages(images.after, "after")}
+          </div>
+        </div>
+      </div>
+    ));
+
   // Return main component UI
   return (
-    <Box ref={imagesRef} sx={{ width: "100%", mt: 4, mb: 4 }}>
-      <Typography
-        variant="h5"
-        align="center"
-        sx={{ fontWeight: "bold", mb: 2, mt: 4 }}
-      >
+    <div ref={imagesRef} className="tw-w-full tw-my-6">
+      <h3 className="tw-text-lg tw-font-semibold tw-mt-0 tw-mb-3">
         HÌNH ẢNH VI PHẠM/KHẮC PHỤC
-      </Typography>
+      </h3>
 
       {Object.keys(violationImages).length === 0 ? (
-        <Paper elevation={3} sx={{ p: 3 }}>
-          <Typography variant="body1" align="center" color="text.secondary">
+        <Card>
+          <div className="tw-text-center tw-text-gray-500">
             {isSIGPOnly
               ? "Không có hình ảnh vi phạm nào của SIGP"
               : "Không có hình ảnh vi phạm nào của VLH"}
-          </Typography>
-        </Paper>
+          </div>
+        </Card>
       ) : (
-        <Paper elevation={3} sx={{ p: 3 }}>
+        <Card styles={{ body: { padding: 16 } }}>
           {/* Phase Selection Buttons */}
-          <Box
-            sx={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              mb: 3,
-            }}
-          >
-            <ButtonGroup variant="contained" color="primary">
+          <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-2 tw-mb-4">
+            <div className="tw-flex tw-flex-wrap tw-gap-2">
               {reportData.phases.map((phase) => (
                 <Button
                   key={phase.id_phase}
-                  onClick={() => handlePhaseChange(phase.name_phase)}
-                  variant={
-                    selectedPhase === phase.name_phase
-                      ? "contained"
-                      : "outlined"
+                  type={
+                    selectedPhase === phase.name_phase ? "primary" : "default"
                   }
-                  sx={{
-                    backgroundColor:
-                      selectedPhase === phase.name_phase
-                        ? "primary.main"
-                        : "transparent",
-                    "&:hover": {
-                      backgroundColor:
-                        selectedPhase === phase.name_phase
-                          ? "primary.dark"
-                          : "primary.light",
-                    },
-                  }}
+                  onClick={() => handlePhaseChange(phase.name_phase)}
                 >
                   {phase.name_phase}
                 </Button>
               ))}
-            </ButtonGroup>
+            </div>
 
             <ExportToImagePDF
               reportData={reportData}
@@ -953,239 +829,90 @@ const ViolationImages = ({
               convertToGdriveImageUrl={convertToGdriveImageUrl}
               violationImages={allViolationImages}
             />
-          </Box>
+          </div>
 
           {/* Render Workshops */}
-          {Object.entries(filteredWorkshops).map(
-            ([workshopName, departments], workshopIndex) => (
-              <Accordion
-                key={workshopName}
-                id={`workshop-${workshopIndex}`}
-                expanded={expandedWorkshop === workshopIndex}
-                onChange={() => {
-                  setExpandedWorkshop(
-                    expandedWorkshop === workshopIndex ? false : workshopIndex
-                  );
-                  if (expandedWorkshop !== workshopIndex) {
-                    scrollToElement(`workshop-${workshopIndex}`);
-                  }
-                }}
-                sx={{ mb: 2 }}
-              >
-                <AccordionSummary
-                  expandIcon={<ExpandMoreIcon />}
-                  sx={{
-                    backgroundColor: "primary.light",
-                    "&:hover": {
-                      backgroundColor: "primary.main",
-                      color: "white",
-                    },
-                  }}
-                >
-                  <Typography sx={{ fontWeight: "bold" }}>
-                    {workshopName}
-                  </Typography>
-                </AccordionSummary>
-                <AccordionDetails>
-                  {Object.entries(departments).map(
-                    ([deptName, phases], deptIndex) => (
-                      <Accordion
-                        key={deptName}
-                        id={`dept-${workshopIndex}-${deptIndex}`}
-                        expanded={
-                          expandedDepartment === `${workshopIndex}-${deptIndex}`
-                        }
-                        onChange={() => {
-                          setExpandedDepartment(
-                            expandedDepartment ===
-                              `${workshopIndex}-${deptIndex}`
-                              ? false
-                              : `${workshopIndex}-${deptIndex}`
-                          );
-                          if (
-                            expandedDepartment !==
-                            `${workshopIndex}-${deptIndex}`
-                          ) {
-                            scrollToElement(
-                              `dept-${workshopIndex}-${deptIndex}`
-                            );
-                          }
-                        }}
-                        sx={{ ml: 2, mb: 2 }}
-                      >
-                        <AccordionSummary
-                          expandIcon={<ExpandMoreIcon />}
-                          sx={{
-                            backgroundColor: "secondary.light",
-                            "&:hover": {
-                              backgroundColor: "secondary.main",
-                              color: "white",
-                            },
-                          }}
-                        >
-                          <Typography sx={{ fontWeight: "bold" }}>
-                            {deptName}
-                          </Typography>
-                        </AccordionSummary>
-                        <AccordionDetails>
-                          {phases[selectedPhase] && (
-                            <Box sx={{ ml: 2 }}>
-                              {Object.entries(phases[selectedPhase]).map(
-                                ([criteriaId, images]) => (
-                                  <Box key={criteriaId} sx={{ mb: 4 }}>
-                                    <Typography
-                                      sx={{
-                                        backgroundColor: "grey.100",
-                                        p: 2,
-                                        borderRadius: 1,
-                                        fontWeight: "bold",
-                                        mb: 2,
+          <div className="tw-flex tw-flex-col tw-gap-3">
+            {Object.entries(filteredWorkshops).map(
+              ([workshopName, departments], workshopIndex) => (
+                <div key={workshopName} id={`workshop-${workshopIndex}`}>
+                  <Collapse
+                    activeKey={
+                      expandedWorkshop === workshopIndex ? ["content"] : []
+                    }
+                    onChange={() => {
+                      setExpandedWorkshop(
+                        expandedWorkshop === workshopIndex
+                          ? false
+                          : workshopIndex
+                      );
+                      if (expandedWorkshop !== workshopIndex) {
+                        scrollToElement(`workshop-${workshopIndex}`);
+                      }
+                    }}
+                    items={[
+                      {
+                        key: "content",
+                        label: (
+                          <span className="tw-font-semibold">
+                            {workshopName}
+                          </span>
+                        ),
+                        children: (
+                          <div className="tw-flex tw-flex-col tw-gap-3">
+                            {Object.entries(departments).map(
+                              ([deptName, phases], deptIndex) => {
+                                const deptKey = `${workshopIndex}-${deptIndex}`;
+                                return (
+                                  <div key={deptName} id={`dept-${deptKey}`}>
+                                    <Collapse
+                                      activeKey={
+                                        expandedDepartment === deptKey
+                                          ? ["content"]
+                                          : []
+                                      }
+                                      onChange={() => {
+                                        setExpandedDepartment(
+                                          expandedDepartment === deptKey
+                                            ? false
+                                            : deptKey
+                                        );
+                                        if (expandedDepartment !== deptKey) {
+                                          scrollToElement(`dept-${deptKey}`);
+                                        }
                                       }}
-                                    >
-                                      {images.codename} - {images.criterionName}
-                                    </Typography>
-
-                                    {/* Hiển thị ghi chú vi phạm */}
-                                    <Box
-                                      sx={{
-                                        mb: 3,
-                                        p: 2,
-                                        border: "3px solid #FF0000",
-                                        borderRadius: 1,
-                                        opacity: images.note_before ? 1 : 0.7,
-                                      }}
-                                    >
-                                      <Typography
-                                        variant="subtitle1"
-                                        sx={{
-                                          fontWeight: "bold",
-                                          color: "#FF0000",
-                                          mb: 1,
-                                        }}
-                                      >
-                                        Ghi chú vi phạm:
-                                      </Typography>
-                                      <Typography
-                                        variant="body1"
-                                        sx={{
-                                          fontStyle: images.note_before
-                                            ? "normal"
-                                            : "italic",
-                                          color: images.note_before
-                                            ? "text.primary"
-                                            : "text.secondary",
-                                          whiteSpace: "pre-wrap",
-                                          wordBreak: "break-word",
-                                        }}
-                                      >
-                                        {images.note_before ||
-                                          "Không có ghi chú vi phạm"}
-                                      </Typography>
-                                    </Box>
-
-                                    <Box sx={{ mb: 3 }}>
-                                      <Typography
-                                        variant="subtitle2"
-                                        sx={{
-                                          fontWeight: "bold",
-                                          color: "error.main",
-                                          fontSize: 20,
-                                          mb: 2,
-                                        }}
-                                      >
-                                        Ảnh vi phạm:
-                                      </Typography>
-                                      <Box
-                                        sx={{
-                                          display: "grid",
-                                          gridTemplateColumns:
-                                            "repeat(auto-fill, minmax(300px, 1fr))",
-                                          gap: 2,
-                                          mt: 1,
-                                        }}
-                                      >
-                                        {renderImages(images.before, "before")}
-                                      </Box>
-                                    </Box>
-
-                                    {/* Hiển thị ghi chú khắc phục */}
-                                    <Box
-                                      sx={{
-                                        mb: 3,
-                                        p: 2,
-                                        border: "3px solid #4CAF50",
-                                        borderRadius: 1,
-                                        opacity: images.note_after ? 1 : 0.7,
-                                      }}
-                                    >
-                                      <Typography
-                                        variant="subtitle1"
-                                        sx={{
-                                          fontWeight: "bold",
-                                          color: "#4CAF50",
-                                          mb: 1,
-                                        }}
-                                      >
-                                        Ghi chú khắc phục:
-                                      </Typography>
-                                      <Typography
-                                        variant="body1"
-                                        sx={{
-                                          fontStyle: images.note_after
-                                            ? "normal"
-                                            : "italic",
-                                          color: images.note_after
-                                            ? "text.primary"
-                                            : "text.secondary",
-                                          whiteSpace: "pre-wrap",
-                                          wordBreak: "break-word",
-                                        }}
-                                      >
-                                        {images.note_after ||
-                                          "Không có ghi chú khắc phục"}
-                                      </Typography>
-                                    </Box>
-
-                                    <Box>
-                                      <Typography
-                                        variant="subtitle2"
-                                        sx={{
-                                          fontWeight: "bold",
-                                          color: "success.main",
-                                          fontSize: 20,
-                                          mb: 2,
-                                        }}
-                                      >
-                                        Ảnh sau khắc phục:
-                                      </Typography>
-                                      <Box
-                                        sx={{
-                                          display: "grid",
-                                          gridTemplateColumns:
-                                            "repeat(auto-fill, minmax(300px, 1fr))",
-                                          gap: 2,
-                                          mt: 1,
-                                        }}
-                                      >
-                                        {renderImages(images.after, "after")}
-                                      </Box>
-                                    </Box>
-                                  </Box>
-                                )
-                              )}
-                            </Box>
-                          )}
-                        </AccordionDetails>
-                      </Accordion>
-                    )
-                  )}
-                </AccordionDetails>
-              </Accordion>
-            )
-          )}
-        </Paper>
+                                      items={[
+                                        {
+                                          key: "content",
+                                          label: (
+                                            <span className="tw-font-semibold">
+                                              {deptName}
+                                            </span>
+                                          ),
+                                          children:
+                                            phases[selectedPhase] &&
+                                            renderCriteria(
+                                              phases[selectedPhase]
+                                            ),
+                                        },
+                                      ]}
+                                    />
+                                  </div>
+                                );
+                              }
+                            )}
+                          </div>
+                        ),
+                      },
+                    ]}
+                  />
+                </div>
+              )
+            )}
+          </div>
+        </Card>
       )}
-    </Box>
+    </div>
   );
 };
 

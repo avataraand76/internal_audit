@@ -9,194 +9,67 @@ import React, {
 import { useParams, useNavigate } from "react-router-dom";
 import axios from "axios";
 import API_URL from "../data/api";
+import { Alert, Button, Card, Empty, Segmented, Select, Spin } from "antd";
 import {
-  Container,
-  Typography,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  Box,
-  CircularProgress,
-  Select,
-  MenuItem,
-  FormControl,
-  Button,
-  Switch,
-  Stack,
-} from "@mui/material";
-import { styled } from "@mui/material/styles";
+  FileExcelOutlined,
+  FilePdfOutlined,
+  StarFilled,
+} from "@ant-design/icons";
 import ScorePercentageChart from "../components/ScorePercentageChart";
 import KnockoutStatsChart from "../components/KnockoutStatsChart";
 import WorkshopStatisticsChart from "../components/WorkshopStatisticsChart";
 import TopErrorsChart from "../components/TopErrorsChart";
 import CompareMonthsChart from "../components/CompareMonthsChart";
 import ViolationImages from "../components/ViolationImages";
-import Header from "../components/Header";
 import NavigationBubble from "../components/NavigationBubble";
 import ExcelExportService from "../components/ExportToExcel";
 import ExportToPDF from "../components/ExportToPDF";
-import BackupTableIcon from "@mui/icons-material/BackupTable";
-import AssessmentIcon from "@mui/icons-material/Assessment";
 import logoVLH from "../assets/logo_vlh.jpg";
 import logoSIGP from "../assets/logo_sigp.jpg";
 import PhaseSelectionBubble from "../components/PhaseSelectionBubble";
-import StarIcon from "@mui/icons-material/Star";
 import YearlyExcelExportService from "../components/ExportToExcelYearly";
+import "./ReportPage.css";
 
-const StyledTableCell = styled(TableCell)(({ theme }) => ({
-  border: "1px solid rgba(240, 240, 240, 1)",
-  padding: "8px",
-  whiteSpace: "nowrap",
-  "&.phase-header": {
-    backgroundColor: theme.palette.primary.light,
-    color: theme.palette.primary.contrastText,
-  },
-  "&.summary-header": {
-    backgroundColor: theme.palette.secondary.light,
-    color: theme.palette.secondary.contrastText,
-  },
-  // Sticky styles cho header dọc
-  "&.sticky-top-row": {
-    position: "sticky",
-    top: 0,
-    zIndex: 5,
-  },
-  "&.sticky-bottom-row": {
-    position: "sticky",
-    top: "41px",
-    zIndex: 5,
-  },
-  // Sticky styles và widths cho các cột bên trái
-  "&.sticky-left-0": {
-    position: "sticky",
-    left: 0,
-    zIndex: 3,
-  },
-  "&.sticky-left-1": {
-    position: "sticky",
-    left: "41px", // Điều chỉnh left dựa trên width của cột STT
-    zIndex: 3,
-    width: "255px", // Chiều rộng cố định cho cột Tên bộ phận
-    minWidth: "255px",
-  },
-  "&.sticky-left-2": {
-    position: "sticky",
-    left: "305px", // Điều chỉnh left = 50px + 255px
-    zIndex: 3,
-    width: "100px", // Chiều rộng cố định cho cột Điểm tối đa
-    minWidth: "100px",
-  },
-  // Màu nền mặc định cho sticky cells
-  "&.sticky-left-0, &.sticky-left-1, &.sticky-left-2": {
-    backgroundColor: "#fff",
-  },
-  // Màu nền cho các workshop row sticky
-  ".workshop-row &.sticky-left-0, .workshop-row &.sticky-left-1, .workshop-row &.sticky-left-2":
-    {
-      backgroundColor: "#fff3e0",
-    },
-  // Màu nền cho các header sticky
-  "&.sticky-top-row.phase-header, &.sticky-bottom-row.phase-header": {
-    backgroundColor: theme.palette.primary.light,
-  },
-  "&.sticky-top-row.summary-header": {
-    backgroundColor: theme.palette.secondary.light,
-  },
-  // Màu nền cho ô tổng kết cuối bảng
-  ".summary-row &.sticky-left-0, .summary-row &.sticky-left-1, .summary-row &.sticky-left-2":
-    {
-      backgroundColor: "#1976d3",
-      color: "white",
-    },
-  // Tăng z-index cho các cell vừa sticky ngang vừa dọc
-  "&.sticky-top-row.sticky-left-0, &.sticky-top-row.sticky-left-1, &.sticky-top-row.sticky-left-2":
-    {
-      zIndex: 6,
-      backgroundColor: "#fff",
-    },
-  "&.sticky-bottom-row.sticky-left-0, &.sticky-bottom-row.sticky-left-1, &.sticky-bottom-row.sticky-left-2":
-    {
-      zIndex: 6,
-      backgroundColor: "#fff",
-    },
+const ERROR_CATEGORIES = [
+  "An toàn lao động",
+  "CT-PAT",
+  "LEAN",
+  "Phòng ngừa kim loại",
+  "QMS",
+  "Trật tự nội vụ",
+];
+
+const COMPANY_OPTIONS = [
+  { value: "VLH", logo: logoVLH },
+  { value: "SIGP", logo: logoSIGP },
+].map(({ value, logo }) => ({
+  value,
+  label: (
+    <span className="tw-inline-flex tw-items-center tw-gap-2">
+      <img src={logo} alt="" className="tw-w-5 tw-h-5 tw-object-contain" />
+      {value}
+    </span>
+  ),
 }));
 
-const StyledTableContainer = styled(TableContainer)({
-  maxHeight: "calc(100vh - 100px)",
-  overflow: "auto",
-  "& .MuiTable-root": {
-    borderCollapse: "separate",
-    borderSpacing: 0,
-  },
-  // Đảm bảo màu cho workshop row
-  "& .workshop-row": {
-    backgroundColor: "#fff3e0",
-    "&:hover": {
-      backgroundColor: "yellow",
-    },
-  },
-  // Đảm bảo màu cho inactive cells
-  "& .inactive-cell": {
-    backgroundColor: "#f5f5f5",
-  },
-});
-
-const StyledTableRow = styled(TableRow)(({ theme }) => ({
-  "&.workshop-row": {
-    backgroundColor: "#fff3e0",
-  },
-  "&:hover": {
-    backgroundColor: "yellow",
-  },
-}));
-
-const inactiveCellStyle = {
-  backgroundColor: "#f5f5f5", // Màu xám nhạt
-  position: "relative",
-  // Dấu chéo thứ nhất (từ trên phải xuống dưới trái)
-  "&::before": {
-    content: '""',
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    background:
-      "linear-gradient(to right top, transparent 47.75%, #999 49.5%, transparent 52.25%)",
-    zIndex: 1,
-  },
-  // Dấu chéo thứ hai (từ trên trái xuống dưới phải)
-  "&::after": {
-    content: '""',
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    background:
-      "linear-gradient(to left top, transparent 47.75%, #999 49.5%, transparent 52.25%)",
-    zIndex: 1,
-  },
+// Tháng đạt khi điểm trung bình >= 80 và có đủ số đợt xanh
+const isMonthPassed = (totalActivePhases, greenPhaseCount, average) => {
+  // Nếu chỉ có 1 đợt
+  if (totalActivePhases === 1) return true;
+  // 2 đợt cần 1 đợt xanh, 3 đợt cần 2, từ 4 đợt trở lên cần 3
+  const requiredGreenPhases = Math.min(totalActivePhases - 1, 3);
+  return greenPhaseCount >= requiredGreenPhases && average >= 80;
 };
 
-const Logo = styled("img")(({ isActive }) => ({
-  width: "50px",
-  height: "50px",
-  objectFit: "contain",
-  transition: "filter 0.3s",
-  filter: isActive ? "none" : "grayscale(1) opacity(0.6)",
-}));
-
-const StarIconStyled = styled(StarIcon)(({ color }) => ({
-  fontSize: "16px",
-  verticalAlign: "middle",
-  marginRight: "4px",
-  color: color,
-}));
+const ScoreCell = ({ score, passed }) => (
+  <td className={passed ? "pass-cell" : "fail-cell"}>
+    <StarFilled
+      className="tw-mr-1"
+      style={{ color: passed ? "#009900" : "#FF0000" }}
+    />
+    {`${score}%`}
+  </td>
+);
 
 export default function MonthlyReportPage() {
   const [reportData, setReportData] = useState(null);
@@ -247,8 +120,8 @@ export default function MonthlyReportPage() {
     { value: "12", label: "Tháng 12" },
   ];
 
-  const handleSwitchChange = (event) => {
-    setShowOnlySIGP(event.target.checked);
+  const handleCompanyChange = (company) => {
+    setShowOnlySIGP(company === "SIGP");
   };
 
   // Memoize filtered workshops
@@ -322,7 +195,7 @@ export default function MonthlyReportPage() {
 
       return sortedData;
     },
-    [sortDepartments]
+    [sortDepartments],
   );
 
   useEffect(() => {
@@ -330,7 +203,7 @@ export default function MonthlyReportPage() {
       setLoading(true);
       try {
         const reportResponse = await axios.get(
-          `${API_URL}/monthly-report/${selectedMonth}/${year}`
+          `${API_URL}/monthly-report/${selectedMonth}/${year}`,
         );
 
         // Nếu không có phases hoặc workshops, set reportData là null
@@ -347,10 +220,10 @@ export default function MonthlyReportPage() {
         // Fetch inactive departments data for each phase
         const inactiveDepartmentsPromises = reportResponse.data.phases.map(
           (phase) =>
-            axios.get(`${API_URL}/inactive-departments/${phase.id_phase}`)
+            axios.get(`${API_URL}/inactive-departments/${phase.id_phase}`),
         );
         const inactiveDepartmentsResponses = await Promise.all(
-          inactiveDepartmentsPromises
+          inactiveDepartmentsPromises,
         );
 
         // Create map of inactive departments for each phase
@@ -362,7 +235,7 @@ export default function MonthlyReportPage() {
               acc[dept.id_department] = dept.is_inactive;
               return acc;
             },
-            {}
+            {},
           );
         });
 
@@ -389,7 +262,7 @@ export default function MonthlyReportPage() {
   const calculateWorkshopAverage = (departments, phaseIndex) => {
     const activeDepartments = departments.filter((dept) => {
       return !reportData.phases[phaseIndex]?.inactiveDepartments?.includes(
-        dept.id_department
+        dept.id_department,
       );
     });
 
@@ -406,7 +279,7 @@ export default function MonthlyReportPage() {
     // Kiểm tra xem có phải tất cả các phase đều không hoạt động không
     const allPhasesInactive = dept.phases.every((phase, index) => {
       return reportData.phases[index]?.inactiveDepartments?.includes(
-        dept.id_department
+        dept.id_department,
       );
     });
 
@@ -416,7 +289,7 @@ export default function MonthlyReportPage() {
 
     const activePhases = dept.phases.filter((phase, index) => {
       return !reportData.phases[index]?.inactiveDepartments?.includes(
-        dept.id_department
+        dept.id_department,
       );
     });
 
@@ -445,7 +318,7 @@ export default function MonthlyReportPage() {
 
     // Lấy tất cả các bộ phận từ các xưởng được lọc
     const allDepartments = filteredWorkshops.flatMap(
-      (workshop) => workshop.departments
+      (workshop) => workshop.departments,
     );
 
     // Tính trung bình cho từng bộ phận
@@ -460,8 +333,7 @@ export default function MonthlyReportPage() {
     return Math.round(sum / departmentAverages.length);
   };
 
-  const handleMonthChange = (event) => {
-    const newMonth = event.target.value;
+  const handleMonthChange = (newMonth) => {
     setSelectedMonth(newMonth);
     // Reset phase selection to "month" when changing month
     setSelectedPhaseOption("month");
@@ -469,8 +341,7 @@ export default function MonthlyReportPage() {
   };
 
   // Also add reset when changing year
-  const handleYearChange = (e) => {
-    const newYear = e.target.value;
+  const handleYearChange = (newYear) => {
     // Reset phase selection to "month" when changing year
     setSelectedPhaseOption("month");
     navigate(`/report/${selectedMonth}/${newYear}`);
@@ -494,7 +365,7 @@ export default function MonthlyReportPage() {
         const response = await axios.get(`${API_URL}/available-dates`);
         const dates = response.data;
         const years = [...new Set(dates.map((d) => d.year))].sort(
-          (a, b) => b - a
+          (a, b) => b - a,
         );
         setAvailableYears(years);
       } catch (error) {
@@ -505,33 +376,6 @@ export default function MonthlyReportPage() {
     fetchAvailableDates();
   }, []);
 
-  // Thêm LoadingOverlay component
-  const LoadingOverlay = () => (
-    <Box
-      sx={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: "rgba(255, 255, 255, 0.8)",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 9999,
-      }}
-    >
-      <CircularProgress size={60} thickness={4} sx={{ color: "#1976d2" }} />
-      <Typography
-        variant="h6"
-        sx={{ mt: 2, fontWeight: "bold", color: "#1976d2" }}
-      >
-        Đang tải dữ liệu...
-      </Typography>
-    </Box>
-  );
-
   // Thêm state cho xuất báo cáo năm
   const [isExportingYearlyExcel, setIsExportingYearlyExcel] = useState(false);
 
@@ -541,7 +385,7 @@ export default function MonthlyReportPage() {
     try {
       const yearlyExcelService = new YearlyExcelExportService(
         year,
-        showOnlySIGP
+        showOnlySIGP,
       );
       await yearlyExcelService.exportToExcel();
     } catch (error) {
@@ -565,7 +409,7 @@ export default function MonthlyReportPage() {
 
       try {
         const response = await axios.get(
-          `${API_URL}/error-counts/${phase.id_phase}/${department.id_department}`
+          `${API_URL}/error-counts/${phase.id_phase}/${department.id_department}`,
         );
         const data = response.data;
         setErrorCountsData((prev) => ({
@@ -578,7 +422,7 @@ export default function MonthlyReportPage() {
         return {};
       }
     },
-    [errorCountsData]
+    [errorCountsData],
   );
 
   useEffect(() => {
@@ -615,7 +459,7 @@ export default function MonthlyReportPage() {
       }
 
       const reportResponse = await axios.get(
-        `${API_URL}/monthly-report/${prevMonth}/${prevYear}`
+        `${API_URL}/monthly-report/${prevMonth}/${prevYear}`,
       );
 
       if (
@@ -629,10 +473,10 @@ export default function MonthlyReportPage() {
       // Fetch inactive departments data for each phase
       const inactiveDepartmentsPromises = reportResponse.data.phases.map(
         (phase) =>
-          axios.get(`${API_URL}/inactive-departments/${phase.id_phase}`)
+          axios.get(`${API_URL}/inactive-departments/${phase.id_phase}`),
       );
       const inactiveDepartmentsResponses = await Promise.all(
-        inactiveDepartmentsPromises
+        inactiveDepartmentsPromises,
       );
 
       // Create map of inactive departments for each phase
@@ -666,153 +510,74 @@ export default function MonthlyReportPage() {
     }
   }, [reportData, fetchPreviousMonthData]);
 
+  const isExporting =
+    isExportingExcel || isExportingPdf || isExportingYearlyExcel;
+
+  // Ô chọn tháng và năm, dùng cả khi có và không có dữ liệu
+  const periodSelects = (
+    <div className="tw-flex tw-gap-2 tw-w-full tw-text-left sm:tw-w-auto">
+      <Select
+        className="tw-flex-1 sm:tw-flex-none sm:tw-w-32"
+        aria-label="Chọn tháng"
+        value={selectedMonth}
+        onChange={handleMonthChange}
+        options={months.map((month) => ({
+          ...month,
+          style:
+            month.value === currentMonth && year === currentYear
+              ? { fontWeight: "bold" }
+              : undefined,
+        }))}
+      />
+      <Select
+        className="tw-flex-1 sm:tw-flex-none sm:tw-w-32"
+        aria-label="Chọn năm"
+        value={year}
+        onChange={handleYearChange}
+        labelRender={({ value }) => `Năm ${value}`}
+        options={availableYears.map((y) => ({
+          value: y.toString(),
+          label: `Năm ${y}`,
+          style:
+            y.toString() === currentYear ? { fontWeight: "bold" } : undefined,
+        }))}
+      />
+    </div>
+  );
+
   if (loading) {
     return (
-      <Box sx={{ flexGrow: 1 }}>
-        <Header />
-        <Box
-          display="flex"
-          justifyContent="center"
-          alignItems="center"
-          minHeight="calc(100vh - 64px)" // Trừ đi chiều cao của header
-        >
-          <CircularProgress />
-        </Box>
-      </Box>
+      <div className="tw-flex tw-items-center tw-justify-center tw-min-h-[calc(100vh-104px)]">
+        <Spin size="large" />
+      </div>
     );
   }
 
   if (error) {
-    return (
-      <Box sx={{ flexGrow: 1 }}>
-        <Header />
-        <Container maxWidth="xl" sx={{ py: 4 }}>
-          <Typography color="error" align="center">
-            {error}
-          </Typography>
-        </Container>
-      </Box>
-    );
+    return <Alert type="error" showIcon message={error} />;
   }
 
   if (!reportData || !reportData.workshops || !reportData.phases?.length) {
     return (
-      <Box sx={{ flexGrow: 1 }}>
-        <Header />
-        <Container maxWidth="xl" sx={{ py: 4 }}>
-          {/* Header */}
-          <Box textAlign="center" mb={4}>
-            <Typography variant="h5" fontWeight="bold" gutterBottom>
-              BAN KIỂM SOÁT NỘI BỘ
-            </Typography>
-            <Box
-              display="flex"
-              justifyContent="center"
-              alignItems="center"
-              gap={2}
-            >
-              <Typography variant="h5" fontWeight="bold">
-                BẢNG TỔNG HỢP ĐIỂM KSNB CỦA CÁC BỘ PHẬN
-              </Typography>
+      <>
+        {/* Header */}
+        <div className="tw-flex tw-flex-col tw-items-center tw-gap-2 tw-mb-4 tw-text-center">
+          <h2 className="tw-text-xl tw-font-bold tw-m-0">
+            BAN KIỂM SOÁT NỘI BỘ
+          </h2>
+          <h2 className="tw-text-xl tw-font-bold tw-m-0">
+            BẢNG TỔNG HỢP ĐIỂM KSNB CỦA CÁC BỘ PHẬN
+          </h2>
+          {periodSelects}
+        </div>
 
-              {/* Stack cho năm và tháng */}
-              <Stack
-                direction={{ xs: "column", sm: "row" }}
-                spacing={2}
-                alignItems={{ xs: "stretch", sm: "center" }}
-                sx={{ minWidth: { xs: "100%", sm: "auto" } }}
-              >
-                <Stack
-                  direction="row"
-                  spacing={2}
-                  alignItems="center"
-                  sx={{ width: "100%" }}
-                >
-                  <FormControl
-                    sx={{
-                      flex: 1,
-                      minWidth: { xs: 0, sm: 120 },
-                    }}
-                  >
-                    <Select
-                      value={selectedMonth}
-                      onChange={handleMonthChange}
-                      size="small"
-                      sx={{ fontWeight: "bold" }}
-                    >
-                      {months.map((month) => (
-                        <MenuItem
-                          key={month.value}
-                          value={month.value}
-                          sx={
-                            month.value === currentMonth && year === currentYear
-                              ? {
-                                  fontWeight: "bold",
-                                  backgroundColor: "action.hover",
-                                }
-                              : {}
-                          }
-                        >
-                          {month.label}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-
-                  <FormControl
-                    sx={{
-                      flex: 1,
-                      minWidth: { xs: 0, sm: 150 },
-                    }}
-                  >
-                    <Select
-                      value={year}
-                      onChange={handleYearChange}
-                      size="small"
-                      sx={{ fontWeight: "bold" }}
-                    >
-                      {availableYears.map((y) => (
-                        <MenuItem
-                          key={y}
-                          value={y}
-                          sx={
-                            y.toString() === currentYear
-                              ? {
-                                  fontWeight: "bold",
-                                  backgroundColor: "action.hover",
-                                }
-                              : {}
-                          }
-                        >
-                          Năm {y}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                </Stack>
-              </Stack>
-            </Box>
-          </Box>
-
-          {/* Message khi không có dữ liệu */}
-          <Box
-            sx={{
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-              minHeight: "100px",
-              bgcolor: "background.paper",
-              borderRadius: 1,
-              p: 3,
-              boxShadow: 1,
-            }}
-          >
-            <Typography variant="h6" color="text.secondary">
-              Không có dữ liệu cho tháng {selectedMonth} năm {year}
-            </Typography>
-          </Box>
-        </Container>
-      </Box>
+        {/* Message khi không có dữ liệu */}
+        <Card>
+          <Empty
+            description={`Không có dữ liệu cho tháng ${selectedMonth} năm ${year}`}
+          />
+        </Card>
+      </>
     );
   }
 
@@ -858,7 +623,7 @@ export default function MonthlyReportPage() {
         selectedMonth,
         year,
         selectedPhaseOption,
-        reportData
+        reportData,
       );
       await pdfExporter.generatePdf(refs);
     } catch (error) {
@@ -869,1100 +634,478 @@ export default function MonthlyReportPage() {
   };
 
   return (
-    <Box sx={{ flexGrow: 1 }}>
-      <Header />
-      {isPhaseChanging && <LoadingOverlay />}
-      <Container maxWidth="xl" sx={{ py: 4 }}>
-        {/* Header */}
-        <Box textAlign="center" mb={4}>
-          <Typography variant="h5" fontWeight="bold" gutterBottom>
-            BAN KIỂM SOÁT NỘI BỘ
-          </Typography>
-          <Box
-            display="flex"
-            justifyContent="center"
-            alignItems="center"
-            gap={2}
+    <>
+      {isPhaseChanging && (
+        <div className="tw-fixed tw-inset-0 tw-z-[9999] tw-flex tw-flex-col tw-items-center tw-justify-center tw-gap-3 tw-bg-white/80">
+          <Spin size="large" />
+          <span className="tw-font-semibold tw-text-[#1677ff]">
+            Đang tải dữ liệu...
+          </span>
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="tw-flex tw-flex-col tw-items-center tw-gap-2 tw-mb-4 tw-text-center">
+        <h2 className="tw-text-xl tw-font-bold tw-m-0">BAN KIỂM SOÁT NỘI BỘ</h2>
+        <h2 ref={tableRef} className="tw-text-xl tw-font-bold tw-m-0">
+          BẢNG TỔNG HỢP ĐIỂM KSNB CỦA CÁC BỘ PHẬN
+        </h2>
+
+        <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-center tw-gap-2 tw-w-full">
+          {periodSelects}
+
+          {/* Buttons */}
+          <Button
+            icon={<FileExcelOutlined />}
+            onClick={exportToExcel}
+            loading={isExportingExcel}
+            disabled={isExporting}
           >
-            <Typography ref={tableRef} variant="h5" fontWeight="bold">
-              BẢNG TỔNG HỢP ĐIỂM KSNB CỦA CÁC BỘ PHẬN
-            </Typography>
+            {isExportingExcel ? "Đang xuất Excel..." : "Xuất Excel tháng"}
+          </Button>
+          <Button
+            icon={<FileExcelOutlined />}
+            onClick={exportToYearlyExcel}
+            loading={isExportingYearlyExcel}
+            disabled={isExporting}
+          >
+            {isExportingYearlyExcel ? "Đang xuất Excel..." : "Xuất Excel năm"}
+          </Button>
+          <Button
+            icon={<FilePdfOutlined />}
+            onClick={exportToPdf}
+            loading={isExportingPdf}
+            disabled={isExporting}
+          >
+            {isExportingPdf ? "Đang xuất PDF..." : "Xuất PDF"}
+          </Button>
 
-            {/* Stack cho năm và tháng */}
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={2}
-              alignItems={{ xs: "stretch", sm: "center" }}
-              sx={{ minWidth: { xs: "100%", sm: "auto" } }}
-            >
-              <Stack
-                direction="row"
-                spacing={2}
-                alignItems="center"
-                sx={{ width: "100%" }}
-              >
-                <FormControl
-                  sx={{
-                    flex: 1,
-                    minWidth: { xs: 0, sm: 120 },
-                  }}
-                >
-                  <Select
-                    value={selectedMonth}
-                    onChange={handleMonthChange}
-                    size="small"
-                    sx={{ fontWeight: "bold" }}
-                  >
-                    {months.map((month) => (
-                      <MenuItem
-                        key={month.value}
-                        value={month.value}
-                        sx={
-                          month.value === currentMonth && year === currentYear
-                            ? {
-                                fontWeight: "bold",
-                                backgroundColor: "action.hover",
-                              }
-                            : {}
-                        }
-                      >
-                        {month.label}
-                      </MenuItem>
+          <Segmented
+            className="!tw-bg-gray-200"
+            aria-label="Chọn công ty"
+            value={showOnlySIGP ? "SIGP" : "VLH"}
+            onChange={handleCompanyChange}
+            options={COMPANY_OPTIONS}
+          />
+        </div>
+      </div>
+
+      {/* Report Table */}
+      <div className="report-table">
+        <table>
+          <thead>
+            <tr>
+              <th rowSpan={2} className="col-stt">
+                STT
+              </th>
+              <th rowSpan={2} className="col-name">
+                Tên bộ phận
+              </th>
+              <th rowSpan={2} className="col-max">
+                Điểm tối đa
+              </th>
+              {reportData.phases.map((phase) => (
+                <th key={phase.id_phase} colSpan={3} className="phase-header">
+                  {phase.name_phase}
+                </th>
+              ))}
+              <th rowSpan={2} className="summary-header">
+                Tổng điểm đạt (%)
+              </th>
+            </tr>
+            <tr>
+              {reportData.phases.map((phase) => (
+                <React.Fragment key={`headers-${phase.id_phase}`}>
+                  <th className="phase-header">Tổng điểm trừ</th>
+                  <th className="phase-header">% Điểm đạt</th>
+                  <th className="phase-header">Hạng mục Điểm liệt</th>
+                </React.Fragment>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {filteredWorkshops.map((workshop, wIndex) => {
+              // Tính STT bắt đầu cho workshop hiện tại
+              const startIndex = filteredWorkshops
+                .slice(0, wIndex)
+                .reduce((sum, w) => sum + w.departments.length, 0);
+
+              return (
+                <React.Fragment key={wIndex}>
+                  {/* Workshop header row with average scores */}
+                  <tr className="workshop-row">
+                    <td colSpan={2} className="col-group">
+                      {workshop.workshopName}
+                    </td>
+                    {/* Ô trống để giữ alignment*/}
+                    <td className="col-max" />
+                    {reportData.phases.map((phase, phaseIndex) => (
+                      <React.Fragment key={`avg-${phaseIndex}`}>
+                        {/* Empty cell for total points deducted */}
+                        <td />
+                        <td>
+                          {calculateWorkshopAverage(
+                            workshop.departments,
+                            phaseIndex,
+                          )}
+                          %
+                        </td>
+                        {/* Empty cell for knockout types */}
+                        <td />
+                      </React.Fragment>
                     ))}
-                  </Select>
-                </FormControl>
+                    <td>{calculateWorkshopTotalAverage(workshop)}%</td>
+                  </tr>
 
-                <FormControl
-                  sx={{
-                    flex: 1,
-                    minWidth: { xs: 0, sm: 150 },
-                  }}
-                >
-                  <Select
-                    value={year}
-                    onChange={handleYearChange}
-                    size="small"
-                    sx={{ fontWeight: "bold" }}
-                  >
-                    {availableYears.map((y) => (
-                      <MenuItem
-                        key={y}
-                        value={y}
-                        sx={
-                          y.toString() === currentYear
-                            ? {
-                                fontWeight: "bold",
-                                backgroundColor: "action.hover",
-                              }
-                            : {}
-                        }
-                      >
-                        Năm {y}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Stack>
+                  {/* Department rows */}
+                  {workshop.departments.map((dept, dIndex) => {
+                    const isPhaseInactive = (index) =>
+                      reportData.phases[index]?.inactiveDepartments?.includes(
+                        dept.id_department,
+                      );
 
-              {/* Buttons */}
-              <Stack
-                direction={{ xs: "column", sm: "row" }}
-                spacing={2}
-                sx={{ width: { xs: "100%", sm: "auto" } }}
-              >
-                <Button
-                  variant="contained"
-                  sx={{
-                    backgroundColor: "#217346",
-                    "&:hover": { backgroundColor: "#1e6b3e" },
-                    "&.Mui-disabled": {
-                      backgroundColor: "#217346",
-                      opacity: 0.7,
-                    },
-                  }}
-                  startIcon={<BackupTableIcon size={20} />}
-                  onClick={exportToExcel}
-                  disabled={
-                    isExportingExcel || isExportingPdf || isExportingYearlyExcel
-                  }
-                >
-                  {isExportingExcel ? "Đang xuất Excel..." : "Xuất Excel tháng"}
-                </Button>
-                <Button
-                  variant="contained"
-                  sx={{
-                    backgroundColor: "#217346",
-                    "&:hover": { backgroundColor: "#1e6b3e" },
-                    "&.Mui-disabled": {
-                      backgroundColor: "#217346",
-                      opacity: 0.7,
-                    },
-                  }}
-                  startIcon={<BackupTableIcon size={20} />}
-                  onClick={exportToYearlyExcel}
-                  disabled={
-                    isExportingExcel || isExportingPdf || isExportingYearlyExcel
-                  }
-                >
-                  {isExportingYearlyExcel
-                    ? "Đang xuất Excel..."
-                    : "Xuất Excel năm"}
-                </Button>
+                    // Chỉ đếm các đợt đang hoạt động và đạt điều kiện màu xanh
+                    const greenPhaseCount = dept.phases.filter(
+                      (phase, index) =>
+                        !isPhaseInactive(index) &&
+                        !phase.has_red_star &&
+                        phase.scorePercentage >= 80,
+                    ).length;
+                    const totalActivePhases = dept.phases.filter(
+                      (phase, index) => !isPhaseInactive(index),
+                    ).length;
+                    const average = calculateDepartmentAverage(dept);
 
-                <Button
-                  variant="contained"
-                  sx={{
-                    backgroundColor: "#FF6347",
-                    "&:hover": { backgroundColor: "#E5533F" },
-                    "&.Mui-disabled": {
-                      backgroundColor: "#FF6347",
-                      opacity: 0.7,
-                    },
-                  }}
-                  startIcon={<AssessmentIcon size={20} />}
-                  onClick={exportToPdf}
-                  disabled={
-                    isExportingExcel || isExportingPdf || isExportingYearlyExcel
-                  }
-                >
-                  {isExportingPdf ? "Đang xuất PDF..." : "Xuất PDF"}
-                </Button>
-              </Stack>
+                    return (
+                      <tr key={`${wIndex}-${dIndex}`}>
+                        <td className="col-stt">{startIndex + dIndex + 1}</td>
+                        <td className="col-name">{dept.name_department}</td>
+                        <td className="col-max">{dept.max_points}</td>
+                        {dept.phases.map((phase, pIndex) => {
+                          if (isPhaseInactive(pIndex)) {
+                            return (
+                              <React.Fragment key={`${dIndex}-${pIndex}`}>
+                                <td className="inactive-cell" />
+                                <td className="inactive-cell" />
+                                <td className="inactive-cell" />
+                              </React.Fragment>
+                            );
+                          }
 
-              <Box
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 1,
-                  bgcolor: "background.paper",
-                  padding: "8px 12px",
-                  borderRadius: "24px",
-                  border: "1px solid #e0e0e0",
-                }}
-              >
-                {/* VLH Label và Logo bên trái */}
-                <Box
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 1,
-                    color: !showOnlySIGP ? "primary.main" : "text.secondary",
-                    transition: "color 0.3s",
-                  }}
-                >
-                  <Logo src={logoVLH} alt="VLH" isActive={!showOnlySIGP} />
-                  <Typography
-                    sx={{
-                      fontWeight: "bold",
-                      fontSize: "1rem",
-                    }}
-                  >
-                    VLH
-                  </Typography>
-                </Box>
+                          return (
+                            <React.Fragment key={`${dIndex}-${pIndex}`}>
+                              <td>{phase.deductedPoints}</td>
+                              <ScoreCell
+                                score={phase.scorePercentage}
+                                passed={
+                                  !(
+                                    phase.has_red_star ||
+                                    phase.scorePercentage < 80
+                                  )
+                                }
+                              />
+                              <td>{phase.knockoutTypes}</td>
+                            </React.Fragment>
+                          );
+                        })}
+                        {typeof average === "number" ? (
+                          <ScoreCell
+                            score={average}
+                            passed={isMonthPassed(
+                              totalActivePhases,
+                              greenPhaseCount,
+                              average,
+                            )}
+                          />
+                        ) : (
+                          <td className="inactive-cell" />
+                        )}
+                      </tr>
+                    );
+                  })}
+                </React.Fragment>
+              );
+            })}
+            {/* Summary Rows */}
+            <tr className="summary-row">
+              <td colSpan={2} className="col-group">
+                TỔNG KẾT
+              </td>
+              {/* Ô trống để giữ alignment*/}
+              <td className="col-max" />
+              {reportData.phases.map((phase, index) => (
+                <React.Fragment key={`summary-${index}`}>
+                  <td />
+                  <td>
+                    {calculateWorkshopAverage(
+                      filteredWorkshops.flatMap((w) => w.departments),
+                      index,
+                    )}
+                    %
+                  </td>
+                  <td />
+                </React.Fragment>
+              ))}
+              <td>{calculateOverallAverage()}%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-                {/* Switch */}
-                <Switch
-                  checked={showOnlySIGP}
-                  onChange={handleSwitchChange}
-                  color="primary"
-                  sx={{
-                    "& .MuiSwitch-switchBase.Mui-checked": {
-                      color: "#1976d2",
-                    },
-                    "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
-                      backgroundColor: "#1976d2",
-                    },
-                    mx: 1,
-                  }}
-                />
+      {/* Bảng số lượng lỗi */}
+      <div className="tw-my-6" ref={errorTableRef}>
+        <h2 className="tw-text-xl tw-font-bold tw-m-0 tw-mb-4 tw-text-center">
+          BẢNG THỐNG KÊ SỐ LƯỢNG LỖI CỦA CÁC BỘ PHẬN
+        </h2>
 
-                {/* SIGP Label và Logo bên phải */}
-                <Box
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 1,
-                    color: showOnlySIGP ? "primary.main" : "text.secondary",
-                    transition: "color 0.3s",
-                  }}
-                >
-                  <Typography
-                    sx={{
-                      fontWeight: "bold",
-                      fontSize: "1rem",
-                    }}
-                  >
-                    SIGP
-                  </Typography>
-                  <Logo src={logoSIGP} alt="SIGP" isActive={showOnlySIGP} />
-                </Box>
-              </Box>
-            </Stack>
-          </Box>
-        </Box>
-
-        {/* Report Table */}
-        <StyledTableContainer component={Paper}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <StyledTableCell
-                  align="center"
-                  rowSpan={2}
-                  className="sticky-top-row sticky-left-0"
-                >
+        <div className="report-table">
+          <table>
+            <thead>
+              <tr>
+                <th rowSpan={2} className="col-stt">
                   STT
-                </StyledTableCell>
-                <StyledTableCell
-                  align="center"
-                  rowSpan={2}
-                  className="sticky-top-row sticky-left-1"
-                >
+                </th>
+                <th rowSpan={2} className="col-name">
                   Tên bộ phận
-                </StyledTableCell>
-                <StyledTableCell
-                  align="center"
-                  rowSpan={2}
-                  className="sticky-top-row sticky-left-2"
-                >
-                  Điểm tối đa
-                </StyledTableCell>
+                </th>
                 {reportData.phases.map((phase) => (
-                  <StyledTableCell
-                    key={phase.id_phase}
-                    align="center"
-                    colSpan={3}
-                    className="phase-header sticky-top-row"
-                  >
-                    {phase.name_phase}
-                  </StyledTableCell>
-                ))}
-                <StyledTableCell
-                  align="center"
-                  rowSpan={2}
-                  className="summary-header sticky-top-row"
-                >
-                  Tổng điểm đạt (%)
-                </StyledTableCell>
-              </TableRow>
-              <TableRow>
-                {reportData.phases.map((phase) => (
-                  <React.Fragment key={`headers-${phase.id_phase}`}>
-                    <StyledTableCell
-                      align="center"
-                      className="phase-header sticky-bottom-row"
+                  <React.Fragment key={phase.id_phase}>
+                    <th
+                      colSpan={ERROR_CATEGORIES.length}
+                      className="phase-header"
                     >
-                      Tổng điểm trừ
-                    </StyledTableCell>
-                    <StyledTableCell
-                      align="center"
-                      className="phase-header sticky-bottom-row"
-                    >
-                      % Điểm đạt
-                    </StyledTableCell>
-                    <StyledTableCell
-                      align="center"
-                      className="phase-header sticky-bottom-row"
-                    >
-                      Hạng mục Điểm liệt
-                    </StyledTableCell>
+                      {phase.name_phase}
+                    </th>
+                    <th rowSpan={2} className="summary-header">
+                      Tổng lỗi bộ phận
+                    </th>
                   </React.Fragment>
                 ))}
-              </TableRow>
-            </TableHead>
-            <TableBody>
+              </tr>
+              <tr>
+                {reportData.phases.map((phase) =>
+                  ERROR_CATEGORIES.map((category) => (
+                    <th
+                      key={`${phase.id_phase}-${category}`}
+                      className="phase-header"
+                    >
+                      {category}
+                    </th>
+                  )),
+                )}
+              </tr>
+            </thead>
+            <tbody>
               {filteredWorkshops.map((workshop, wIndex) => {
-                // Tính STT bắt đầu cho workshop hiện tại
                 const startIndex = filteredWorkshops
                   .slice(0, wIndex)
                   .reduce((sum, w) => sum + w.departments.length, 0);
 
                 return (
                   <React.Fragment key={wIndex}>
-                    {/* Workshop header row with average scores */}
-                    <StyledTableRow className="workshop-row">
-                      <StyledTableCell
-                        colSpan={2}
-                        className="sticky-left-0"
-                        sx={{ backgroundColor: "#fff3e0" }}
-                      >
-                        <Typography variant="subtitle1" fontWeight="bold">
-                          {workshop.workshopName}
-                        </Typography>
-                      </StyledTableCell>
-                      <StyledTableCell
-                        className="sticky-left-2"
-                        sx={{ backgroundColor: "#fff3e0" }}
-                      >
-                        {/* Ô trống để giữ alignment*/}
-                      </StyledTableCell>
-                      {reportData.phases.map((phase, phaseIndex) => {
-                        const avgScore = calculateWorkshopAverage(
-                          workshop.departments,
-                          phaseIndex
-                        );
-
-                        return (
-                          <React.Fragment key={`avg-${phaseIndex}`}>
-                            <StyledTableCell align="center">
-                              {/* Empty cell for total points deducted */}
-                            </StyledTableCell>
-                            <StyledTableCell
-                              align="center"
-                              sx={{
-                                fontWeight: "bold",
-                              }}
-                            >
-                              {typeof avgScore === "number"
-                                ? `${avgScore}%`
-                                : `${avgScore}%`}
-                            </StyledTableCell>
-                            <StyledTableCell align="center">
-                              {/* Empty cell for knockout types */}
-                            </StyledTableCell>
-                          </React.Fragment>
-                        );
-                      })}
-                      <StyledTableCell
-                        align="center"
-                        sx={{ fontWeight: "bold" }}
-                      >
-                        {typeof calculateWorkshopTotalAverage(workshop) ===
-                        "number"
-                          ? `${calculateWorkshopTotalAverage(workshop)}%`
-                          : `${calculateWorkshopTotalAverage(workshop)}%`}
-                      </StyledTableCell>
-                    </StyledTableRow>
+                    {/* Workshop header row */}
+                    <tr className="workshop-row">
+                      <td colSpan={2} className="col-group">
+                        {workshop.workshopName}
+                      </td>
+                      {/* Empty cells for workshop row */}
+                      {reportData.phases.map((phase) => (
+                        <React.Fragment key={phase.id_phase}>
+                          {ERROR_CATEGORIES.map((category) => (
+                            <td key={category} />
+                          ))}
+                          <td />
+                        </React.Fragment>
+                      ))}
+                    </tr>
 
                     {/* Department rows */}
-                    {workshop.departments.map((dept, dIndex) => {
-                      // Tính greenPhaseCount ở đây
-                      const greenPhaseCount = dept.phases.filter(
-                        (phase, index) => {
-                          const isInactive = reportData.phases[
-                            index
-                          ]?.inactiveDepartments?.includes(dept.id_department);
-                          // Chỉ đếm các đợt đang hoạt động và đạt điều kiện màu xanh
+                    {workshop.departments.map((dept, dIndex) => (
+                      <tr key={`${wIndex}-${dIndex}`}>
+                        <td className="col-stt">{startIndex + dIndex + 1}</td>
+                        <td className="col-name">{dept.name_department}</td>
+                        {reportData.phases.map((phase) => {
+                          const isInactive =
+                            phase.inactiveDepartments?.includes(
+                              dept.id_department,
+                            );
+                          const cacheKey = `${phase.id_phase}-${dept.id_department}`;
+                          const counts = errorCountsData[cacheKey] || {};
+
                           return (
-                            !isInactive &&
-                            !phase.has_red_star &&
-                            phase.scorePercentage >= 80
+                            <React.Fragment key={phase.id_phase}>
+                              {ERROR_CATEGORIES.map((category) => (
+                                <td
+                                  key={category}
+                                  className={
+                                    isInactive ? "inactive-cell" : undefined
+                                  }
+                                >
+                                  {isInactive ? "" : counts[category] || 0}
+                                </td>
+                              ))}
+                              <td
+                                className={
+                                  isInactive ? "inactive-cell" : "total-cell"
+                                }
+                              >
+                                {isInactive
+                                  ? ""
+                                  : Object.values(counts).reduce(
+                                      (sum, count) => sum + (count || 0),
+                                      0,
+                                    )}
+                              </td>
+                            </React.Fragment>
                           );
-                        }
-                      ).length;
-
-                      return (
-                        <StyledTableRow key={`${wIndex}-${dIndex}`}>
-                          <StyledTableCell
-                            align="center"
-                            className="sticky-left-0"
-                          >
-                            {startIndex + dIndex + 1}
-                          </StyledTableCell>
-                          <StyledTableCell className="sticky-left-1">
-                            {dept.name_department}
-                          </StyledTableCell>
-                          <StyledTableCell
-                            align="center"
-                            className="sticky-left-2"
-                          >
-                            {dept.max_points}
-                          </StyledTableCell>
-                          {dept.phases.map((phase, pIndex) => {
-                            const isInactive = reportData.phases[
-                              pIndex
-                            ]?.inactiveDepartments?.includes(
-                              dept.id_department
-                            );
-                            const showGreenStar =
-                              !phase.has_red_star &&
-                              phase.scorePercentage >= 80;
-
-                            return (
-                              <React.Fragment key={`${dIndex}-${pIndex}`}>
-                                <StyledTableCell
-                                  align="center"
-                                  sx={isInactive ? inactiveCellStyle : {}}
-                                >
-                                  {isInactive ? "" : phase.deductedPoints}
-                                </StyledTableCell>
-                                <StyledTableCell
-                                  align="center"
-                                  sx={{
-                                    ...(isInactive
-                                      ? inactiveCellStyle
-                                      : {
-                                          fontWeight: "bold",
-                                          backgroundColor: (theme) => {
-                                            if (
-                                              phase.has_red_star ||
-                                              phase.scorePercentage < 80
-                                            ) {
-                                              return "#ffebee";
-                                            }
-                                            return "#e8f5e9";
-                                          },
-                                          color: (theme) => {
-                                            if (
-                                              phase.has_red_star ||
-                                              phase.scorePercentage < 80
-                                            ) {
-                                              return "#FF0000";
-                                            }
-                                            return "#009900";
-                                          },
-                                          minWidth: "100px",
-                                          "& .score-container": {
-                                            display: "inline-flex",
-                                            alignItems: "center",
-                                            justifyContent: "center",
-                                          },
-                                        }),
-                                  }}
-                                >
-                                  {isInactive ? (
-                                    ""
-                                  ) : (
-                                    <Box className="score-container">
-                                      {!isInactive && (
-                                        <StarIconStyled
-                                          color={
-                                            showGreenStar
-                                              ? "#009900"
-                                              : "#FF0000"
-                                          }
-                                        />
-                                      )}
-                                      {`${phase.scorePercentage}%`}
-                                    </Box>
-                                  )}
-                                </StyledTableCell>
-                                <StyledTableCell
-                                  align="center"
-                                  sx={isInactive ? inactiveCellStyle : {}}
-                                >
-                                  {isInactive ? "" : phase.knockoutTypes}
-                                </StyledTableCell>
-                              </React.Fragment>
-                            );
-                          })}
-                          <StyledTableCell
-                            align="center"
-                            sx={{
-                              fontWeight: "bold",
-                              ...(typeof calculateDepartmentAverage(dept) ===
-                              "number"
-                                ? {
-                                    backgroundColor: (theme) => {
-                                      const avg =
-                                        calculateDepartmentAverage(dept);
-                                      const totalActivePhases =
-                                        dept.phases.filter((phase, index) => {
-                                          return !reportData.phases[
-                                            index
-                                          ]?.inactiveDepartments?.includes(
-                                            dept.id_department
-                                          );
-                                        }).length;
-
-                                      // Nếu chỉ có 1 đợt
-                                      if (totalActivePhases === 1) {
-                                        return "#e8f5e9";
-                                      }
-                                      // Nếu có 2 đợt
-                                      else if (totalActivePhases === 2) {
-                                        return greenPhaseCount >= 1 && avg >= 80
-                                          ? "#e8f5e9"
-                                          : "#ffebee";
-                                      }
-                                      // Nếu có 3 đợt
-                                      else if (totalActivePhases === 3) {
-                                        return greenPhaseCount >= 2 && avg >= 80
-                                          ? "#e8f5e9"
-                                          : "#ffebee";
-                                      }
-                                      // Nếu có 4 đợt trở lên
-                                      else {
-                                        return greenPhaseCount >= 3 && avg >= 80
-                                          ? "#e8f5e9"
-                                          : "#ffebee";
-                                      }
-                                    },
-                                    color: (theme) => {
-                                      const avg =
-                                        calculateDepartmentAverage(dept);
-                                      const totalActivePhases =
-                                        dept.phases.filter((phase, index) => {
-                                          return !reportData.phases[
-                                            index
-                                          ]?.inactiveDepartments?.includes(
-                                            dept.id_department
-                                          );
-                                        }).length;
-
-                                      // Nếu chỉ có 1 đợt
-                                      if (totalActivePhases === 1) {
-                                        return "#009900";
-                                      }
-                                      // Nếu có 2 đợt
-                                      else if (totalActivePhases === 2) {
-                                        return greenPhaseCount >= 1 && avg >= 80
-                                          ? "#009900"
-                                          : "#FF0000";
-                                      }
-                                      // Nếu có 3 đợt
-                                      else if (totalActivePhases === 3) {
-                                        return greenPhaseCount >= 2 && avg >= 80
-                                          ? "#009900"
-                                          : "#FF0000";
-                                      }
-                                      // Nếu có 4 đợt trở lên
-                                      else {
-                                        return greenPhaseCount >= 3 && avg >= 80
-                                          ? "#009900"
-                                          : "#FF0000";
-                                      }
-                                    },
-                                    minWidth: "100px",
-                                    "& .score-container": {
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      justifyContent: "center",
-                                    },
-                                  }
-                                : inactiveCellStyle),
-                            }}
-                          >
-                            {typeof calculateDepartmentAverage(dept) ===
-                            "number" ? (
-                              <Box className="score-container">
-                                <StarIconStyled
-                                  color={
-                                    // Tính số đợt hoạt động
-                                    (() => {
-                                      const totalActivePhases =
-                                        dept.phases.filter((phase, index) => {
-                                          return !reportData.phases[
-                                            index
-                                          ]?.inactiveDepartments?.includes(
-                                            dept.id_department
-                                          );
-                                        }).length;
-                                      const avg =
-                                        calculateDepartmentAverage(dept);
-
-                                      // Nếu chỉ có 1 đợt
-                                      if (totalActivePhases === 1) {
-                                        return "#009900";
-                                      }
-                                      // Nếu có 2 đợt
-                                      else if (totalActivePhases === 2) {
-                                        return greenPhaseCount >= 1 && avg >= 80
-                                          ? "#009900"
-                                          : "#FF0000";
-                                      }
-                                      // Nếu có 3 đợt
-                                      else if (totalActivePhases === 3) {
-                                        return greenPhaseCount >= 2 && avg >= 80
-                                          ? "#009900"
-                                          : "#FF0000";
-                                      }
-                                      // Nếu có 4 đợt trở lên
-                                      else {
-                                        return greenPhaseCount >= 3 && avg >= 80
-                                          ? "#009900"
-                                          : "#FF0000";
-                                      }
-                                    })()
-                                  }
-                                />
-                                {`${calculateDepartmentAverage(dept)}%`}
-                              </Box>
-                            ) : (
-                              calculateDepartmentAverage(dept)
-                            )}
-                          </StyledTableCell>
-                        </StyledTableRow>
-                      );
-                    })}
+                        })}
+                      </tr>
+                    ))}
                   </React.Fragment>
                 );
               })}
-              {/* Summary Rows */}
-              <TableRow
-                className="summary-row"
-                sx={{ backgroundColor: "#1976d3" }}
-              >
-                <StyledTableCell
-                  colSpan={2}
-                  align="center"
-                  className="sticky-left-0"
-                  sx={{
-                    backgroundColor: "#1976d3",
-                    color: "white",
-                  }}
-                >
-                  <Typography fontWeight="bold">TỔNG KẾT</Typography>
-                </StyledTableCell>
-                <StyledTableCell
-                  className="sticky-left-2"
-                  sx={{
-                    backgroundColor: "#1976d3",
-                    color: "white",
-                  }}
-                >
-                  {/* Ô trống để giữ alignment*/}
-                </StyledTableCell>
-                {reportData.phases.map((phase, index) => (
-                  <React.Fragment key={`summary-${index}`}>
-                    <StyledTableCell sx={{ color: "white" }} />
-                    <StyledTableCell
-                      align="center"
-                      sx={{ fontWeight: "bold", color: "white" }}
-                    >
-                      {typeof calculateWorkshopAverage(
-                        filteredWorkshops.flatMap((w) => w.departments),
-                        index
-                      ) === "number"
-                        ? `${calculateWorkshopAverage(
-                            filteredWorkshops.flatMap((w) => w.departments),
-                            index
-                          )}%`
-                        : `${calculateWorkshopAverage(
-                            filteredWorkshops.flatMap((w) => w.departments),
-                            index
-                          )}%`}
-                    </StyledTableCell>
-                    <StyledTableCell sx={{ color: "white" }} />
-                  </React.Fragment>
-                ))}
-                <StyledTableCell
-                  align="center"
-                  sx={{ fontWeight: "bold", color: "white" }}
-                >
-                  {typeof calculateOverallAverage() === "number"
-                    ? `${calculateOverallAverage()}%`
-                    : `${calculateOverallAverage()}%`}
-                </StyledTableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </StyledTableContainer>
+              {/* Summary Row for Error Counts */}
+              <tr className="summary-row">
+                <td colSpan={2} className="col-group">
+                  TỔNG SỐ LỖI
+                </td>
+                {reportData.phases.map((phase) => {
+                  // Calculate totals for each category in this phase
+                  const totals = Object.fromEntries(
+                    ERROR_CATEGORIES.map((category) => [category, 0]),
+                  );
 
-        {/* Bảng số lượng lỗi */}
-        <Box mt={4} ref={errorTableRef}>
-          <Typography
-            variant="h5"
-            fontWeight="bold"
-            align="center"
-            gutterBottom
-          >
-            BẢNG THỐNG KÊ SỐ LƯỢNG LỖI CỦA CÁC BỘ PHẬN
-          </Typography>
-
-          <StyledTableContainer component={Paper}>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <StyledTableCell
-                    align="center"
-                    rowSpan={2}
-                    className="sticky-top-row sticky-left-0"
-                  >
-                    STT
-                  </StyledTableCell>
-                  <StyledTableCell
-                    align="center"
-                    rowSpan={2}
-                    className="sticky-top-row sticky-left-1"
-                  >
-                    Tên bộ phận
-                  </StyledTableCell>
-                  {reportData.phases.map((phase) => (
-                    <React.Fragment key={phase.id_phase}>
-                      <StyledTableCell
-                        key={phase.id_phase}
-                        align="center"
-                        colSpan={6}
-                        className="phase-header sticky-top-row"
-                      >
-                        {phase.name_phase}
-                      </StyledTableCell>
-                      <StyledTableCell
-                        align="center"
-                        rowSpan={2}
-                        className="summary-header sticky-top-row"
-                      >
-                        Tổng lỗi bộ phận
-                      </StyledTableCell>
-                    </React.Fragment>
-                  ))}
-                </TableRow>
-                <TableRow>
-                  {reportData.phases.map((phase) => (
-                    <React.Fragment key={`headers-${phase.id_phase}`}>
-                      <StyledTableCell
-                        align="center"
-                        className="phase-header sticky-bottom-row"
-                      >
-                        An toàn lao động
-                      </StyledTableCell>
-                      <StyledTableCell
-                        align="center"
-                        className="phase-header sticky-bottom-row"
-                      >
-                        CT-PAT
-                      </StyledTableCell>
-                      <StyledTableCell
-                        align="center"
-                        className="phase-header sticky-bottom-row"
-                      >
-                        LEAN
-                      </StyledTableCell>
-                      <StyledTableCell
-                        align="center"
-                        className="phase-header sticky-bottom-row"
-                      >
-                        Phòng ngừa kim loại
-                      </StyledTableCell>
-                      <StyledTableCell
-                        align="center"
-                        className="phase-header sticky-bottom-row"
-                      >
-                        QMS
-                      </StyledTableCell>
-                      <StyledTableCell
-                        align="center"
-                        className="phase-header sticky-bottom-row"
-                      >
-                        Trật tự nội vụ
-                      </StyledTableCell>
-                    </React.Fragment>
-                  ))}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {filteredWorkshops.map((workshop, wIndex) => {
-                  const startIndex = filteredWorkshops
-                    .slice(0, wIndex)
-                    .reduce((sum, w) => sum + w.departments.length, 0);
+                  // Sum up all departments' errors for this phase
+                  filteredWorkshops.forEach((workshop) => {
+                    workshop.departments.forEach((dept) => {
+                      if (
+                        !phase.inactiveDepartments?.includes(dept.id_department)
+                      ) {
+                        const cacheKey = `${phase.id_phase}-${dept.id_department}`;
+                        const counts = errorCountsData[cacheKey] || {};
+                        Object.entries(counts).forEach(([key, value]) => {
+                          if (totals.hasOwnProperty(key)) {
+                            totals[key] += value || 0;
+                          }
+                        });
+                      }
+                    });
+                  });
 
                   return (
-                    <React.Fragment key={wIndex}>
-                      {/* Workshop header row */}
-                      <StyledTableRow className="workshop-row">
-                        <StyledTableCell
-                          colSpan={2}
-                          className="sticky-left-0"
-                          sx={{ backgroundColor: "#fff3e0" }}
-                        >
-                          <Typography variant="subtitle1" fontWeight="bold">
-                            {workshop.workshopName}
-                          </Typography>
-                        </StyledTableCell>
-                        {reportData.phases.map((phase, phaseIndex) => (
-                          <React.Fragment key={`avg-${phaseIndex}`}>
-                            <StyledTableCell align="center">
-                              {/* Empty cells for workshop row */}
-                            </StyledTableCell>
-                            <StyledTableCell align="center" />
-                            <StyledTableCell align="center" />
-                            <StyledTableCell align="center" />
-                            <StyledTableCell align="center" />
-                            <StyledTableCell align="center" />
-                            <StyledTableCell align="center" />
-                          </React.Fragment>
-                        ))}
-                      </StyledTableRow>
-
-                      {/* Department rows */}
-                      {workshop.departments.map((dept, dIndex) => (
-                        <StyledTableRow key={`${wIndex}-${dIndex}`}>
-                          <StyledTableCell
-                            align="center"
-                            className="sticky-left-0"
-                          >
-                            {startIndex + dIndex + 1}
-                          </StyledTableCell>
-                          <StyledTableCell className="sticky-left-1">
-                            {dept.name_department}
-                          </StyledTableCell>
-                          {reportData.phases.map((phase, phaseIndex) => {
-                            const isInactive =
-                              phase.inactiveDepartments?.includes(
-                                dept.id_department
-                              );
-                            const cacheKey = `${phase.id_phase}-${dept.id_department}`;
-                            const counts = errorCountsData[cacheKey] || {};
-
-                            return (
-                              <React.Fragment key={`${dIndex}-${phaseIndex}`}>
-                                <StyledTableCell
-                                  align="center"
-                                  sx={isInactive ? inactiveCellStyle : {}}
-                                >
-                                  {isInactive
-                                    ? ""
-                                    : counts["An toàn lao động"] || 0}
-                                </StyledTableCell>
-                                <StyledTableCell
-                                  align="center"
-                                  sx={isInactive ? inactiveCellStyle : {}}
-                                >
-                                  {isInactive ? "" : counts["CT-PAT"] || 0}
-                                </StyledTableCell>
-                                <StyledTableCell
-                                  align="center"
-                                  sx={isInactive ? inactiveCellStyle : {}}
-                                >
-                                  {isInactive ? "" : counts["LEAN"] || 0}
-                                </StyledTableCell>
-                                <StyledTableCell
-                                  align="center"
-                                  sx={isInactive ? inactiveCellStyle : {}}
-                                >
-                                  {isInactive
-                                    ? ""
-                                    : counts["Phòng ngừa kim loại"] || 0}
-                                </StyledTableCell>
-                                <StyledTableCell
-                                  align="center"
-                                  sx={isInactive ? inactiveCellStyle : {}}
-                                >
-                                  {isInactive ? "" : counts["QMS"] || 0}
-                                </StyledTableCell>
-                                <StyledTableCell
-                                  align="center"
-                                  sx={isInactive ? inactiveCellStyle : {}}
-                                >
-                                  {isInactive
-                                    ? ""
-                                    : counts["Trật tự nội vụ"] || 0}
-                                </StyledTableCell>
-                                <StyledTableCell
-                                  align="center"
-                                  sx={
-                                    isInactive
-                                      ? inactiveCellStyle
-                                      : {
-                                          fontWeight: "bold",
-                                          backgroundColor: "#e3f2fd",
-                                        }
-                                  }
-                                >
-                                  {isInactive
-                                    ? ""
-                                    : Object.values(counts).reduce(
-                                        (sum, count) => sum + (count || 0),
-                                        0
-                                      )}
-                                </StyledTableCell>
-                              </React.Fragment>
-                            );
-                          })}
-                        </StyledTableRow>
+                    <React.Fragment key={phase.id_phase}>
+                      {ERROR_CATEGORIES.map((category) => (
+                        <td key={category}>{totals[category]}</td>
                       ))}
+                      <td>
+                        {Object.values(totals).reduce(
+                          (sum, count) => sum + count,
+                          0,
+                        )}
+                      </td>
                     </React.Fragment>
                   );
                 })}
-                {/* Summary Row for Error Counts */}
-                <TableRow
-                  className="summary-row"
-                  sx={{ backgroundColor: "#1976d3" }}
-                >
-                  <StyledTableCell
-                    colSpan={2}
-                    align="center"
-                    className="sticky-left-0"
-                    sx={{
-                      backgroundColor: "#1976d3",
-                      color: "white",
-                    }}
-                  >
-                    <Typography fontWeight="bold">TỔNG SỐ LỖI</Typography>
-                  </StyledTableCell>
-                  {reportData.phases.map((phase, phaseIndex) => {
-                    // Calculate totals for each category in this phase
-                    const totals = {
-                      "An toàn lao động": 0,
-                      "CT-PAT": 0,
-                      LEAN: 0,
-                      "Phòng ngừa kim loại": 0,
-                      QMS: 0,
-                      "Trật tự nội vụ": 0,
-                    };
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
 
-                    // Sum up all departments' errors for this phase
-                    filteredWorkshops.forEach((workshop) => {
-                      workshop.departments.forEach((dept) => {
-                        if (
-                          !phase.inactiveDepartments?.includes(
-                            dept.id_department
-                          )
-                        ) {
-                          const cacheKey = `${phase.id_phase}-${dept.id_department}`;
-                          const counts = errorCountsData[cacheKey] || {};
-                          Object.entries(counts).forEach(([key, value]) => {
-                            if (totals.hasOwnProperty(key)) {
-                              totals[key] += value || 0;
-                            }
-                          });
-                        }
-                      });
-                    });
+      {reportData && (
+        <>
+          <div ref={scoreChartRef}>
+            <ScorePercentageChart
+              reportData={reportData}
+              selectedPhaseOption={selectedPhaseOption}
+              showOnlySIGP={showOnlySIGP}
+            />
+          </div>
 
-                    return (
-                      <React.Fragment key={`total-${phaseIndex}`}>
-                        <StyledTableCell
-                          align="center"
-                          sx={{ fontWeight: "bold", color: "white" }}
-                        >
-                          {totals["An toàn lao động"]}
-                        </StyledTableCell>
-                        <StyledTableCell
-                          align="center"
-                          sx={{ fontWeight: "bold", color: "white" }}
-                        >
-                          {totals["CT-PAT"]}
-                        </StyledTableCell>
-                        <StyledTableCell
-                          align="center"
-                          sx={{ fontWeight: "bold", color: "white" }}
-                        >
-                          {totals["LEAN"]}
-                        </StyledTableCell>
-                        <StyledTableCell
-                          align="center"
-                          sx={{ fontWeight: "bold", color: "white" }}
-                        >
-                          {totals["Phòng ngừa kim loại"]}
-                        </StyledTableCell>
-                        <StyledTableCell
-                          align="center"
-                          sx={{ fontWeight: "bold", color: "white" }}
-                        >
-                          {totals["QMS"]}
-                        </StyledTableCell>
-                        <StyledTableCell
-                          align="center"
-                          sx={{ fontWeight: "bold", color: "white" }}
-                        >
-                          {totals["Trật tự nội vụ"]}
-                        </StyledTableCell>
-                        <StyledTableCell
-                          align="center"
-                          sx={{ fontWeight: "bold", color: "white" }}
-                        >
-                          {Object.values(totals).reduce(
-                            (sum, count) => sum + count,
-                            0
-                          )}
-                        </StyledTableCell>
-                      </React.Fragment>
-                    );
-                  })}
-                </TableRow>
-              </TableBody>
-            </Table>
-          </StyledTableContainer>
-        </Box>
+          <div ref={knockoutChartRef}>
+            <KnockoutStatsChart
+              reportData={reportData}
+              selectedPhaseOption={selectedPhaseOption}
+              showOnlySIGP={showOnlySIGP}
+            />
+          </div>
 
-        {reportData && (
-          <>
-            <Box ref={scoreChartRef}>
-              <ScorePercentageChart
-                reportData={reportData}
-                selectedPhaseOption={selectedPhaseOption}
-                showOnlySIGP={showOnlySIGP}
-              />
-            </Box>
+          <div ref={workshopStatsRef}>
+            <WorkshopStatisticsChart
+              reportData={
+                showOnlySIGP
+                  ? { ...reportData, workshops: filteredWorkshops }
+                  : reportData
+              }
+              selectedPhaseOption={selectedPhaseOption}
+            />
+          </div>
 
-            <Box ref={knockoutChartRef}>
-              <KnockoutStatsChart
-                reportData={reportData}
-                selectedPhaseOption={selectedPhaseOption}
-                showOnlySIGP={showOnlySIGP}
-              />
-            </Box>
+          <div ref={topErrorsRef}>
+            <TopErrorsChart
+              month={selectedMonth}
+              year={year}
+              reportData={reportData}
+              selectedPhaseOption={selectedPhaseOption}
+              showOnlySIGP={showOnlySIGP}
+            />
+          </div>
 
-            <Box ref={workshopStatsRef}>
-              <WorkshopStatisticsChart
-                reportData={
-                  showOnlySIGP
-                    ? { ...reportData, workshops: filteredWorkshops }
-                    : reportData
-                }
-                selectedPhaseOption={selectedPhaseOption}
-              />
-            </Box>
+          <div ref={compareMonthsRef}>
+            <CompareMonthsChart
+              reportData={
+                showOnlySIGP
+                  ? { ...reportData, workshops: filteredWorkshops }
+                  : reportData
+              }
+              selectedPhaseOption={selectedPhaseOption}
+              previousMonthData={
+                showOnlySIGP && previousMonthData
+                  ? {
+                      ...previousMonthData,
+                      workshops: previousMonthData.workshops.filter(
+                        (w) => w.workshopName === "SIGP",
+                      ),
+                    }
+                  : previousMonthData
+              }
+            />
+          </div>
 
-            <Box ref={topErrorsRef}>
-              <TopErrorsChart
-                month={selectedMonth}
-                year={year}
-                reportData={reportData}
-                selectedPhaseOption={selectedPhaseOption}
-                showOnlySIGP={showOnlySIGP}
-              />
-            </Box>
+          <div ref={imagesRef}>
+            <ViolationImages
+              reportData={
+                showOnlySIGP
+                  ? { ...reportData, workshops: filteredWorkshops }
+                  : reportData
+              }
+              month={selectedMonth}
+              year={year}
+              selectedPhaseOption={selectedPhaseOption}
+              onPhaseChange={handlePhaseOptionChange}
+            />
+          </div>
+        </>
+      )}
 
-            <Box ref={compareMonthsRef}>
-              <CompareMonthsChart
-                reportData={
-                  showOnlySIGP
-                    ? { ...reportData, workshops: filteredWorkshops }
-                    : reportData
-                }
-                selectedPhaseOption={selectedPhaseOption}
-                previousMonthData={
-                  showOnlySIGP && previousMonthData
-                    ? {
-                        ...previousMonthData,
-                        workshops: previousMonthData.workshops.filter(
-                          (w) => w.workshopName === "SIGP"
-                        ),
-                      }
-                    : previousMonthData
-                }
-              />
-            </Box>
+      <NavigationBubble
+        scrollRefs={{
+          tableRef,
+          errorTableRef,
+          scoreChartRef,
+          knockoutChartRef,
+          workshopStatsRef,
+          imagesRef,
+          topErrorsRef,
+          compareMonthsRef,
+        }}
+      />
 
-            <Box ref={imagesRef}>
-              <ViolationImages
-                reportData={
-                  showOnlySIGP
-                    ? { ...reportData, workshops: filteredWorkshops }
-                    : reportData
-                }
-                month={selectedMonth}
-                year={year}
-                selectedPhaseOption={selectedPhaseOption}
-                onPhaseChange={handlePhaseOptionChange}
-              />
-            </Box>
-          </>
-        )}
-
-        <NavigationBubble
-          scrollRefs={{
-            tableRef,
-            errorTableRef,
-            scoreChartRef,
-            knockoutChartRef,
-            workshopStatsRef,
-            imagesRef,
-            topErrorsRef,
-            compareMonthsRef,
-          }}
-        />
-
-        <PhaseSelectionBubble
-          phases={reportData.phases}
-          selectedOption={selectedPhaseOption}
-          onOptionChange={handlePhaseOptionChange}
-        />
-      </Container>
-    </Box>
+      <PhaseSelectionBubble
+        phases={reportData.phases}
+        selectedOption={selectedPhaseOption}
+        onOptionChange={handlePhaseOptionChange}
+      />
+    </>
   );
 }

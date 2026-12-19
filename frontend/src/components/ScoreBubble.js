@@ -1,17 +1,24 @@
 // frontend/src/components/ScoreBubble.js
 import React, { useState, useEffect } from "react";
-import {
-  Fade,
-  Box,
-  Typography,
-  Popper,
-  Paper,
-  ClickAwayListener,
-  useTheme,
-  useMediaQuery,
-} from "@mui/material";
-import StarIcon from "@mui/icons-material/Star";
-import useScrollTrigger from "@mui/material/useScrollTrigger";
+import { Drawer, Popover } from "antd";
+import { StarFilled } from "@ant-design/icons";
+import { useIsMobile } from "../hooks/useMediaQuery";
+import { useScrolledPast } from "../hooks/useScrolledPast";
+
+const TYPE_TWO_GROUPS = [
+  { categoryId: 1, label: "ATLĐ" },
+  { categoryId: 5, label: "QMS" },
+  { categoryId: 6, label: "TTNV" },
+];
+
+const renderKnockoutGroup = (label, codes, colorClass) => (
+  <div key={label}>
+    <div className="tw-text-gray-500">Tiêu chí điểm liệt {label}:</div>
+    <div className={`tw-break-words ${colorClass}`}>
+      {codes.length > 0 ? codes.join(", ") : "Không có"}
+    </div>
+  </div>
+);
 
 const ScoreBubble = ({
   score,
@@ -27,250 +34,103 @@ const ScoreBubble = ({
   typeTwoCriteria = [],
   pnklCriteria = [],
 }) => {
-  const [anchorEl, setAnchorEl] = useState(null);
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const [open, setOpen] = useState(false);
+  const isMobile = useIsMobile();
+  const isVisible = useScrolledPast(500);
 
-  const trigger = useScrollTrigger({
-    threshold: 500,
-    disableHysteresis: true,
-  });
-
-  // Close the popper when scrolling above threshold
+  // Close the details when scrolling above threshold
   useEffect(() => {
-    if (!trigger) {
-      setAnchorEl(null);
+    if (!isVisible) {
+      setOpen(false);
     }
-  }, [trigger]);
+  }, [isVisible]);
 
-  const handleClick = (event) => {
-    if (trigger) {
-      setAnchorEl(anchorEl ? null : event.currentTarget);
-    }
-  };
-
-  const handleClickAway = () => {
-    setAnchorEl(null);
-  };
-
-  const open = Boolean(anchorEl) && trigger;
-  const id = open ? "score-popper" : undefined;
-
-  const bubbleSize = isMobile ? 60 : 80;
-
-  if (!trigger) {
+  if (!isVisible) {
     return null;
   }
 
-  return (
-    <ClickAwayListener onClickAway={handleClickAway}>
-      <Box>
-        <Fade in={trigger}>
-          <Box
-            onClick={handleClick}
-            aria-describedby={id}
-            sx={{
-              position: "fixed",
-              top: isMobile ? "16px" : "80px",
-              right: "16px",
-              backgroundColor: "white",
-              borderRadius: "50%",
-              width: bubbleSize,
-              height: bubbleSize,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              boxShadow: 3,
-              border: hasRedStar ? "2px solid #FF0000" : "1px solid #1976d2",
-              zIndex: 1000,
-              cursor: "pointer",
-              "&:hover": {
-                boxShadow: 6,
-              },
-            }}
-          >
-            <Typography
-              variant={isMobile ? "h6" : "h5"}
-              component="div"
-              sx={{
-                fontWeight: "bold",
-                color: hasRedStar
-                  ? "#FF0000"
-                  : score >= 80
-                  ? "#inherit"
-                  : "#FF0000",
-                lineHeight: 1,
-              }}
-            >
-              {score}%
-            </Typography>
-            <StarIcon
-              sx={{
-                fontSize: isMobile ? 16 : 20,
-                color: hasRedStar
-                  ? "#FF0000"
-                  : score >= 80
-                  ? "#4CAF50"
-                  : "#FF0000",
-              }}
-            />
-          </Box>
-        </Fade>
-        <Popper
-          id={id}
+  const isLow = hasRedStar || !(score >= 80);
+
+  const bubble = (
+    // Đặt dưới thanh trên cùng (56px), tránh nút về đầu trang ở góc dưới
+    <button
+      type="button"
+      aria-label={`Điểm ${score}%`}
+      onClick={isMobile ? () => setOpen(true) : undefined}
+      className="tw-fixed tw-top-[68px] tw-right-3 md:tw-top-[72px] md:tw-right-6 tw-z-[1000] tw-flex tw-flex-col tw-items-center tw-justify-center tw-w-[56px] tw-h-[56px] md:tw-w-[72px] md:tw-h-[72px] tw-p-0 tw-rounded-full tw-border-solid tw-bg-white tw-shadow-md hover:tw-shadow-lg tw-cursor-pointer"
+      style={{
+        borderWidth: hasRedStar ? 2 : 1,
+        borderColor: hasRedStar ? "#FF0000" : "#1677ff",
+      }}
+    >
+      <span
+        className="tw-text-base md:tw-text-xl tw-font-bold tw-leading-none"
+        style={{ color: isLow ? "#FF0000" : undefined }}
+      >
+        {score}%
+      </span>
+      <StarFilled
+        className="tw-mt-1"
+        style={{ fontSize: 16, color: isLow ? "#FF0000" : "#4CAF50" }}
+      />
+    </button>
+  );
+
+  // Tiêu chí điểm liệt sao đỏ không còn dùng nữa nên không liệt kê
+  const details = (
+    <div className="tw-text-sm">
+      <div className="tw-font-medium tw-mb-3">
+        Số tiêu chí không đạt: {failedCount} / {totalCriteria}
+      </div>
+      <div className="tw-font-medium tw-mb-2">
+        Danh sách các tiêu chí điểm liệt:
+      </div>
+      <div className="tw-flex tw-flex-col tw-gap-2">
+        {TYPE_TWO_GROUPS.map(({ categoryId, label }) =>
+          renderKnockoutGroup(
+            label,
+            typeTwoCriteria
+              .filter((c) => c.category === categoryId)
+              .map((c) => c.code),
+            "tw-text-orange-500"
+          )
+        )}
+        {renderKnockoutGroup("PNKL", pnklCriteria, "tw-text-red-700")}
+      </div>
+    </div>
+  );
+
+  const title = <span className="tw-text-[#1677ff]">{departmentName}</span>;
+
+  if (isMobile) {
+    return (
+      <>
+        {bubble}
+        <Drawer
+          title={title}
+          placement="bottom"
+          height="60%"
+          zIndex={1050}
           open={open}
-          anchorEl={anchorEl}
-          placement={isMobile ? "bottom" : "left"}
-          sx={{
-            zIndex: 1000,
-            ...(isMobile && {
-              position: "fixed !important",
-              left: "0 !important",
-              right: "0 !important",
-              bottom: "0 !important",
-              top: "auto !important",
-              width: "100%",
-              transform: "none !important",
-            }),
-          }}
+          onClose={() => setOpen(false)}
         >
-          <Paper
-            elevation={4}
-            sx={{
-              p: 2,
-              maxWidth: isMobile ? "none" : 400,
-              minWidth: isMobile ? "none" : 300,
-              mr: isMobile ? 0 : 2,
-              borderRadius: isMobile ? "16px 16px 0 0" : 2,
-              ...(isMobile && {
-                width: "100%",
-                maxHeight: "80vh",
-                overflow: "auto",
-                margin: 0,
-              }),
-            }}
-          >
-            <Typography
-              variant={isMobile ? "subtitle1" : "h6"}
-              component="div"
-              fontWeight="bold"
-              color="primary"
-              gutterBottom
-            >
-              {departmentName}
-            </Typography>
+          {details}
+        </Drawer>
+      </>
+    );
+  }
 
-            <Typography
-              variant="body2"
-              sx={{
-                mb: 2,
-                fontWeight: "medium",
-              }}
-            >
-              Số tiêu chí không đạt: {failedCount} / {totalCriteria}
-            </Typography>
-
-            <Typography
-              variant="subtitle2"
-              sx={{
-                color: "text.primary",
-                fontWeight: "medium",
-                mb: 1.5,
-              }}
-            >
-              Danh sách các tiêu chí điểm liệt:
-            </Typography>
-
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-              {/* Tiêu chí điểm liệt sao đỏ không còn dùng nữa */}
-              {/* <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-                <Typography
-                  variant="body2"
-                  sx={{ color: "text.secondary", fontWeight: "medium" }}
-                >
-                  Tiêu chí điểm liệt sao đỏ:
-                </Typography>
-                <Typography variant="body2" color="error.light">
-                  {redStarCriteria.length > 0
-                    ? redStarCriteria.join(", ")
-                    : "Không có"}
-                </Typography>
-              </Box> */}
-
-              {/* Tiêu chí ATLĐ */}
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-                <Typography
-                  variant="body2"
-                  sx={{ color: "text.secondary", fontWeight: "medium" }}
-                >
-                  Tiêu chí điểm liệt ATLĐ:
-                </Typography>
-                <Typography variant="body2" color="warning.main">
-                  {typeTwoCriteria.filter((c) => c.category === 1).length > 0
-                    ? typeTwoCriteria
-                        .filter((c) => c.category === 1)
-                        .map((c) => c.code)
-                        .join(", ")
-                    : "Không có"}
-                </Typography>
-              </Box>
-
-              {/* Tiêu chí QMS */}
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-                <Typography
-                  variant="body2"
-                  sx={{ color: "text.secondary", fontWeight: "medium" }}
-                >
-                  Tiêu chí điểm liệt QMS:
-                </Typography>
-                <Typography variant="body2" color="warning.main">
-                  {typeTwoCriteria.filter((c) => c.category === 5).length > 0
-                    ? typeTwoCriteria
-                        .filter((c) => c.category === 5)
-                        .map((c) => c.code)
-                        .join(", ")
-                    : "Không có"}
-                </Typography>
-              </Box>
-
-              {/* Tiêu chí TTNV */}
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-                <Typography
-                  variant="body2"
-                  sx={{ color: "text.secondary", fontWeight: "medium" }}
-                >
-                  Tiêu chí điểm liệt TTNV:
-                </Typography>
-                <Typography variant="body2" color="warning.main">
-                  {typeTwoCriteria.filter((c) => c.category === 6).length > 0
-                    ? typeTwoCriteria
-                        .filter((c) => c.category === 6)
-                        .map((c) => c.code)
-                        .join(", ")
-                    : "Không có"}
-                </Typography>
-              </Box>
-
-              {/* Tiêu chí PNKL */}
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-                <Typography
-                  variant="body2"
-                  sx={{ color: "text.secondary", fontWeight: "medium" }}
-                >
-                  Tiêu chí điểm liệt PNKL:
-                </Typography>
-                <Typography variant="body2" color="error.dark">
-                  {pnklCriteria.length > 0
-                    ? pnklCriteria.join(", ")
-                    : "Không có"}
-                </Typography>
-              </Box>
-            </Box>
-          </Paper>
-        </Popper>
-      </Box>
-    </ClickAwayListener>
+  return (
+    <Popover
+      trigger="click"
+      placement="leftTop"
+      open={open}
+      onOpenChange={setOpen}
+      title={title}
+      content={<div className="tw-w-[320px]">{details}</div>}
+    >
+      {bubble}
+    </Popover>
   );
 };
 

@@ -1,34 +1,12 @@
 // frontend/src/components/ExportToImagePDF.js
 import React, { useState, useEffect } from "react";
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogActions,
-  CircularProgress,
-  FormControl,
-  FormLabel,
-  FormGroup,
-  FormControlLabel,
-  Checkbox,
-  Typography,
-  Box,
-  Divider,
-  Paper,
-  Grid,
-  styled,
-} from "@mui/material";
-import CollectionsIcon from "@mui/icons-material/Collections";
-import StarIcon from "@mui/icons-material/Star";
+import { Button, Checkbox, Modal } from "antd";
+import { PictureOutlined, StarFilled } from "@ant-design/icons";
 import logoVLH from "../assets/logo_vlh.jpg";
 
-const StarIconStyled = styled(StarIcon)(({ color }) => ({
-  fontSize: "14px",
-  verticalAlign: "middle",
-  marginLeft: "4px",
-  color: color,
-}));
+const StarIcon = ({ color }) => (
+  <StarFilled style={{ fontSize: 14, marginLeft: 4, color }} />
+);
 
 const ExportToImagePDF = ({
   reportData,
@@ -1260,274 +1238,166 @@ const ExportToImagePDF = ({
   return (
     <>
       <Button
-        variant="contained"
-        color="secondary"
+        type="primary"
         onClick={handleExportClick}
         disabled={isExporting}
-        startIcon={<CollectionsIcon />}
-        sx={{
-          backgroundColor: "#1E90FF",
-          "&:hover": {
-            backgroundColor: "#1A78D6",
-          },
-          "&.Mui-disabled": {
-            backgroundColor: "#1E90FF",
-            opacity: 0.7,
-          },
-        }}
+        icon={<PictureOutlined />}
       >
-        {isExporting ? "Đang xuất PDF hình ảnh..." : "Xuất PDF Hình Ảnh"}
+        {isExporting ? "Đang xuất PDF hình ảnh..." : "Xuất PDF hình ảnh"}
       </Button>
 
-      <Dialog
+      <Modal
         open={isDialogOpen}
-        onClose={handleDialogClose}
-        maxWidth="lg"
-        fullWidth
+        onCancel={handleDialogClose}
+        title="Tùy chọn xuất PDF hình ảnh vi phạm/khắc phục"
+        width={1200}
+        centered
+        zIndex={1050}
+        styles={{
+          body: { maxHeight: "calc(100vh - 180px)", overflowY: "auto" },
+        }}
+        footer={
+          <Button
+            type="primary"
+            onClick={handleExportPDF}
+            loading={isExporting}
+            disabled={isExporting || !isExportEnabled()}
+          >
+            {isExporting ? "Đang xuất PDF hình ảnh..." : "Xuất PDF hình ảnh"}
+          </Button>
+        }
       >
-        <DialogTitle>Tùy chọn xuất PDF hình ảnh vi phạm/khắc phục</DialogTitle>
-        <DialogContent>
-          <Box sx={{ mt: 2 }}>
-            {/* Export Instructions */}
-            <Box
-              sx={{
-                mb: 3,
-                p: 2,
-                borderRadius: 1,
-                border: "1px solid",
-                borderColor: "info.main",
-              }}
-            >
-              <Typography
-                variant="body2"
-                color="info.dark"
-                sx={{ fontWeight: "medium" }}
-              >
-                <strong>Hướng dẫn:</strong> Chọn ít nhất một đợt kiểm tra và một
-                xưởng/bộ phận để xuất PDF hình ảnh vi phạm/khắc phục. Khi chọn
-                bộ phận lớn, tất cả bộ phận con trong đó sẽ được tự động chọn.
-              </Typography>
-            </Box>
+        <div className="tw-flex tw-flex-col tw-gap-4 tw-py-2">
+          {/* Export Instructions */}
+          <div className="tw-p-3 tw-rounded tw-border tw-border-solid tw-border-blue-200 tw-bg-blue-50">
+            <strong>Hướng dẫn:</strong> Chọn ít nhất một đợt kiểm tra và một
+            xưởng/bộ phận để xuất PDF hình ảnh vi phạm/khắc phục. Khi chọn bộ
+            phận lớn, tất cả bộ phận con trong đó sẽ được tự động chọn.
+          </div>
 
-            {/* Page Orientation Selection */}
-            <Box
-              sx={{
-                mb: 3,
-                p: 2,
-                borderRadius: 1,
-                border: "1px solid",
-                borderColor: "info.main",
-              }}
-            >
-              <Grid size={12}>
-                <FormControl component="fieldset">
-                  <FormLabel
-                    component="legend"
-                    sx={{ mb: 1, fontWeight: "bold", color: "info.main" }}
-                  >
-                    Định hướng trang:
-                  </FormLabel>
-                  <FormGroup row>
-                    <FormControlLabel
-                      control={
-                        <Checkbox
-                          checked={orientation === "portrait"}
-                          onChange={() => handleOrientationChange("portrait")}
-                        />
-                      }
-                      label="Dọc (Portrait)"
-                    />
-                    <FormControlLabel
-                      control={
-                        <Checkbox
-                          checked={orientation === "landscape"}
-                          onChange={() => handleOrientationChange("landscape")}
-                        />
-                      }
-                      label="Ngang (Landscape)"
-                    />
-                  </FormGroup>
-                  <Typography
-                    variant="body1"
-                    color="text.secondary"
-                    sx={{ mt: 1 }}
-                    fontStyle={"italic"}
-                  >
-                    {orientation === "landscape"
-                      ? "Định hướng ngang - Tối ưu cho nhiều ảnh (3 cột), kích thước ảnh nhỏ hơn"
-                      : "Định hướng dọc - Tối ưu cho ít ảnh (2 cột), kích thước ảnh lớn hơn"}
-                  </Typography>
-                </FormControl>
-              </Grid>
-            </Box>
-
-            {/* Phase Selection */}
-            <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
-              <Box
-                sx={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  mb: 2,
-                }}
+          {/* Page Orientation Selection */}
+          <div className="tw-p-3 tw-rounded tw-border tw-border-solid tw-border-gray-200">
+            <div className="tw-font-semibold tw-mb-2">Định hướng trang:</div>
+            <div className="tw-flex tw-flex-wrap tw-gap-x-6 tw-gap-y-2">
+              <Checkbox
+                checked={orientation === "portrait"}
+                onChange={() => handleOrientationChange("portrait")}
               >
-                <FormLabel component="legend" sx={{ fontWeight: "bold" }}>
-                  Chọn đợt kiểm tra
-                </FormLabel>
-                <Box sx={{ display: "flex", gap: 1 }}>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="primary"
-                    onClick={handleSelectAllPhases}
-                    disabled={
-                      selectedPhases.length === reportData?.phases?.length
+                Dọc (Portrait)
+              </Checkbox>
+              <Checkbox
+                checked={orientation === "landscape"}
+                onChange={() => handleOrientationChange("landscape")}
+              >
+                Ngang (Landscape)
+              </Checkbox>
+            </div>
+            <div className="tw-mt-2 tw-italic tw-text-gray-500">
+              {orientation === "landscape"
+                ? "Định hướng ngang - Tối ưu cho nhiều ảnh (3 cột), kích thước ảnh nhỏ hơn"
+                : "Định hướng dọc - Tối ưu cho ít ảnh (2 cột), kích thước ảnh lớn hơn"}
+            </div>
+          </div>
+
+          {/* Phase Selection */}
+          <div className="tw-p-3 tw-rounded tw-border tw-border-solid tw-border-gray-200">
+            <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-2 tw-mb-3">
+              <span className="tw-font-semibold">Chọn đợt kiểm tra</span>
+              <div className="tw-flex tw-gap-2">
+                <Button
+                  size="small"
+                  onClick={handleSelectAllPhases}
+                  disabled={
+                    selectedPhases.length === reportData?.phases?.length
+                  }
+                >
+                  Chọn tất cả
+                </Button>
+                <Button
+                  size="small"
+                  danger
+                  onClick={handleClearAllPhases}
+                  disabled={selectedPhases.length === 0}
+                >
+                  Bỏ chọn tất cả
+                </Button>
+              </div>
+            </div>
+            <div className="tw-grid tw-grid-cols-1 sm:tw-grid-cols-2 md:tw-grid-cols-4 tw-gap-2">
+              {reportData?.phases?.map((phase) => (
+                <Checkbox
+                  key={phase.id_phase}
+                  checked={selectedPhases.includes(phase.name_phase)}
+                  onChange={() => handlePhaseChange(phase.name_phase)}
+                >
+                  {phase.name_phase}
+                </Checkbox>
+              ))}
+            </div>
+
+            {/* Star Filter Options */}
+            {selectedPhases.length > 0 && (
+              <div className="tw-mt-3 tw-p-3 tw-rounded tw-bg-gray-50">
+                <div className="tw-font-semibold tw-mb-2">
+                  Lọc theo màu sao:
+                </div>
+                <div className="tw-grid tw-grid-cols-1 sm:tw-grid-cols-2 tw-gap-2">
+                  <Checkbox
+                    checked={filterGreenStarOnly}
+                    onChange={(e) =>
+                      handleGreenStarFilterChange(e.target.checked)
                     }
                   >
-                    Chọn tất cả
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="error"
-                    onClick={handleClearAllPhases}
-                    disabled={selectedPhases.length === 0}
-                  >
-                    Bỏ chọn tất cả
-                  </Button>
-                </Box>
-              </Box>
-              <FormControl component="fieldset" fullWidth>
-                <FormGroup>
-                  <Grid container spacing={2}>
-                    {reportData?.phases?.map((phase) => (
-                      <Grid
-                        size={{ xs: 12, sm: 6, md: 3 }}
-                        key={phase.id_phase}
-                      >
-                        <FormControlLabel
-                          control={
-                            <Checkbox
-                              checked={selectedPhases.includes(
-                                phase.name_phase
-                              )}
-                              onChange={() =>
-                                handlePhaseChange(phase.name_phase)
-                              }
-                              color="primary"
-                            />
-                          }
-                          label={phase.name_phase}
-                        />
-                      </Grid>
-                    ))}
-                  </Grid>
-                </FormGroup>
-              </FormControl>
-
-              {/* Star Filter Options */}
-              {selectedPhases.length > 0 && (
-                <Box sx={{ mt: 2, p: 2, bgcolor: "grey.50", borderRadius: 1 }}>
-                  <Typography
-                    variant="subtitle2"
-                    sx={{ mb: 1, fontWeight: "bold" }}
-                  >
-                    Lọc theo màu sao:
-                  </Typography>
-                  <Grid container spacing={2}>
-                    <Grid size={{ xs: 12, sm: 6 }}>
-                      <FormControlLabel
-                        control={
-                          <Checkbox
-                            checked={filterGreenStarOnly}
-                            onChange={(e) =>
-                              handleGreenStarFilterChange(e.target.checked)
-                            }
-                            color="success"
-                          />
-                        }
-                        label={
-                          <Box sx={{ display: "flex", alignItems: "center" }}>
-                            <StarIconStyled color="#009900" />
-                            <Typography variant="body2" sx={{ ml: 0.5 }}>
-                              Chỉ chọn bộ phận có sao xanh
-                            </Typography>
-                          </Box>
-                        }
-                      />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 6 }}>
-                      <FormControlLabel
-                        control={
-                          <Checkbox
-                            checked={filterRedStarOnly}
-                            onChange={(e) =>
-                              handleRedStarFilterChange(e.target.checked)
-                            }
-                            color="error"
-                          />
-                        }
-                        label={
-                          <Box sx={{ display: "flex", alignItems: "center" }}>
-                            <StarIconStyled color="#FF0000" />
-                            <Typography variant="body2" sx={{ ml: 0.5 }}>
-                              Chỉ chọn bộ phận có sao đỏ
-                            </Typography>
-                          </Box>
-                        }
-                      />
-                    </Grid>
-                  </Grid>
-                </Box>
-              )}
-            </Paper>
-
-            <Divider sx={{ my: 2 }} />
-
-            {/* Workshop and Department Selection */}
-            <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
-              <Box
-                sx={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  mb: 3,
-                }}
-              >
-                <FormLabel component="legend" sx={{ fontWeight: "bold" }}>
-                  Chọn xưởng/phòng ban và bộ phận
-                </FormLabel>
-                <Box sx={{ display: "flex", gap: 1 }}>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="primary"
-                    onClick={handleSelectAllWorkshops}
-                    disabled={
-                      selectedPhases.length === 0 || // Disable if no phases selected
-                      selectedWorkshops.length ===
-                        availableWorkshops.filter((workshop) =>
-                          workshopHasDataForPhases(workshop, selectedPhases)
-                        ).length
+                    <StarIcon color="#009900" /> Chỉ chọn bộ phận có sao xanh
+                  </Checkbox>
+                  <Checkbox
+                    checked={filterRedStarOnly}
+                    onChange={(e) =>
+                      handleRedStarFilterChange(e.target.checked)
                     }
                   >
-                    Chọn tất cả
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="error"
-                    onClick={handleClearAllWorkshops}
-                    disabled={
-                      selectedWorkshops.length === 0 &&
-                      selectedDepartments.length === 0
-                    }
-                  >
-                    Bỏ chọn tất cả
-                  </Button>
-                </Box>
-              </Box>
+                    <StarIcon color="#FF0000" /> Chỉ chọn bộ phận có sao đỏ
+                  </Checkbox>
+                </div>
+              </div>
+            )}
+          </div>
 
+          {/* Workshop and Department Selection */}
+          <div className="tw-p-3 tw-rounded tw-border tw-border-solid tw-border-gray-200">
+            <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-2 tw-mb-3">
+              <span className="tw-font-semibold">
+                Chọn xưởng/phòng ban và bộ phận
+              </span>
+              <div className="tw-flex tw-gap-2">
+                <Button
+                  size="small"
+                  onClick={handleSelectAllWorkshops}
+                  disabled={
+                    selectedPhases.length === 0 || // Disable if no phases selected
+                    selectedWorkshops.length ===
+                      availableWorkshops.filter((workshop) =>
+                        workshopHasDataForPhases(workshop, selectedPhases)
+                      ).length
+                  }
+                >
+                  Chọn tất cả
+                </Button>
+                <Button
+                  size="small"
+                  danger
+                  onClick={handleClearAllWorkshops}
+                  disabled={
+                    selectedWorkshops.length === 0 &&
+                    selectedDepartments.length === 0
+                  }
+                >
+                  Bỏ chọn tất cả
+                </Button>
+              </div>
+            </div>
+
+            <div className="tw-flex tw-flex-col tw-gap-3">
               {availableWorkshops.map((workshop) => {
                 const workshopHasData = workshopHasDataForPhases(
                   workshop,
@@ -1535,339 +1405,192 @@ const ExportToImagePDF = ({
                 );
 
                 return (
-                  <Box
+                  <div
                     key={workshop.workshopName}
-                    sx={{
-                      mb: 3,
-                      border: "1px solid #e0e0e0",
-                      borderRadius: 2,
-                      p: 2,
-                      opacity: workshopHasData ? 1 : 0.5,
-                    }}
+                    className="tw-p-3 tw-rounded tw-border tw-border-solid tw-border-gray-200"
+                    style={{ opacity: workshopHasData ? 1 : 0.5 }}
                   >
                     {/* Workshop Header */}
-                    <Box
-                      sx={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        mb: 2,
-                        p: 1.5,
-                        borderRadius: 1,
-                      }}
+                    <Checkbox
+                      className="tw-mb-2"
+                      checked={selectedWorkshops.includes(
+                        workshop.workshopName
+                      )}
+                      onChange={() =>
+                        handleWorkshopChange(workshop.workshopName)
+                      }
+                      disabled={!workshopHasData}
                     >
-                      <FormControlLabel
-                        control={
-                          <Checkbox
-                            checked={selectedWorkshops.includes(
-                              workshop.workshopName
-                            )}
-                            onChange={() =>
-                              handleWorkshopChange(workshop.workshopName)
-                            }
-                            disabled={!workshopHasData}
-                            color="primary"
-                            sx={{ fontWeight: "bold" }}
-                          />
-                        }
-                        label={
-                          <Typography
-                            variant="subtitle1"
-                            sx={{
-                              fontWeight: "bold",
-                              color: workshopHasData
-                                ? "primary.dark"
-                                : "text.disabled",
-                            }}
-                          >
-                            {workshop.workshopName}
-                            {!workshopHasData && " (Không có dữ liệu)"}
-                          </Typography>
-                        }
-                      />
-                    </Box>
+                      <span className="tw-font-semibold">
+                        {workshop.workshopName}
+                        {!workshopHasData && " (Không có dữ liệu)"}
+                      </span>
+                    </Checkbox>
 
                     {/* Departments */}
-                    <FormGroup>
-                      <Grid container spacing={1} sx={{ pl: 2 }}>
-                        {workshop.departments.map((dept) => {
-                          const deptHasData = departmentHasDataForPhases(
-                            workshop.workshopName,
-                            dept.name_department,
-                            selectedPhases
-                          );
+                    <div className="tw-grid tw-grid-cols-1 sm:tw-grid-cols-2 md:tw-grid-cols-4 tw-gap-2 tw-pl-4">
+                      {workshop.departments.map((dept) => {
+                        const deptHasData = departmentHasDataForPhases(
+                          workshop.workshopName,
+                          dept.name_department,
+                          selectedPhases
+                        );
 
-                          // Find department data from reportData for star colors
-                          const deptData = findDepartmentData(
-                            dept.id_department
-                          );
+                        // Find department data from reportData for star colors
+                        const deptData = findDepartmentData(dept.id_department);
 
-                          return (
-                            <Grid
-                              size={{ xs: 12, sm: 6, md: 3 }}
-                              key={dept.id_department}
-                            >
-                              <FormControlLabel
-                                control={
-                                  <Checkbox
-                                    checked={selectedDepartments.includes(
-                                      dept.id_department
-                                    )}
-                                    onChange={() =>
-                                      handleDepartmentChange(dept.id_department)
-                                    }
-                                    disabled={!deptHasData}
-                                    color="secondary"
-                                    size="small"
-                                  />
-                                }
-                                label={
-                                  <Typography
-                                    variant="body2"
-                                    sx={{
-                                      color: deptHasData
-                                        ? "text.primary"
-                                        : "text.disabled",
-                                    }}
-                                  >
-                                    {dept.name_department}
-                                    {!deptHasData && " (Không có dữ liệu)"}
-                                    {deptHasData &&
-                                      selectedPhases.length > 0 &&
-                                      deptData && (
-                                        <span style={{ marginLeft: "4px" }}>
-                                          (
-                                          {getDepartmentStarColors(
-                                            deptData,
-                                            selectedPhases
-                                          ).map((star, index) => (
-                                            <span
-                                              key={index}
-                                              style={{
-                                                marginRight: "4px",
-                                                display: "inline-flex",
-                                                alignItems: "center",
-                                              }}
-                                            >
-                                              <span
-                                                style={{
-                                                  fontSize: "14px",
-                                                }}
-                                              >
-                                                {star.phaseNumber}
-                                              </span>
-                                              <StarIconStyled
-                                                color={star.color}
-                                              />
-                                            </span>
-                                          ))}
-                                          )
-                                        </span>
-                                      )}
-                                  </Typography>
-                                }
-                              />
-                            </Grid>
-                          );
-                        })}
-                      </Grid>
-                    </FormGroup>
-                  </Box>
+                        return (
+                          <Checkbox
+                            key={dept.id_department}
+                            checked={selectedDepartments.includes(
+                              dept.id_department
+                            )}
+                            onChange={() =>
+                              handleDepartmentChange(dept.id_department)
+                            }
+                            disabled={!deptHasData}
+                          >
+                            {dept.name_department}
+                            {!deptHasData && " (Không có dữ liệu)"}
+                            {deptHasData &&
+                              selectedPhases.length > 0 &&
+                              deptData && (
+                                <span className="tw-ml-1">
+                                  (
+                                  {getDepartmentStarColors(
+                                    deptData,
+                                    selectedPhases
+                                  ).map((star, index) => (
+                                    <span
+                                      key={index}
+                                      className="tw-inline-flex tw-items-center tw-mr-1 tw-text-sm"
+                                    >
+                                      {star.phaseNumber}
+                                      <StarIcon color={star.color} />
+                                    </span>
+                                  ))}
+                                  )
+                                </span>
+                              )}
+                          </Checkbox>
+                        );
+                      })}
+                    </div>
+                  </div>
                 );
               })}
-            </Paper>
+            </div>
+          </div>
 
-            {/* Selected Items Summary */}
-            {(selectedPhases.length > 0 ||
-              selectedWorkshops.length > 0 ||
-              selectedDepartments.length > 0) && (
-              <Paper
-                elevation={1}
-                sx={{
-                  p: 2,
-                  mb: 3,
-                  borderRadius: 1,
-                  border: "1px solid",
-                  borderColor: "success.light",
-                }}
-              >
-                <Typography
-                  variant="subtitle2"
-                  sx={{ fontWeight: "bold", mb: 1, color: "success.dark" }}
-                >
-                  Đã chọn:
-                </Typography>
+          {/* Selected Items Summary */}
+          {(selectedPhases.length > 0 ||
+            selectedWorkshops.length > 0 ||
+            selectedDepartments.length > 0) && (
+            <div className="tw-flex tw-flex-col tw-gap-1 tw-p-3 tw-rounded tw-border tw-border-solid tw-border-green-300">
+              <div className="tw-font-semibold tw-text-green-700">Đã chọn:</div>
 
-                {/* Page Orientation Info */}
-                <Typography variant="body2" sx={{ mb: 1 }}>
-                  <strong>Định hướng trang:</strong>{" "}
+              {/* Page Orientation Info */}
+              <div>
+                <strong>Định hướng trang:</strong>{" "}
+                {orientation === "landscape"
+                  ? "Ngang (Landscape)"
+                  : "Dọc (Portrait)"}
+                <span className="tw-ml-2 tw-italic tw-text-gray-500 tw-text-xs">
+                  (
                   {orientation === "landscape"
-                    ? "Ngang (Landscape)"
-                    : "Dọc (Portrait)"}
-                  <span
-                    style={{
-                      marginLeft: "8px",
-                      fontStyle: "italic",
-                      color: "#666",
-                      fontSize: "0.8rem",
-                    }}
-                  >
-                    (
-                    {orientation === "landscape"
-                      ? "3 cột ảnh, kích thước nhỏ hơn"
-                      : "2 cột ảnh, kích thước lớn hơn"}
+                    ? "3 cột ảnh, kích thước nhỏ hơn"
+                    : "2 cột ảnh, kích thước lớn hơn"}
+                  )
+                </span>
+              </div>
+
+              {selectedPhases.length > 0 && (
+                <div>
+                  <strong>Đợt kiểm tra:</strong>{" "}
+                  {reportData?.phases
+                    ?.filter((phase) =>
+                      selectedPhases.includes(phase.name_phase)
                     )
-                  </span>
-                </Typography>
-
-                {selectedPhases.length > 0 && (
-                  <Typography variant="body2" sx={{ mb: 1 }}>
-                    <strong>Đợt kiểm tra:</strong>{" "}
-                    {reportData?.phases
-                      ?.filter((phase) =>
-                        selectedPhases.includes(phase.name_phase)
-                      )
-                      .map((phase) => phase.name_phase)
-                      .join(", ") || ""}
-                  </Typography>
-                )}
-
-                {/* Star Filter Info */}
-                {(filterGreenStarOnly || filterRedStarOnly) && (
-                  <Box sx={{ mb: 1, display: "flex", alignItems: "center" }}>
-                    <Typography variant="body2" component="span">
-                      <strong>Lọc theo sao:</strong>
-                    </Typography>
-                    <Box sx={{ ml: 1, display: "flex", alignItems: "center" }}>
-                      {filterGreenStarOnly && (
-                        <>
-                          <StarIconStyled color="#009900" />
-                          <Typography
-                            variant="body2"
-                            component="span"
-                            sx={{ ml: 0.5 }}
-                          >
-                            Chỉ sao xanh
-                          </Typography>
-                        </>
-                      )}
-                      {filterRedStarOnly && (
-                        <>
-                          <StarIconStyled color="#FF0000" />
-                          <Typography
-                            variant="body2"
-                            component="span"
-                            sx={{ ml: 0.5 }}
-                          >
-                            Chỉ sao đỏ
-                          </Typography>
-                        </>
-                      )}
-                    </Box>
-                  </Box>
-                )}
-
-                {selectedWorkshops.length > 0 && (
-                  <Typography variant="body2" sx={{ mb: 1 }}>
-                    <strong>Xưởng/Phòng ban:</strong>{" "}
-                    {reportData?.workshops
-                      ?.filter((workshop) =>
-                        selectedWorkshops.includes(workshop.workshopName)
-                      )
-                      .map((workshop) => workshop.workshopName)
-                      .join(", ") || ""}
-                  </Typography>
-                )}
-                {selectedDepartments.length > 0 && (
-                  <Typography variant="body2">
-                    <strong>Bộ phận:</strong> {selectedDepartments.length} bộ
-                    phận được chọn (
-                    {availableDepartments
-                      .filter((dept) =>
-                        selectedDepartments.includes(dept.id_department)
-                      )
-                      .map((dept) => dept.name_department)
-                      .join(", ")}
-                    )
-                    {(filterGreenStarOnly || filterRedStarOnly) &&
-                      Object.keys(starFilterMapping).length > 0 && (
-                        <span
-                          style={{
-                            marginLeft: "8px",
-                            fontStyle: "italic",
-                            color: "#666",
-                            fontSize: "0.875rem",
-                          }}
-                        >
-                          (chỉ xuất đợt có sao tương ứng)
-                        </span>
-                      )}
-                  </Typography>
-                )}
-              </Paper>
-            )}
-
-            {/* Export Button */}
-            <Button
-              fullWidth
-              variant="contained"
-              onClick={handleExportPDF}
-              disabled={isExporting || !isExportEnabled()}
-              size="large"
-              sx={{
-                textTransform: "none",
-                fontWeight: "bold",
-                position: "relative",
-                py: 1.5,
-                "& .MuiCircularProgress-root": {
-                  position: "absolute",
-                  right: 10,
-                },
-              }}
-            >
-              {isExporting ? (
-                <>
-                  <span style={{ marginRight: "24px" }}>
-                    Đang xuất PDF hình ảnh...
-                  </span>
-                  <CircularProgress size={20} />
-                </>
-              ) : (
-                "Xuất PDF hình ảnh"
+                    .map((phase) => phase.name_phase)
+                    .join(", ") || ""}
+                </div>
               )}
-            </Button>
-          </Box>
-        </DialogContent>
-      </Dialog>
+
+              {/* Star Filter Info */}
+              {(filterGreenStarOnly || filterRedStarOnly) && (
+                <div>
+                  <strong>Lọc theo sao:</strong>
+                  {filterGreenStarOnly && (
+                    <>
+                      <StarIcon color="#009900" /> Chỉ sao xanh
+                    </>
+                  )}
+                  {filterRedStarOnly && (
+                    <>
+                      <StarIcon color="#FF0000" /> Chỉ sao đỏ
+                    </>
+                  )}
+                </div>
+              )}
+
+              {selectedWorkshops.length > 0 && (
+                <div>
+                  <strong>Xưởng/Phòng ban:</strong>{" "}
+                  {reportData?.workshops
+                    ?.filter((workshop) =>
+                      selectedWorkshops.includes(workshop.workshopName)
+                    )
+                    .map((workshop) => workshop.workshopName)
+                    .join(", ") || ""}
+                </div>
+              )}
+              {selectedDepartments.length > 0 && (
+                <div>
+                  <strong>Bộ phận:</strong> {selectedDepartments.length} bộ phận
+                  được chọn (
+                  {availableDepartments
+                    .filter((dept) =>
+                      selectedDepartments.includes(dept.id_department)
+                    )
+                    .map((dept) => dept.name_department)
+                    .join(", ")}
+                  )
+                  {(filterGreenStarOnly || filterRedStarOnly) &&
+                    Object.keys(starFilterMapping).length > 0 && (
+                      <span className="tw-ml-2 tw-italic tw-text-gray-500 tw-text-sm">
+                        (chỉ xuất đợt có sao tương ứng)
+                      </span>
+                    )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </Modal>
 
       {/* Error Dialog */}
-      <Dialog
+      <Modal
         open={errorDialog.open}
-        onClose={() => setErrorDialog({ open: false, title: "", message: "" })}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle sx={{ color: "error.main", fontWeight: "bold" }}>
-          {errorDialog.title}
-        </DialogTitle>
-        <DialogContent>
-          <Typography variant="body1" sx={{ mt: 1 }}>
-            {errorDialog.message}
-          </Typography>
-        </DialogContent>
-        <DialogActions>
+        onCancel={() =>
+          setErrorDialog({ open: false, title: "", message: "" })
+        }
+        title={<span className="tw-text-red-500">{errorDialog.title}</span>}
+        width={600}
+        zIndex={1060}
+        footer={
           <Button
+            type="primary"
+            autoFocus
             onClick={() =>
               setErrorDialog({ open: false, title: "", message: "" })
             }
-            variant="contained"
-            color="primary"
-            autoFocus
           >
             Đóng
           </Button>
-        </DialogActions>
-      </Dialog>
+        }
+      >
+        {errorDialog.message}
+      </Modal>
     </>
   );
 };

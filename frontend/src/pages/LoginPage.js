@@ -1,48 +1,31 @@
 // frontend/src/pages/LoginPage.js
-import React, { useState, useEffect } from "react";
-import {
-  Container,
-  TextField,
-  Button,
-  Box,
-  Typography,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
-  useTheme,
-  useMediaQuery,
-  IconButton,
-  InputAdornment,
-  FormHelperText,
-} from "@mui/material";
-import { Visibility, VisibilityOff } from "@mui/icons-material";
-import { useNavigate } from "react-router-dom";
-import Header from "../components/Header";
-import logoImage from "../assets/logo_ksnb.png";
+import React, { useEffect, useState } from "react";
+import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import logo from "../assets/logo_cty.png";
+import logoKsnb from "../assets/logo_ksnb.png";
 import API_URL from "../data/api";
+import { getSession, saveSession } from "../utils/session";
 
 const LoginPage = () => {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [openError, setOpenError] = useState(false);
+  const [searchParams] = useSearchParams();
+  const [error, setError] = useState(
+    searchParams.has("expired")
+      ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+      : ""
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
-  const [formErrors, setFormErrors] = useState({
-    username: false,
-    password: false,
-  });
-
   const navigate = useNavigate();
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
   // Check for CapsLock
   useEffect(() => {
     const handleCapsLock = (event) => {
-      setCapsLockOn(event.getModifierState("CapsLock"));
+      // Trình duyệt tự điền mật khẩu có thể bắn keydown không có getModifierState
+      setCapsLockOn(Boolean(event.getModifierState?.("CapsLock")));
     };
 
     window.addEventListener("keydown", handleCapsLock);
@@ -54,208 +37,207 @@ const LoginPage = () => {
     };
   }, []);
 
-  const validateForm = () => {
-    const errors = {
-      username: !username.trim(),
-      password: !password.trim(),
-    };
-    setFormErrors(errors);
-    return !errors.username && !errors.password;
-  };
-
-  const handleClickShowPassword = () => {
-    setShowPassword(!showPassword);
-  };
-
-  const handleMouseDownPassword = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-  };
-
-  const handleLogin = async () => {
-    if (!validateForm()) {
+    if (!username.trim() || !password) {
+      setError("Vui lòng nhập mã nhân viên và mật khẩu.");
       return;
     }
 
+    setError("");
     setIsLoading(true);
     try {
       const response = await fetch(`${API_URL}/login`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ username, password }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username.trim(), password }),
       });
+      const result = await response.json();
 
-      const data = await response.json();
-
-      if (data.success) {
-        // Login successful
-        localStorage.setItem("user", JSON.stringify(data.user)); // Save user data to localStorage
-        navigate("/", { state: { user: data.user } });
+      if (result.success) {
+        saveSession(result.data);
+        navigate("/", { replace: true });
       } else {
-        // Login failed
-        setOpenError(true);
+        setError(result.message || "Đăng nhập thất bại. Vui lòng thử lại.");
       }
-    } catch (error) {
-      console.error("Login error:", error);
-      setOpenError(true);
+    } catch (err) {
+      console.error("Login error:", err);
+      setError("Không kết nối được máy chủ. Vui lòng thử lại sau.");
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleKeyPress = (event) => {
-    if (event.key === "Enter") {
-      handleLogin();
-    }
-  };
-
-  const handleCloseError = () => {
-    setOpenError(false);
-  };
+  if (getSession()) return <Navigate to="/" replace />;
 
   return (
-    <Box sx={{ flexGrow: 1 }}>
-      <Header />
-      <Container
-        component="main"
-        maxWidth="xs"
-        sx={{
-          px: { xs: 2, sm: 0 },
-        }}
-      >
-        <Box
-          sx={{
-            marginTop: { xs: 4, sm: 8 },
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-          }}
-        >
-          <Box
-            component="img"
-            src={logoImage}
-            alt="Logo"
-            sx={{
-              width: { xs: 150, sm: 200 },
-              height: { xs: 150, sm: 200 },
-              mb: { xs: 1, sm: 2 },
-            }}
-          />
-          <Typography
-            component="h1"
-            variant={isMobile ? "h6" : "h5"}
-            fontWeight="bold"
-            textTransform="uppercase"
-            textAlign="center"
-          >
-            kiểm soát nội bộ
-          </Typography>
-          <Box
-            component="form"
-            noValidate
-            sx={{
-              mt: { xs: 2, sm: 3 },
-              width: "100%",
-            }}
-          >
-            <TextField
-              margin="normal"
-              required
-              fullWidth
-              id="username"
-              label="Tên đăng nhập"
-              name="username"
-              autoComplete="username"
-              autoFocus
-              value={username}
-              onChange={(e) => {
-                setUsername(e.target.value);
-                setFormErrors((prev) => ({ ...prev, username: false }));
-              }}
-              onKeyPress={handleKeyPress}
-              size={isMobile ? "small" : "medium"}
-              error={formErrors.username}
-              helperText={formErrors.username && "Vui lòng nhập tên đăng nhập"}
-            />
-            <TextField
-              margin="normal"
-              required
-              fullWidth
-              name="password"
-              label="Mật khẩu"
-              type={showPassword ? "text" : "password"}
-              id="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setFormErrors((prev) => ({ ...prev, password: false }));
-              }}
-              onKeyPress={handleKeyPress}
-              size={isMobile ? "small" : "medium"}
-              error={formErrors.password}
-              helperText={formErrors.password && "Vui lòng nhập mật khẩu"}
-              InputProps={{
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton
-                      aria-label="toggle password visibility"
-                      onClick={handleClickShowPassword}
-                      onMouseDown={handleMouseDownPassword}
-                      edge="end"
-                    >
-                      {showPassword ? <VisibilityOff /> : <Visibility />}
-                    </IconButton>
-                  </InputAdornment>
-                ),
-              }}
-            />
-            {capsLockOn && (
-              <FormHelperText error sx={{ mt: 1 }}>
-                CAPSLOCK đang bật
-              </FormHelperText>
-            )}
-            <Button
-              fullWidth
-              variant="contained"
-              sx={{
-                mt: { xs: 2, sm: 3 },
-                mb: { xs: 1, sm: 2 },
-                py: { xs: 1.5, sm: 2 },
-                backgroundColor: "#06d6a0",
-                "&:hover": {
-                  backgroundColor: "#00798c",
-                },
-              }}
-              onClick={handleLogin}
-              disabled={isLoading}
+    <main
+      className="d-flex align-items-center justify-content-center min-vh-100"
+      style={{
+        background:
+          "linear-gradient(135deg,#0f172a 0%,#0b3d91 50%,#0f172a 100%)",
+      }}
+    >
+      <div className="container">
+        <div className="row justify-content-center">
+          <div className="col-md-10 col-lg-8">
+            <div
+              className="d-flex shadow-lg rounded overflow-hidden"
+              style={{ background: "rgba(255,255,255,0.02)" }}
             >
-              {isLoading ? "Đang đăng nhập..." : "Đăng nhập"}
-            </Button>
-          </Box>
-        </Box>
-      </Container>
-      <Dialog
-        open={openError}
-        onClose={handleCloseError}
-        aria-labelledby="alert-dialog-title"
-        aria-describedby="alert-dialog-description"
-        // fullScreen={isMobile}
-      >
-        <DialogTitle id="alert-dialog-title">{"Lỗi đăng nhập"}</DialogTitle>
-        <DialogContent>
-          <DialogContentText id="alert-dialog-description">
-            Tên đăng nhập hoặc mật khẩu không chính xác. Vui lòng thử lại.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseError} autoFocus>
-            Đóng
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Box>
+              <div
+                className="d-none d-md-flex col-md-5 p-4 flex-column justify-content-center"
+                style={{
+                  background:
+                    "linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01))",
+                }}
+              >
+                <div className="d-flex align-items-center gap-3 mb-4">
+                  {[
+                    { src: logo, alt: "Việt Long Hưng" },
+                    { src: logoKsnb, alt: "Kiểm soát nội bộ" },
+                  ].map((item) => (
+                    <img
+                      key={item.alt}
+                      src={item.src}
+                      alt={item.alt}
+                      style={{
+                        height: 66,
+                        width: "auto",
+                        filter: "saturate(1.4) contrast(1.05)",
+                        background: "#fff",
+                        padding: 6,
+                        borderRadius: 8,
+                        boxShadow: "0 6px 20px rgba(0,0,0,0.18)",
+                      }}
+                    />
+                  ))}
+                </div>
+                <h2 className="text-white">Kiểm soát nội bộ</h2>
+                <p className="text-white-50">
+                  Chấm điểm và theo dõi khắc phục của các bộ phận.
+                </p>
+              </div>
+
+              <div className="col-12 col-md-7 p-4 bg-white">
+                <div className="px-3">
+                  <h3 className="mb-1">Đăng nhập</h3>
+                  <p className="text-muted small">
+                    Nhập mã nhân viên và mật khẩu để tiếp tục
+                  </p>
+
+                  <form onSubmit={handleSubmit} noValidate>
+                    <div className="mb-3">
+                      <label className="form-label" htmlFor="username">
+                        Mã nhân viên
+                      </label>
+                      <div className="input-group">
+                        <span className="input-group-text bg-light border-0">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            fill="currentColor"
+                            viewBox="0 0 16 16"
+                            aria-hidden="true"
+                          >
+                            <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
+                            <path d="M14 14s-1-4-6-4-6 4-6 4 1 0 6 0 6 0 6 0z" />
+                          </svg>
+                        </span>
+                        <input
+                          id="username"
+                          name="username"
+                          className="form-control"
+                          inputMode="numeric"
+                          autoComplete="username"
+                          placeholder="12345"
+                          autoFocus
+                          value={username}
+                          onChange={(e) => setUsername(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="mb-3">
+                      <label className="form-label" htmlFor="password">
+                        Mật khẩu
+                      </label>
+                      <div className="input-group">
+                        <span className="input-group-text bg-light border-0">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            fill="currentColor"
+                            viewBox="0 0 16 16"
+                            aria-hidden="true"
+                          >
+                            <path d="M8 1a3 3 0 0 0-3 3v2h6V4a3 3 0 0 0-3-3z" />
+                            <path d="M3 7v6a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V7H3z" />
+                          </svg>
+                        </span>
+                        <input
+                          id="password"
+                          name="password"
+                          className="form-control"
+                          type={showPassword ? "text" : "password"}
+                          autoComplete="current-password"
+                          placeholder="*******"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="input-group-text bg-light border-0"
+                          aria-label={
+                            showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"
+                          }
+                          onClick={() => setShowPassword((show) => !show)}
+                        >
+                          {showPassword ? (
+                            <EyeInvisibleOutlined />
+                          ) : (
+                            <EyeOutlined />
+                          )}
+                        </button>
+                      </div>
+                      {capsLockOn && (
+                        <div className="form-text text-danger">
+                          CAPSLOCK đang bật
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="d-grid">
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-lg"
+                        disabled={isLoading}
+                      >
+                        {isLoading ? "Đang đăng nhập..." : "Đăng nhập"}
+                      </button>
+                    </div>
+
+                    {error && (
+                      <div className="mt-3">
+                        <div className="alert alert-danger py-2" role="alert">
+                          {error}
+                        </div>
+                      </div>
+                    )}
+                  </form>
+
+                  <div className="text-center mt-4 small text-muted">
+                    © {new Date().getFullYear()} Việt Long Hưng
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
   );
 };
 

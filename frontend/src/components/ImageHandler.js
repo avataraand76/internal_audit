@@ -1,85 +1,15 @@
 // frontend/src/components/ImageHandler.js
 import React, { useState, useRef, useEffect, useCallback } from "react";
+import { Alert, Button, Modal } from "antd";
 import {
-  Box,
-  Button,
-  ImageList,
-  ImageListItem,
-  Dialog,
-  IconButton,
-  Typography,
-  styled,
-  Alert,
-} from "@mui/material";
+  CameraOutlined,
+  CloseOutlined,
+  DeleteOutlined,
+  UploadOutlined,
+} from "@ant-design/icons";
 import Camera from "react-html5-camera-photo";
 import "react-html5-camera-photo/build/css/index.css";
-import CameraAltIcon from "@mui/icons-material/CameraAlt";
-import FileUploadIcon from "@mui/icons-material/FileUpload";
-import DeleteIcon from "@mui/icons-material/Delete";
-import CloseIcon from "@mui/icons-material/Close";
 const moment = require("moment-timezone");
-
-const ImageContainer = styled(Box)({
-  position: "relative",
-  width: "100%",
-  paddingTop: "100%",
-  overflow: "hidden",
-});
-
-const PreviewImage = styled("img")({
-  position: "absolute",
-  top: 0,
-  left: 0,
-  width: "100%",
-  height: "100%",
-  objectFit: "cover",
-  cursor: "pointer",
-  transition: "transform 0.2s ease-in-out",
-  "&:hover": {
-    transform: "scale(1.05)",
-  },
-});
-
-const CameraContainer = styled(Box)({
-  position: "relative",
-  width: "100%",
-  maxWidth: "600px",
-  margin: "0 auto",
-  "& > div": {
-    borderRadius: "8px",
-    overflow: "hidden",
-  },
-  "& .react-html5-camera-photo": {
-    position: "relative",
-    width: "100%",
-  },
-  "& .react-html5-camera-photo > video": {
-    width: "100%",
-    height: "auto",
-  },
-  "& .react-html5-camera-photo > img": {
-    width: "100%",
-    height: "auto",
-  },
-  // Hiển thị nút chụp ảnh của camera
-  "& .react-html5-camera-photo > .display-controls": {
-    display: "block !important",
-    position: "absolute",
-    bottom: 20,
-    left: 0,
-    right: 0,
-    zIndex: 100,
-  },
-});
-
-const PreviewDialog = styled(Dialog)({
-  "& .MuiDialog-paper": {
-    margin: 16,
-    maxHeight: "calc(100% - 32px)",
-    borderRadius: 12,
-    overflow: "hidden",
-  },
-});
 
 const ALLOWED_FILE_TYPES = ["image/jpeg", "image/jpg", "image/png"];
 const ALLOWED_FILE_EXTENSIONS = [".jpg", ".jpeg", ".png"];
@@ -234,24 +164,17 @@ const ImageHandler = ({ onImagesChange, images: propImages }) => {
   };
 
   return (
-    <Box sx={{ width: "100%" }}>
+    <div>
       {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {error}
-        </Alert>
+        <Alert type="error" showIcon message={error} className="!tw-mb-3" />
       )}
 
-      <Box sx={{ display: "flex", justifyContent: "center", gap: 2, my: 2 }}>
-        <Button
-          variant="contained"
-          startIcon={<CameraAltIcon />}
-          onClick={() => setShowCamera(true)}
-        >
+      <div className="tw-grid tw-grid-cols-2 md:tw-flex tw-gap-2">
+        <Button icon={<CameraOutlined />} onClick={() => setShowCamera(true)}>
           Chụp ảnh
         </Button>
         <Button
-          variant="contained"
-          startIcon={<FileUploadIcon />}
+          icon={<UploadOutlined />}
           onClick={() => fileInputRef.current.click()}
         >
           Tải ảnh lên
@@ -264,24 +187,24 @@ const ImageHandler = ({ onImagesChange, images: propImages }) => {
           accept=".jpg,.jpeg,.png"
           multiple
         />
-      </Box>
+      </div>
 
       {/* Camera Dialog */}
-      <Dialog
+      <Modal
         open={showCamera}
-        onClose={() => setShowCamera(false)}
-        maxWidth="md"
-        fullWidth
-        PaperProps={{
-          sx: {
-            bgcolor: "background.default",
-            overflow: "hidden",
-            borderRadius: 2,
-            height: "auto",
-          },
-        }}
+        onCancel={() => setShowCamera(false)}
+        title="Chụp ảnh"
+        width={640}
+        style={{ top: 8 }}
+        // Gỡ hẳn Camera khi đóng để tắt luồng máy ảnh
+        destroyOnClose
+        footer={
+          <Button danger onClick={() => setShowCamera(false)}>
+            Hủy
+          </Button>
+        }
       >
-        <CameraContainer>
+        <div className="tw-rounded-lg tw-overflow-hidden [&_video]:tw-block [&_video]:!tw-w-full [&_video]:tw-h-auto [&_video]:tw-max-h-[70vh] [&_video]:tw-bg-black">
           <Camera
             onTakePhoto={handleTakePhoto}
             onCameraError={handleCameraError}
@@ -289,117 +212,61 @@ const ImageHandler = ({ onImagesChange, images: propImages }) => {
             idealFacingMode="environment"
             isFullscreen={false}
           />
-          <Box
-            sx={{
-              display: "flex",
-              justifyContent: "center",
-              gap: 2,
-              p: 2,
-              position: "flex",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              backgroundColor: "rgba(0, 0, 0, 0.5)",
-              zIndex: 1000,
-            }}
-          >
-            <Button
-              variant="contained"
-              color="error"
-              onClick={() => setShowCamera(false)}
-              sx={{ minWidth: 120 }}
-            >
-              Hủy
-            </Button>
-          </Box>
-        </CameraContainer>
-      </Dialog>
+        </div>
+      </Modal>
 
       {/* Image Grid */}
       {images.length > 0 && (
-        <Box sx={{ mt: 2 }}>
-          <Typography variant="subtitle1" gutterBottom>
-            Ảnh đã tải lên ({images.length})
-          </Typography>
-          <ImageList cols={3} gap={16} sx={{ overflow: "visible" }}>
+        <div className="tw-mt-3">
+          <div className="tw-mb-2">Ảnh đã tải lên ({images.length})</div>
+          <div className="tw-grid tw-grid-cols-3 tw-gap-2 md:tw-gap-3">
             {images.map((image) => (
-              <ImageListItem
+              <div
                 key={image.id}
-                sx={{
-                  overflow: "hidden",
-                  borderRadius: 2,
-                  boxShadow: "0 4px 6px rgba(0,0,0,0.1)",
-                }}
+                className="tw-relative tw-aspect-square tw-overflow-hidden tw-rounded-lg tw-border tw-border-solid tw-border-gray-200"
               >
-                <ImageContainer>
-                  <PreviewImage
-                    src={image.url}
-                    alt={image.name}
-                    loading="lazy"
-                    onClick={() => setSelectedImage(image)}
-                  />
-                  <IconButton
-                    sx={{
-                      position: "absolute",
-                      top: 8,
-                      right: 8,
-                      bgcolor: "rgba(255,255,255,0.9)",
-                      "&:hover": {
-                        bgcolor: "rgba(255,255,255,1)",
-                      },
-                    }}
-                    size="small"
-                    onClick={() => handleDeleteImage(image.id)}
-                  >
-                    <DeleteIcon />
-                  </IconButton>
-                </ImageContainer>
-              </ImageListItem>
+                <img
+                  src={image.url}
+                  alt={image.name}
+                  loading="lazy"
+                  className="tw-w-full tw-h-full tw-object-cover tw-cursor-pointer"
+                  onClick={() => setSelectedImage(image)}
+                />
+                <Button
+                  danger
+                  shape="circle"
+                  icon={<DeleteOutlined />}
+                  aria-label={`Xóa ảnh ${image.name}`}
+                  className="!tw-absolute tw-top-1 tw-right-1"
+                  onClick={() => handleDeleteImage(image.id)}
+                />
+              </div>
             ))}
-          </ImageList>
-        </Box>
+          </div>
+        </div>
       )}
 
       {/* Preview Dialog */}
-      <PreviewDialog
+      <Modal
         open={!!selectedImage}
-        onClose={() => setSelectedImage(null)}
-        maxWidth="lg"
-        fullWidth
+        onCancel={() => setSelectedImage(null)}
+        footer={null}
+        width={1200}
+        style={{ top: 8, paddingBottom: 0 }}
+        styles={{
+          content: { padding: 0, background: "#000", overflow: "hidden" },
+        }}
+        closeIcon={<CloseOutlined className="tw-text-white" />}
       >
         {selectedImage && (
-          <Box sx={{ position: "relative", bgcolor: "black" }}>
-            <IconButton
-              sx={{
-                position: "absolute",
-                right: 16,
-                top: 16,
-                color: "white",
-                bgcolor: "rgba(0,0,0,0.5)",
-                "&:hover": {
-                  bgcolor: "rgba(0,0,0,0.7)",
-                },
-                zIndex: 1,
-              }}
-              onClick={() => setSelectedImage(null)}
-            >
-              <CloseIcon />
-            </IconButton>
-            <img
-              src={selectedImage.url}
-              alt={selectedImage.name}
-              style={{
-                width: "100%",
-                height: "90vh",
-                objectFit: "contain",
-                display: "block",
-                margin: "0 auto",
-              }}
-            />
-          </Box>
+          <img
+            src={selectedImage.url}
+            alt={selectedImage.name}
+            className="tw-block tw-w-full tw-h-[90vh] tw-object-contain"
+          />
         )}
-      </PreviewDialog>
-    </Box>
+      </Modal>
+    </div>
   );
 };
 

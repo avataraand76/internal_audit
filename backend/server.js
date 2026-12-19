@@ -4,7 +4,6 @@ const router = express.Router();
 const mysql = require("mysql2");
 const cors = require("cors");
 const moment = require("moment");
-const bcrypt = require("bcryptjs");
 const multer = require("multer");
 require("dotenv").config();
 const { google } = require("googleapis");
@@ -14,6 +13,13 @@ const { Readable } = require("stream");
 const { GoogleSpreadsheet } = require("google-spreadsheet");
 const util = require("util");
 const { JWT } = require("google-auth-library");
+const createAuth = require("./src/modules/auth");
+const createPermissionsRouter = require("./src/modules/permissions");
+const env = require("./src/config/env");
+const { applyDepartmentSource } = require("./src/database/departmentSource");
+const createCriteriaRouter = require("./src/modules/criteria");
+const createPhasesRouter = require("./src/modules/phases");
+const createReportsRouter = require("./src/modules/reports");
 
 // Configure axios retry
 axiosRetry(axios, {
@@ -52,6 +58,10 @@ const pool = mysql.createPool({
   multipleStatements: true, // Cho phép nhiều câu lệnh SQL
 });
 
+// KSNB_DEPARTMENT_SOURCE=hts_test: dùng các bảng *_test, bộ phận theo Hi-TimeSheet.
+// Phải gọi trước mọi chỗ dùng pool.
+const { testMode } = applyDepartmentSource(pool, env.ksnb.departmentSource);
+
 // Log mỗi khi có connection mới
 // pool.on("connection", (connection) => {
 //   console.log("Connected to MySQL database");
@@ -71,40 +81,74 @@ process.on("SIGINT", () => {
   });
 });
 
-// Check user password is valid in LoginPage.js
-app.post("/login", async (req, res) => {
-  const { username, password } = req.body;
+// Đăng nhập bằng tài khoản Hi-TimeSheet
+const auth = createAuth(pool, { testMode });
+app.use(auth.router);
 
-  const query = "SELECT * FROM tb_user WHERE name_user = ?";
-  pool.query(query, [username], async (err, results) => {
-    if (err) {
-      console.error("Error during login:", err);
-      res.status(500).json({ error: "Error during login" });
-      return;
-    }
+// Mọi API khai báo bên dưới đều bắt buộc có token
+app.use(auth.authenticate);
+app.param("userId", auth.requireOwnUserId);
 
-    if (results.length > 0) {
-      const user = results[0];
-      const isMatch = await bcrypt.compare(password, user.password_user);
+// Khai báo phân quyền: chỉ admin
+app.use("/permissions", auth.requireAdmin, createPermissionsRouter(pool, { testMode }));
 
-      if (isMatch) {
-        // Password is correct, login successful
-        res.json({
-          success: true,
-          user: { ...user, password_user: undefined },
-        });
-      } else {
-        // Password is incorrect
-        res
-          .status(401)
-          .json({ success: false, message: "Invalid credentials" });
-      }
-    } else {
-      // No user found with given username
-      res.status(401).json({ success: false, message: "Invalid credentials" });
-    }
-  });
+// Frontend dựa vào đây để biết đang chạy bảng thật hay bảng test
+app.get("/app-info", (req, res) =>
+  res.json({ success: true, message: "", data: { testMode } })
+);
+
+// Đợt / bộ phận / tiêu chí mà request muốn ghi, dùng cho các chốt quyền.
+// Các API cũ đặt tên trường theo hai kiểu khác nhau.
+const targetFromBody = ({ body = {} }) => ({
+  phaseId: body.id_phase,
+  departmentId: body.id_department,
+  criterionId: body.id_criteria,
 });
+const targetFromCamelBody = ({ body = {} }) => ({
+  phaseId: body.phaseId,
+  departmentId: body.departmentId,
+  criterionId: body.criterionId,
+  isRemediation: body.isRemediation === "true",
+});
+const targetFromParams = ({ params }) => ({
+  phaseId: params.phaseId,
+  departmentId: params.departmentId,
+  criterionId: params.criterionId,
+  isRemediation: params.type !== "before",
+});
+
+if (testMode) {
+  // Giai đoạn 1: tiêu chí có phạm vi + phiên bản, chỉ trên bảng test
+  app.use(
+    "/v2/criteria",
+    createCriteriaRouter(pool, { requireSupervisor: auth.requireSupervisor })
+  );
+
+  // Sửa tiêu chí bằng các API cũ sẽ bỏ qua phiên bản -> chặn khi đang test
+  const blockLegacyCriteriaWrites = (req, res, next) =>
+    req.method === "GET"
+      ? next()
+      : res.status(409).json({
+          success: false,
+          message: "Đang ở chế độ test: hãy sửa tiêu chí ở trang Cấu hình tiêu chí mới.",
+          data: null,
+        });
+  app.use(["/criteria", "/criteria-config"], blockLegacyCriteriaWrites);
+
+  // Giai đoạn 2: đợt chấm điểm dùng bản chốt tiêu chí/bộ phận theo đợt. Gắn trước các
+  // API cũ nên cùng đường dẫn thì router này xử lý.
+  app.use(
+    createPhasesRouter(pool, {
+      requireSupervisor: auth.requireSupervisor,
+      requireAdmin: auth.requireAdmin,
+      requireScorer: auth.requireScorer(targetFromBody),
+    })
+  );
+
+  // Giai đoạn 3: báo cáo đọc bản chốt theo đợt
+  app.use(createReportsRouter(pool));
+}
+
 
 // check có phải là người giám sát ko
 app.get("/check-supervisor/:userId", async (req, res) => {
@@ -445,7 +489,7 @@ app.get("/phases/:id", (req, res) => {
 });
 
 // Update a phase
-app.put("/phases/:id", (req, res) => {
+app.put("/phases/:id", auth.requireSupervisor, (req, res) => {
   const phaseId = req.params.id;
   const { name_phase, time_limit_start, time_limit_end } = req.body;
 
@@ -488,7 +532,7 @@ app.put("/phases/:id", (req, res) => {
 });
 
 // Delete a phase
-app.delete("/phases/:id", (req, res) => {
+app.delete("/phases/:id", auth.requireAdmin, (req, res) => {
   const phaseId = req.params.id;
 
   pool.getConnection((err, connection) => {
@@ -573,7 +617,7 @@ app.delete("/phases/:id", (req, res) => {
 });
 
 // Create a new phase in CreatePhasePage.js
-app.post("/phases", (req, res) => {
+app.post("/phases", auth.requireSupervisor, (req, res) => {
   const { name_phase, time_limit_start, time_limit_end } = req.body;
   const date_recorded = moment().format("YYYY-MM-DD HH:mm:ss");
 
@@ -904,12 +948,11 @@ app.get("/total-criteria/:departmentId", (req, res) => {
 });
 
 // Save phase details into tb_phase_details and update total point into tb_total_point
-app.post("/phase-details", (req, res) => {
+app.post("/phase-details", auth.requireScorer(targetFromBody), (req, res) => {
   const {
     id_department,
     id_criteria,
     id_phase,
-    id_user,
     is_fail,
     date_updated,
     status_phase_details,
@@ -917,6 +960,8 @@ app.post("/phase-details", (req, res) => {
     clearBefore,
     note_before,
   } = req.body;
+  // Người chấm luôn là người đang đăng nhập, không nhận từ client
+  const { id_user } = req.user;
 
   const formattedDate = moment(date_updated).format("YYYY-MM-DD HH:mm:ss");
 
@@ -1162,7 +1207,7 @@ app.get("/criteria-statuses/:phaseId/:departmentId", (req, res) => {
 });
 
 // Update criterion status
-app.post("/update-criterion-status", async (req, res) => {
+app.post("/update-criterion-status", auth.requireRemediator(targetFromCamelBody), async (req, res) => {
   const { phaseId, departmentId, criterionId, status } = req.body;
 
   try {
@@ -1244,7 +1289,7 @@ app.get("/criterion-notes/:phaseId/:departmentId/:criterionId", (req, res) => {
 });
 
 // Save note_after for user remediation
-app.post("/save-note-after", (req, res) => {
+app.post("/save-note-after", auth.requireRemediator(targetFromBody), (req, res) => {
   const { id_department, id_criteria, id_phase, note_after } = req.body;
 
   const query = `
@@ -1274,7 +1319,7 @@ app.post("/save-note-after", (req, res) => {
 });
 
 // Save note_before for supervisor supplementary upload
-app.post("/save-note-before", (req, res) => {
+app.post("/save-note-before", auth.requireScorer(targetFromBody), (req, res) => {
   const { id_department, id_criteria, id_phase, note_before } = req.body;
 
   const query = `
@@ -1664,7 +1709,7 @@ app.get("/inactive-departments/:phaseId", (req, res) => {
 });
 
 // Update inactive departments for a phase
-app.post("/inactive-departments/:phaseId", (req, res) => {
+app.post("/inactive-departments/:phaseId", auth.requireSupervisor, (req, res) => {
   const phaseId = req.params.phaseId;
   const { inactiveDepartments } = req.body;
 
@@ -1731,7 +1776,7 @@ app.post("/inactive-departments/:phaseId", (req, res) => {
 // Sửa endpoint get departments without remediation
 app.get("/departments-without-remediation/:phaseId", async (req, res) => {
   const { phaseId } = req.params;
-  const userId = req.query.userId;
+  const userId = req.user.id_user;
 
   try {
     // Kiểm tra role của user
@@ -2308,7 +2353,7 @@ const generateFileName = async (
 };
 
 // Upload endpoint
-app.post("/upload", upload.array("photos", 20), async (req, res) => {
+app.post("/upload", upload.array("photos", 20), auth.requireImageOwner(targetFromCamelBody), async (req, res) => {
   const startTime = Date.now();
   console.log(`\nStarting upload of ${req.files?.length || 0} files`);
 
@@ -2470,7 +2515,7 @@ app.post("/upload", upload.array("photos", 20), async (req, res) => {
 });
 
 // Save image URLs to database
-app.post("/save-image-urls", async (req, res) => {
+app.post("/save-image-urls", auth.requireScorer(targetFromBody), async (req, res) => {
   const { id_department, id_criteria, id_phase, imageUrls } = req.body;
 
   try {
@@ -2554,6 +2599,7 @@ function extractFileIdFromUrl(url) {
 // delete image URLs and files from Google Drive
 app.delete(
   "/delete-image/:phaseId/:departmentId/:criterionId/:type/:index",
+  auth.requireImageOwner(targetFromParams),
   async (req, res) => {
     const { phaseId, departmentId, criterionId, type, index } = req.params;
 
@@ -3272,7 +3318,7 @@ app.get("/top-errors/:month/:year", (req, res) => {
 
 //////////criteria config management//////////
 // Create new criteria
-app.post("/criteria", (req, res) => {
+app.post("/criteria", auth.requireSupervisor, (req, res) => {
   const {
     codename,
     name_criteria,
@@ -3469,7 +3515,7 @@ app.get("/criteria/:criteriaId/departments", (req, res) => {
 });
 
 // Update criteria basic info
-app.put("/criteria-config/:criteriaId", (req, res) => {
+app.put("/criteria-config/:criteriaId", auth.requireSupervisor, (req, res) => {
   const criteriaId = req.params.criteriaId;
   const { codename, name_criteria, description, failing_point_type, red_star } =
     req.body;
@@ -3508,7 +3554,7 @@ app.put("/criteria-config/:criteriaId", (req, res) => {
 });
 
 // Add department to criteria
-app.post("/criteria-config/:criteriaId/departments", (req, res) => {
+app.post("/criteria-config/:criteriaId/departments", auth.requireSupervisor, (req, res) => {
   const criteriaId = req.params.criteriaId;
   const { id_department, start_date, stop_date } = req.body;
 
@@ -3546,6 +3592,7 @@ app.post("/criteria-config/:criteriaId/departments", (req, res) => {
 // Remove department from criteria
 app.delete(
   "/criteria-config/:criteriaId/departments/:departmentId",
+  auth.requireSupervisor,
   (req, res) => {
     const { criteriaId, departmentId } = req.params;
 
@@ -3578,6 +3625,7 @@ app.delete(
 // Activate department for criteria (set start_date to current date)
 app.post(
   "/criteria-config/:criteriaId/departments/:departmentId/activate",
+  auth.requireSupervisor,
   (req, res) => {
     const { criteriaId, departmentId } = req.params;
     const currentDate = moment().format("YYYY-MM-DD");
@@ -3614,6 +3662,7 @@ app.post(
 // Deactivate department for criteria (set stop_date to current date)
 app.post(
   "/criteria-config/:criteriaId/departments/:departmentId/deactivate",
+  auth.requireSupervisor,
   (req, res) => {
     const { criteriaId, departmentId } = req.params;
     const currentDate = moment().format("YYYY-MM-DD");
@@ -3655,6 +3704,7 @@ app.post(
 // Update department assignment dates
 app.put(
   "/criteria-config/:criteriaId/departments/:departmentId",
+  auth.requireSupervisor,
   (req, res) => {
     const { criteriaId, departmentId } = req.params;
     const { start_date, stop_date } = req.body;
@@ -4672,18 +4722,24 @@ async function updateGoogleSheetDetails() {
   }
 }
 
-// Thiết lập interval để chạy cập nhật mỗi 30 phút cho cả hai sheet
-setInterval(
-  () => {
-    updateGoogleSheetData();
-    updateGoogleSheetDetails();
-  },
-  30 * 60 * 1000
-);
+// Chế độ test KHÔNG đồng bộ Google Sheet: hai hàm này xoá rồi ghi lại sheet Power BI
+// thật, mà ở chế độ test chúng đọc các bảng *_test -> sẽ đè dữ liệu thật bằng dữ liệu test.
+if (testMode) {
+  console.warn("[KSNB TEST] Bỏ qua đồng bộ Google Sheet (Power BI) khi đang ở chế độ test.");
+} else {
+  // Thiết lập interval để chạy cập nhật mỗi 30 phút cho cả hai sheet
+  setInterval(
+    () => {
+      updateGoogleSheetData();
+      updateGoogleSheetDetails();
+    },
+    30 * 60 * 1000
+  );
 
-// Chạy lần đầu khi khởi động server cho cả hai sheet
-updateGoogleSheetData();
-updateGoogleSheetDetails();
+  // Chạy lần đầu khi khởi động server cho cả hai sheet
+  updateGoogleSheetData();
+  updateGoogleSheetDetails();
+}
 //////////upload to gg sheet to power bi//////////
 
 const PORT = process.env.PORT;

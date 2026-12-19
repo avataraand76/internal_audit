@@ -10,8 +10,9 @@ import {
   Legend,
 } from "chart.js";
 import { Bar } from "react-chartjs-2";
-import { Card, CardContent, Typography, Box } from "@mui/material";
+import { Card } from "antd";
 import ChartDataLabels from "chartjs-plugin-datalabels";
+import { htsGroupKey, isHtsReport } from "../utils/reportGroups";
 
 // Đăng ký các components cần thiết
 ChartJS.register(
@@ -245,29 +246,17 @@ const Chart = ({ title, data, groupType }) => {
   };
 
   return (
-    <Card sx={{ width: "100%", mt: 4 }} data-chart-id={chartId}>
-      <CardContent>
-        <Typography
-          variant="h6"
-          component="div"
-          align="center"
-          color="#000"
-          sx={{ fontWeight: "bold", mb: 2 }}
-        >
-          {title}
-        </Typography>
-        <Box
-          sx={{
-            width: "100%",
-            height: "400px",
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-          }}
-        >
-          <Bar data={chartData} options={options} />
-        </Box>
-      </CardContent>
+    <Card
+      className="report-chart-card"
+      styles={{ body: { padding: 16 } }}
+      data-chart-id={chartId}
+    >
+      <h4 className="tw-text-base tw-font-semibold tw-text-center tw-mt-0 tw-mb-4">
+        {title}
+      </h4>
+      <div className="tw-relative tw-w-full tw-h-[400px]">
+        <Bar data={chartData} options={options} />
+      </div>
     </Card>
   );
 };
@@ -376,7 +365,11 @@ const WorkshopScoreChart = ({
     return Math.round(sum / activeDepartments.length);
   };
 
-  const getWorkshopType = (department) => {
+  const htsReport = isHtsReport(reportData);
+  const getWorkshopType = (department, workshop) => {
+    if (htsReport) {
+      return htsGroupKey(workshop.workshopName, department.name_department);
+    }
     const deptId = department.id_department;
 
     for (const [groupKey, groupData] of Object.entries(DEPARTMENT_GROUPS)) {
@@ -389,7 +382,7 @@ const WorkshopScoreChart = ({
 
   const groupedData = reportData.workshops.reduce((acc, workshop) => {
     workshop.departments.forEach((dept) => {
-      const group = getWorkshopType(dept);
+      const group = getWorkshopType(dept, workshop);
       if (group) {
         if (!acc[group]) {
           acc[group] = [];
@@ -476,14 +469,10 @@ const WorkshopScoreChart = ({
   };
 
   return (
-    <Box sx={{ width: "100%" }}>
-      <Typography
-        variant="h5"
-        align="center"
-        sx={{ fontWeight: "bold", mb: 2, mt: 4 }}
-      >
+    <div className="tw-flex tw-flex-col tw-gap-4 tw-w-full tw-my-6">
+      <h3 className="tw-text-lg tw-font-semibold tw-m-0">
         THỐNG KÊ % ĐIỂM ĐẠT - MÀU SAO
-      </Typography>
+      </h3>
       {Object.entries(groupedData)
         .filter(([group]) => {
           // Nếu showOnlySIGP = true thì chỉ hiện SIGP
@@ -500,7 +489,7 @@ const WorkshopScoreChart = ({
             groupType={group}
           />
         ))}
-    </Box>
+    </div>
   );
 };
 

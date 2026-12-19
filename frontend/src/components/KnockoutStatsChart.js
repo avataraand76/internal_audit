@@ -12,8 +12,9 @@ import {
   PointElement,
 } from "chart.js";
 import { Bar } from "react-chartjs-2";
-import { Card, CardContent, Typography, Box } from "@mui/material";
+import { Card } from "antd";
 import ChartDataLabels from "chartjs-plugin-datalabels";
+import { departmentsOfGroup } from "../utils/reportGroups";
 
 // Đăng ký các components cần thiết
 ChartJS.register(
@@ -138,7 +139,7 @@ const KnockoutStatsChart = ({
     }
   };
 
-  const calculateKnockoutStats = (departmentIds) => {
+  const calculateKnockoutStats = (departmentIds, groupKey) => {
     const stats = {
       ATLĐ: { count: 0, total: 0 },
       PNKL: { count: 0, total: 0 },
@@ -152,9 +153,7 @@ const KnockoutStatsChart = ({
     let knockoutsByDept = new Map();
 
     // Lọc departments theo departmentIds
-    const departments = reportData.workshops
-      .flatMap((w) => w.departments)
-      .filter((d) => departmentIds.includes(d.id_department));
+    const departments = departmentsOfGroup(reportData, groupKey, departmentIds);
 
     departments.forEach((dept) => {
       if (selectedPhaseOption === "month") {
@@ -265,41 +264,38 @@ const KnockoutStatsChart = ({
       .filter(([key]) => (showOnlySIGP ? key === "SIGP" : key !== "SIGP"))
       .map(([key, group]) => ({
         name: group.title,
-        stats: calculateKnockoutStats(group.id),
+        stats: calculateKnockoutStats(group.id, key),
         chartId: group.chartId,
       }));
 
     return (
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: showOnlySIGP ? "1fr" : "repeat(2, 1fr)",
-          gap: 2,
-        }}
+      <div
+        className={
+          showOnlySIGP
+            ? "tw-grid tw-grid-cols-1 tw-gap-4"
+            : "tw-grid tw-grid-cols-1 lg:tw-grid-cols-2 tw-gap-4"
+        }
       >
         {groups.map((group) => (
-          <Card key={group.chartId} data-chart-id={group.chartId}>
-            <CardContent>
-              <Typography
-                variant="h6"
-                component="div"
-                align="center"
-                color="#000"
-                sx={{ fontWeight: "bold", mb: 2 }}
-              >
-                HẠNG MỤC ĐIỂM LIỆT {group.name}
-                {getPhaseTitle()}
-              </Typography>
-              <Box sx={{ height: "400px" }}>
-                <Bar
-                  data={createChartConfig(group).data}
-                  options={createChartConfig(group).options}
-                />
-              </Box>
-            </CardContent>
+          <Card
+            key={group.chartId}
+            className="report-chart-card"
+            styles={{ body: { padding: 16 } }}
+            data-chart-id={group.chartId}
+          >
+            <h4 className="tw-text-base tw-font-semibold tw-text-center tw-mt-0 tw-mb-4">
+              HẠNG MỤC ĐIỂM LIỆT {group.name}
+              {getPhaseTitle()}
+            </h4>
+            <div className="tw-relative tw-h-[400px]">
+              <Bar
+                data={createChartConfig(group).data}
+                options={createChartConfig(group).options}
+              />
+            </div>
           </Card>
         ))}
-      </Box>
+      </div>
     );
   };
 
@@ -418,16 +414,12 @@ const KnockoutStatsChart = ({
   };
 
   return (
-    <Box sx={{ width: "100%", mt: 1 }}>
-      <Typography
-        variant="h5"
-        align="center"
-        sx={{ fontWeight: "bold", mb: 2, mt: 4 }}
-      >
+    <div className="tw-w-full tw-my-6">
+      <h3 className="tw-text-lg tw-font-semibold tw-mt-0 tw-mb-3">
         THỐNG KÊ ĐIỂM LIỆT THEO HẠNG MỤC
-      </Typography>
+      </h3>
       {renderCharts()}
-    </Box>
+    </div>
   );
 };
 

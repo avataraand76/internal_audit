@@ -2,9 +2,10 @@
 import React, { useState, useEffect } from "react";
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from "chart.js";
 import { Pie } from "react-chartjs-2";
-import { Typography, Box, Paper } from "@mui/material";
+import { Card, Empty } from "antd";
 import ChartDataLabels from "chartjs-plugin-datalabels";
 import API_URL from "../data/api";
+import { apiFetch } from "../utils/http";
 
 ChartJS.register(ArcElement, Tooltip, Legend, ChartDataLabels);
 
@@ -46,7 +47,7 @@ const TopErrorsChart = ({
           url += `?${params.toString()}`;
         }
 
-        const response = await fetch(url);
+        const response = await apiFetch(url);
         const data = await response.json();
         setTopErrors(data);
         // Reset labels khi có dữ liệu mới
@@ -227,24 +228,17 @@ const TopErrorsChart = ({
   };
 
   return (
-    <Box sx={{ width: "100%", mt: 4, mb: 4 }}>
-      <Typography
-        variant="h5"
-        align="center"
-        sx={{ fontWeight: "bold", mb: 2, mt: 4 }}
-      >
+    <div className="tw-w-full tw-my-6">
+      <h3 className="tw-text-lg tw-font-semibold tw-mt-0 tw-mb-3">
         THỐNG KÊ TOP 10 LỖI VI PHẠM
-      </Typography>
+      </h3>
 
-      <Paper elevation={3} sx={{ p: 3 }} data-chart-id="top-errors-chart">
-        <Typography
-          variant="h5"
-          align="center"
-          sx={{
-            fontWeight: "bold",
-            mb: 3,
-          }}
-        >
+      <Card
+        className="report-chart-card"
+        styles={{ body: { padding: 16 } }}
+        data-chart-id="top-errors-chart"
+      >
+        <h4 className="tw-text-base tw-font-semibold tw-text-center tw-mt-0 tw-mb-4">
           {showOnlySIGP ? "TOP 10 LỖI SIGP" : "TOP 10 LỖI"}
           {selectedPhaseOption !== "month" &&
             reportData?.phases &&
@@ -254,15 +248,8 @@ const TopErrorsChart = ({
                   p.id_phase === parseInt(selectedPhaseOption.split("-")[1])
               )?.name_phase || ""
             }`}
-        </Typography>
-        <Box
-          sx={{
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-            height: "500px",
-          }}
-        >
+        </h4>
+        <div className="tw-relative tw-flex tw-justify-center tw-items-center tw-h-[500px]">
           {topErrors.length > 0 ? (
             showLabels ? (
               <Pie key="final" data={baseChartData} options={finalOptions} />
@@ -274,13 +261,11 @@ const TopErrorsChart = ({
               />
             )
           ) : (
-            <Typography variant="h6" color="text.secondary">
-              Không có dữ liệu
-            </Typography>
+            <Empty description="Không có dữ liệu" />
           )}
-        </Box>
-      </Paper>
-    </Box>
+        </div>
+      </Card>
+    </div>
   );
 };
 

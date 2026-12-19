@@ -2,80 +2,108 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
-  Typography,
-  Container,
-  Stack,
-  Card,
-  CardContent,
-  Grid,
+  Alert,
   Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  useTheme,
-  useMediaQuery,
-  Box,
-  Accordion,
-  AccordionSummary,
-  AccordionDetails,
-  TextField,
-  InputAdornment,
-  Menu,
-  IconButton,
-  Paper,
+  Card,
   Collapse,
-  List,
-  ListItemButton,
-  SwipeableDrawer,
-  styled,
-} from "@mui/material";
-import ExpandLess from "@mui/icons-material/ExpandLess";
-import ExpandMore from "@mui/icons-material/ExpandMore";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import SearchIcon from "@mui/icons-material/Search";
-import StarIcon from "@mui/icons-material/Star";
-import ClearIcon from "@mui/icons-material/Clear";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
-import AddPhotoAlternateIcon from "@mui/icons-material/AddPhotoAlternate";
-import Header from "../components/Header";
+  DatePicker,
+  Drawer,
+  Input,
+  Menu,
+  Modal,
+  Popover,
+  Select,
+  Spin,
+  Tag,
+  message,
+} from "antd";
+import dayjs from "dayjs";
+import {
+  ArrowLeftOutlined,
+  DeleteOutlined,
+  DownOutlined,
+  EditOutlined,
+  FileAddOutlined,
+  PictureOutlined,
+  SearchOutlined,
+  StarFilled,
+  ZoomInOutlined,
+} from "@ant-design/icons";
 import axios from "axios";
 import API_URL from "../data/api";
 import ImageHandler from "../components/ImageHandler";
 import LoadingOverlay from "../components/LoadingOverlay";
-import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
-import Zoom from "@mui/material/Zoom";
-import useScrollTrigger from "@mui/material/useScrollTrigger";
-import { MenuItem } from "@mui/material";
 import ScoreBubble from "../components/ScoreBubble";
-import DeleteIcon from "@mui/icons-material/Delete";
-import ZoomOutMapIcon from "@mui/icons-material/ZoomOutMap";
-import WarningIcon from "@mui/icons-material/Warning";
-import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
-import EditIcon from "@mui/icons-material/Edit";
+import { useIsMobile } from "../hooks/useMediaQuery";
 
-const WorkshopText = styled(Typography)(({ theme }) => ({
-  fontWeight: "bold",
-  fontSize: "1.2rem",
-  color: theme.palette.primary.main,
-  textTransform: "uppercase",
-  borderRadius: "4px",
-  padding: "2px",
-  display: "inline-block",
-  margin: "2px",
-}));
+// Ảnh chọn từ máy có sẵn `file`; ảnh chụp bằng camera chỉ có data URL nên phải đổi ra file
+const appendImages = async (formData, images) => {
+  for (const image of images) {
+    let file;
+    if (image.file) {
+      file = image.file;
+    } else if (image.url && image.url.startsWith("data:image")) {
+      const response = await fetch(image.url);
+      const blob = await response.blob();
+      file = new File([blob], image.name, { type: "image/jpeg" });
+    }
 
-const DepartmentText = styled(Typography)(({ theme }) => ({
-  fontSize: "0.9rem",
-  // fontStyle: "italic",
-  // color: theme.palette.text.secondary,
-  color: "#000000",
-  borderRadius: "4px",
-  padding: "2px",
-  display: "inline-block",
-  margin: "2px",
-}));
+    if (file) {
+      formData.append("photos", file);
+    }
+  }
+};
+
+const CRITERIA_FILTER_OPTIONS = [
+  { value: "all", label: "Tất cả tiêu chí" },
+  {
+    value: "failed",
+    label: <span className="tw-text-red-500">Tiêu chí không đạt</span>,
+  },
+  {
+    value: "failing_point",
+    label: <span className="tw-text-red-700">Tiêu chí điểm liệt</span>,
+  },
+];
+
+const STATUS_FILTER_OPTIONS = [
+  { value: "all", label: "Tất cả trạng thái" },
+  {
+    value: "fixed",
+    label: <span className="tw-text-green-600">Đã khắc phục</span>,
+  },
+  {
+    value: "notFixed",
+    label: <span className="tw-text-orange-500">Chưa khắc phục</span>,
+  },
+];
+
+// Tiêu chí điểm liệt loại 2, theo id hạng mục
+const TYPE_TWO_GROUPS = [
+  { categoryId: 1, label: "ATLĐ" },
+  { categoryId: 5, label: "QMS" },
+  { categoryId: 6, label: "TTNV" },
+];
+
+const renderFixStatusTag = (status) => (
+  <Tag
+    color={status === "ĐÃ KHẮC PHỤC" ? "#389e0d" : "#fa8c16"}
+    className="!tw-m-0"
+  >
+    {status || "CHƯA KHẮC PHỤC"}
+  </Tag>
+);
+
+const renderKnockoutRow = (label, codes, colorClass) => (
+  <div key={label} className="tw-flex tw-items-start tw-gap-2 tw-text-sm">
+    <span className="tw-text-gray-500 tw-shrink-0 tw-w-[170px]">
+      Tiêu chí điểm liệt {label}:
+    </span>
+    <span className={`tw-min-w-0 tw-break-words ${colorClass}`}>
+      {codes?.length > 0 ? codes.join(", ") : "Không có"}
+    </span>
+  </div>
+);
 
 const DetailedPhasePage = () => {
   const { phaseId } = useParams();
@@ -88,11 +116,9 @@ const DetailedPhasePage = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [workshops, setWorkshops] = useState([]);
   const [selectedDepartment, setSelectedDepartment] = useState(null);
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const [anchorEl, setAnchorEl] = useState(null);
+  const isMobile = useIsMobile();
   const [openWorkshops, setOpenWorkshops] = useState({});
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [departmentPickerOpen, setDepartmentPickerOpen] = useState(false);
   const [totalPoint, setTotalPoint] = useState(100);
   const [totalCriteria, setTotalCriteria] = useState({ total: 0 });
   const [failedCriteria, setFailedCriteria] = useState({});
@@ -167,7 +193,7 @@ const DetailedPhasePage = () => {
         const storedUser = JSON.parse(localStorage.getItem("user"));
         if (!storedUser) {
           console.error("User information not found");
-          alert("Không thể tải thông tin người dùng. Vui lòng đăng nhập lại.");
+          message.error("Không thể tải thông tin người dùng. Vui lòng đăng nhập lại.");
           navigate("/login");
           return;
         }
@@ -209,7 +235,7 @@ const DetailedPhasePage = () => {
         }
       } catch (error) {
         console.error("Error fetching data:", error);
-        alert("Đã xảy ra lỗi khi tải dữ liệu. Vui lòng thử lại sau.");
+        message.error("Đã xảy ra lỗi khi tải dữ liệu. Vui lòng thử lại sau.");
       }
     };
 
@@ -248,18 +274,18 @@ const DetailedPhasePage = () => {
           let response;
           if (isSupervisor) {
             response = await axios.get(
-              `${API_URL}/categories/${user.id_user}/${selectedDepartment.id}`
+              `${API_URL}/categories/${user.id_user}/${selectedDepartment.id}?phaseId=${phaseId}`
             );
           } else {
             response = await axios.get(
-              `${API_URL}/supervised-categories/${user.id_user}/${selectedDepartment.id}`
+              `${API_URL}/supervised-categories/${user.id_user}/${selectedDepartment.id}?phaseId=${phaseId}`
             );
           }
           setAllCategories(response.data);
           setExpandedCategories(new Set());
         } catch (error) {
           console.error("Error fetching categories for department:", error);
-          alert(
+          message.error(
             "Không thể tải danh sách hạng mục cho bộ phận này. Vui lòng thử lại sau."
           );
         }
@@ -267,7 +293,7 @@ const DetailedPhasePage = () => {
     };
 
     fetchCategoriesForDepartment();
-  }, [selectedDepartment, user, isSupervisor]);
+  }, [selectedDepartment, user, isSupervisor, phaseId]);
 
   useEffect(() => {
     const fetchTotalPoint = async () => {
@@ -297,7 +323,7 @@ const DetailedPhasePage = () => {
       if (selectedDepartment) {
         try {
           const response = await axios.get(
-            `${API_URL}/total-criteria/${selectedDepartment.id}`
+            `${API_URL}/total-criteria/${selectedDepartment.id}?phaseId=${phaseId}`
           );
           setTotalCriteria((prev) => ({
             ...prev,
@@ -427,20 +453,7 @@ const DetailedPhasePage = () => {
         // Handle image upload if needed
         if (pendingScore === "không đạt" && selectedImages.length > 0) {
           const formData = new FormData();
-          for (const image of selectedImages) {
-            let file;
-            if (image.file) {
-              file = image.file;
-            } else if (image.url && image.url.startsWith("data:image")) {
-              const response = await fetch(image.url);
-              const blob = await response.blob();
-              file = new File([blob], image.name, { type: "image/jpeg" });
-            }
-
-            if (file) {
-              formData.append("photos", file);
-            }
-          }
+          await appendImages(formData, selectedImages);
 
           formData.append("phase", phase?.name_phase || "");
           formData.append("department", selectedDepartment?.name || "");
@@ -491,7 +504,13 @@ const DetailedPhasePage = () => {
           return newFailedCriteria;
         });
 
-        await updateInfoCard();
+        // Điểm đã lưu xong: lỗi tải lại không được báo thành lỗi gia hạn.
+        // Số tiêu chí không đạt tự cập nhật theo failedCriteria.
+        try {
+          await refreshScoreSummary();
+        } catch (error) {
+          console.error("Error updating info card:", error);
+        }
       }
 
       // Reset all states
@@ -502,7 +521,7 @@ const DetailedPhasePage = () => {
       handleCloseDialog();
     } catch (error) {
       console.error("Error updating time limits:", error);
-      alert("Có lỗi xảy ra khi cập nhật thời hạn. Vui lòng thử lại.");
+      message.error("Có lỗi xảy ra khi cập nhật thời hạn. Vui lòng thử lại.");
     } finally {
       setIsUploading(false);
     }
@@ -572,20 +591,8 @@ const DetailedPhasePage = () => {
     setExistingNotes({ note_before: "", note_after: "" });
   };
 
-  const handleDepartmentClick = (event) => {
-    if (isMobile) {
-      setDrawerOpen(true);
-    } else {
-      setAnchorEl(event.currentTarget);
-    }
-  };
-
   const handleDepartmentClose = () => {
-    if (isMobile) {
-      setDrawerOpen(false);
-    } else {
-      setAnchorEl(null);
-    }
+    setDepartmentPickerOpen(false);
   };
 
   const handleWorkshopClick = (workshopId) => {
@@ -614,7 +621,7 @@ const DetailedPhasePage = () => {
 
   const handleRemediate = async () => {
     if (!selectedImages.length) {
-      alert("Vui lòng chụp hoặc tải ảnh lên trước khi khắc phục.");
+      message.warning("Vui lòng chụp hoặc tải ảnh lên trước khi khắc phục.");
       return;
     }
 
@@ -626,21 +633,7 @@ const DetailedPhasePage = () => {
 
       const formData = new FormData();
 
-      // Process each image for upload
-      for (const image of selectedImages) {
-        let file;
-        if (image.file) {
-          file = image.file;
-        } else if (image.url && image.url.startsWith("data:image")) {
-          const response = await fetch(image.url);
-          const blob = await response.blob();
-          file = new File([blob], image.name, { type: "image/jpeg" });
-        }
-
-        if (file) {
-          formData.append("photos", file);
-        }
-      }
+      await appendImages(formData, selectedImages);
 
       // Add all required info
       formData.append("phase", phase?.name_phase || "");
@@ -707,7 +700,7 @@ const DetailedPhasePage = () => {
       setAllCategories(updatedCategories);
     } catch (error) {
       console.error("Upload error:", error);
-      alert("Không thể tải ảnh lên. Vui lòng thử lại.");
+      message.error("Không thể tải ảnh lên. Vui lòng thử lại.");
     } finally {
       setIsUploading(false);
     }
@@ -762,442 +755,213 @@ const DetailedPhasePage = () => {
     };
 
     return (
-      <List component="nav" dense>
-        {workshops.map((workshop) => (
-          <React.Fragment key={workshop.id}>
-            <ListItemButton onClick={() => handleWorkshopClick(workshop.id)}>
-              <WorkshopText>{workshop.name}</WorkshopText>
-              {openWorkshops[workshop.id] ? <ExpandLess /> : <ExpandMore />}
-            </ListItemButton>
-            <Collapse
-              in={openWorkshops[workshop.id]}
-              timeout="auto"
-              unmountOnExit
-            >
-              <List component="div" disablePadding>
-                {sortDepartments(workshop.departments).map((dept) => (
-                  <ListItemButton
-                    key={dept.id}
-                    sx={{
-                      pl: 4,
-                      backgroundColor:
-                        selectedDepartment && selectedDepartment.id === dept.id
-                          ? theme.palette.action.selected
-                          : "inherit",
-                    }}
-                    onClick={() => handleDepartmentSelect(dept)}
-                  >
-                    <DepartmentText
-                      sx={{
-                        fontWeight:
-                          selectedDepartment &&
-                          selectedDepartment.id === dept.id
-                            ? "bold"
-                            : "normal",
-                        // textDecoration:
-                        //   selectedDepartment && selectedDepartment.id === dept.id
-                        //     ? "underline"
-                        //     : "none",
-                        // color:
-                        //   selectedDepartment && selectedDepartment.id === dept.id
-                        //     ? "#000000"
-                        //     : "inherit",
-                        // border:
-                        //   selectedDepartment && selectedDepartment.id === dept.id
-                        //     ? "2px solid #1976d2"
-                        //     : "2px solid transparent",
-                      }}
-                    >
-                      {dept.name}
-                    </DepartmentText>
-                  </ListItemButton>
-                ))}
-              </List>
-            </Collapse>
-          </React.Fragment>
-        ))}
-      </List>
-    );
-  };
-
-  const ScrollToTop = () => {
-    const trigger = useScrollTrigger({
-      threshold: 500,
-      disableHysteresis: true,
-    });
-
-    const handleClick = () => {
-      window.scrollTo({
-        top: 0,
-        behavior: "smooth",
-      });
-    };
-
-    return (
-      <Zoom in={trigger}>
-        <Box
-          onClick={handleClick}
-          role="presentation"
-          sx={{
-            position: "fixed",
-            bottom: 16,
-            right: 16,
-            zIndex: 1000,
-          }}
-        >
-          <Button
-            variant="contained"
-            sx={{
-              width: 50,
-              height: 50,
-              borderRadius: "50%",
-              minWidth: "unset",
-              backgroundColor: (theme) => theme.palette.primary.main,
-              "&:hover": {
-                backgroundColor: (theme) => theme.palette.primary.dark,
-              },
-              boxShadow: 3,
-            }}
-          >
-            <KeyboardArrowUpIcon />
-          </Button>
-        </Box>
-      </Zoom>
+      <Menu
+        mode="inline"
+        className="!tw-border-0"
+        inlineIndent={12}
+        openKeys={workshops
+          .filter((workshop) => openWorkshops[workshop.id])
+          .map((workshop) => `workshop-${workshop.id}`)}
+        selectedKeys={
+          selectedDepartment ? [`department-${selectedDepartment.id}`] : []
+        }
+        items={workshops.map((workshop) => ({
+          key: `workshop-${workshop.id}`,
+          label: (
+            <span className="tw-font-semibold tw-uppercase">
+              {workshop.name}
+            </span>
+          ),
+          onTitleClick: () => handleWorkshopClick(workshop.id),
+          children: sortDepartments(workshop.departments).map((dept) => ({
+            key: `department-${dept.id}`,
+            label: dept.name,
+            title: dept.name,
+            // Tên dài thì xuống dòng thay vì bị cắt
+            className:
+              "!tw-h-auto !tw-whitespace-normal !tw-leading-6 !tw-py-2",
+            onClick: () => handleDepartmentSelect(dept),
+          })),
+        }))}
+      />
     );
   };
 
   // Render workshop/department menu
-  const renderDepartmentMenu = () => (
-    <Box>
+  const renderDepartmentMenu = () => {
+    const trigger = (
       <Button
-        variant="outlined"
-        onClick={handleDepartmentClick}
-        endIcon={<ArrowDropDownIcon />}
-        sx={{
-          borderRadius: "20px",
-          textTransform: "none",
-          minWidth: 200,
-          justifyContent: "space-between",
-        }}
+        className="tw-w-full md:tw-w-auto md:tw-min-w-[220px] !tw-justify-between"
+        icon={<DownOutlined />}
+        iconPosition="end"
+        onClick={isMobile ? () => setDepartmentPickerOpen(true) : undefined}
       >
-        {selectedDepartment ? selectedDepartment.name : "Chọn bộ phận"}
+        <span className="tw-truncate">
+          {selectedDepartment ? selectedDepartment.name : "Chọn bộ phận"}
+        </span>
       </Button>
-      {isMobile ? (
-        <SwipeableDrawer
-          anchor="right"
-          open={drawerOpen}
-          onClose={handleDepartmentClose}
-          onOpen={() => setDrawerOpen(true)}
-          disableSwipeToOpen={false}
-          ModalProps={{
-            keepMounted: true,
-          }}
-          PaperProps={{
-            sx: {
-              width: "75%",
-              maxWidth: 300,
-              height: "100%",
-              top: "0 !important",
-              borderBottomLeftRadius: "30px",
-              borderTopLeftRadius: "30px",
-              boxShadow: 3,
-            },
-          }}
-        >
-          <Box sx={{ p: 2 }}>
-            <Typography variant="h6" gutterBottom>
-              Chọn bộ phận
-            </Typography>
+    );
+
+    if (isMobile) {
+      return (
+        <>
+          {trigger}
+          <Drawer
+            title="Chọn bộ phận"
+            placement="bottom"
+            height="75%"
+            zIndex={1050}
+            open={departmentPickerOpen}
+            onClose={handleDepartmentClose}
+            styles={{ body: { padding: 8 } }}
+          >
             {renderDepartmentMenuContent()}
-          </Box>
-        </SwipeableDrawer>
-      ) : (
-        <Menu
-          anchorEl={anchorEl}
-          open={Boolean(anchorEl)}
-          onClose={handleDepartmentClose}
-        >
-          {renderDepartmentMenuContent()}
-        </Menu>
-      )}
-    </Box>
-  );
+          </Drawer>
+        </>
+      );
+    }
+
+    return (
+      <Popover
+        trigger="click"
+        placement="bottomRight"
+        arrow={false}
+        open={departmentPickerOpen}
+        onOpenChange={setDepartmentPickerOpen}
+        styles={{ body: { padding: 4 } }}
+        content={
+          <div className="tw-w-[320px] tw-max-h-[60vh] tw-overflow-y-auto">
+            {renderDepartmentMenuContent()}
+          </div>
+        }
+      >
+        {trigger}
+      </Popover>
+    );
+  };
 
   // Update the Card content in your JSX to use selectedDepartment
-  const renderInfoCard = () => (
-    <Card sx={{ mb: 2, border: "1px solid black" }}>
-      <CardContent>
-        <Typography
-          variant={isMobile ? "h6" : "h5"}
-          gutterBottom
-          fontWeight="bold"
-        >
-          Thông tin chung
-        </Typography>
-
-        <Box
-          sx={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <Box>
-            <Typography
-              variant={isMobile ? "h5" : "h6"}
-              component="div"
-              fontWeight="bold"
-              color="primary"
-              gutterBottom
-            >
+  const renderInfoCard = () => {
+    const isLowScore = hasRedStar || !(totalPoint >= 80);
+    return (
+      <Card size="small">
+        <div className="tw-flex tw-items-center tw-justify-between tw-gap-3">
+          <div className="tw-min-w-0">
+            <h3 className="tw-text-lg tw-font-semibold tw-m-0">
+              Thông tin chung
+            </h3>
+            <div className="tw-text-base tw-font-semibold tw-text-[#1677ff] tw-break-words">
               {selectedDepartment
                 ? selectedDepartment.name
                 : "Chưa chọn bộ phận"}
-            </Typography>
-          </Box>
-
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-            <Typography
-              variant={isMobile ? "h4" : "h3"}
-              sx={{
-                fontWeight: "bold",
-                color: hasRedStar
-                  ? "#FF0000"
-                  : totalPoint >= 80
-                  ? "#inherit"
-                  : "#FF0000",
-                lineHeight: 1,
-              }}
-            >
-              {totalPoint}%
-            </Typography>
-            <StarIcon
-              sx={{
-                fontSize: isMobile ? 40 : 48,
-                color: hasRedStar
-                  ? "#FF0000"
-                  : totalPoint >= 80
-                  ? "#4CAF50"
-                  : "#FF0000",
-                ml: 1,
-              }}
-            />
-          </Box>
-        </Box>
-
-        <Typography variant="body2" color="text.secondary">
-          {isSupervisor ? (
-            <>
-              Số tiêu chí không đạt:{" "}
-              {selectedDepartment
-                ? totalCriteria[selectedDepartment.id] || 0
-                : 0}{" "}
-              / {totalCriteria.total || 0}
-            </>
-          ) : (
-            <>
+            </div>
+            <div className="tw-text-sm tw-text-gray-500">
               Số tiêu chí không đạt:{" "}
               {selectedDepartment
                 ? totalCriteria[selectedDepartment.id] || 0
                 : 0}
-            </>
-          )}
-        </Typography>
+              {isSupervisor && ` / ${totalCriteria.total || 0}`}
+            </div>
+          </div>
 
-        {/* Box chứa danh sách tiêu chí điểm liệt */}
-        <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1 }}>
-          <Typography
-            variant="subtitle2"
-            sx={{ color: "text.primary", fontWeight: "medium" }}
-          >
+          <div className="tw-flex tw-items-center tw-gap-2 tw-shrink-0">
+            <span
+              className="tw-text-3xl tw-font-bold tw-leading-none"
+              style={{ color: isLowScore ? "#FF0000" : undefined }}
+            >
+              {totalPoint}%
+            </span>
+            <StarFilled
+              style={{ fontSize: 32, color: isLowScore ? "#FF0000" : "#4CAF50" }}
+            />
+          </div>
+        </div>
+
+        {/* Danh sách tiêu chí điểm liệt (loại 1 - sao đỏ không còn dùng nữa) */}
+        <div className="tw-mt-3 tw-pt-3 tw-border-0 tw-border-t tw-border-solid tw-border-gray-200 tw-flex tw-flex-col tw-gap-1">
+          <div className="tw-text-sm tw-font-medium">
             Danh sách các tiêu chí điểm liệt:
-          </Typography>
-
-          {/* Tiêu chí điểm liệt loại 1 không còn dùng nữa*/}
-          {/* <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
-            <Typography
-              variant="body2"
-              sx={{ color: "text.secondary", minWidth: "140px" }}
-            >
-              Tiêu chí điểm liệt sao đỏ:
-            </Typography>
-            <Typography variant="body2" color="error.light">
-              {redStarCriteria?.length > 0
-                ? redStarCriteria.map((c) => c.codename).join(", ")
-                : "Không có"}
-            </Typography>
-          </Box> */}
-
-          {/* Tiêu chí ATLĐ loại 2 */}
-          <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
-            <Typography
-              variant="body2"
-              sx={{ color: "text.secondary", minWidth: "140px" }}
-            >
-              Tiêu chí điểm liệt ATLĐ:
-            </Typography>
-            <Typography variant="body2" color="warning.main">
-              {typeTwoCriteria?.filter((c) => c.id_category === 1)?.length > 0
-                ? typeTwoCriteria
-                    .filter((c) => c.id_category === 1)
-                    .map((c) => c.codename)
-                    .join(", ")
-                : "Không có"}
-            </Typography>
-          </Box>
-
-          {/* Tiêu chí QMS loại 2 */}
-          <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
-            <Typography
-              variant="body2"
-              sx={{ color: "text.secondary", minWidth: "140px" }}
-            >
-              Tiêu chí điểm liệt QMS:
-            </Typography>
-            <Typography variant="body2" color="warning.main">
-              {typeTwoCriteria?.filter((c) => c.id_category === 5)?.length > 0
-                ? typeTwoCriteria
-                    .filter((c) => c.id_category === 5)
-                    .map((c) => c.codename)
-                    .join(", ")
-                : "Không có"}
-            </Typography>
-          </Box>
-
-          {/* Tiêu chí TTNV loại 2 */}
-          <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
-            <Typography
-              variant="body2"
-              sx={{ color: "text.secondary", minWidth: "140px" }}
-            >
-              Tiêu chí điểm liệt TTNV:
-            </Typography>
-            <Typography variant="body2" color="warning.main">
-              {typeTwoCriteria?.filter((c) => c.id_category === 6)?.length > 0
-                ? typeTwoCriteria
-                    .filter((c) => c.id_category === 6)
-                    .map((c) => c.codename)
-                    .join(", ")
-                : "Không có"}
-            </Typography>
-          </Box>
-
+          </div>
+          {TYPE_TWO_GROUPS.map(({ categoryId, label }) =>
+            renderKnockoutRow(
+              label,
+              typeTwoCriteria
+                ?.filter((c) => c.id_category === categoryId)
+                .map((c) => c.codename),
+              "tw-text-orange-500"
+            )
+          )}
           {/* Tiêu chí PNKL loại 3 */}
-          <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
-            <Typography
-              variant="body2"
-              sx={{ color: "text.secondary", minWidth: "140px" }}
-            >
-              Tiêu chí điểm liệt PNKL:
-            </Typography>
-            <Typography variant="body2" color="error.dark">
-              {absoluteKnockoutCriteria?.length > 0
-                ? absoluteKnockoutCriteria.map((c) => c.codename).join(", ")
-                : "Không có"}
-            </Typography>
-          </Box>
-        </Box>
-
-        {/* Box chứa tất cả các thông báo vi phạm */}
-        <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1 }}>
-          {/* ATLĐ violation message */}
-          {hasTypeTwoATLD && (
-            <Typography
-              variant="body2"
-              sx={{
-                p: 1,
-                bgcolor: "warning.main",
-                color: "white",
-                borderRadius: 1,
-                fontWeight: "medium",
-              }}
-            >
-              Phát hiện vi phạm ATLĐ - Trừ {failingTypeTwoCounts.atld} điểm
-              (tổng số tiêu chí điểm liệt ATLĐ)
-            </Typography>
+          {renderKnockoutRow(
+            "PNKL",
+            absoluteKnockoutCriteria?.map((c) => c.codename),
+            "tw-text-red-700"
           )}
+        </div>
 
-          {/* QMS violation message */}
-          {hasTypeTwoQMS && (
-            <Typography
-              variant="body2"
-              sx={{
-                p: 1,
-                bgcolor: "warning.main",
-                color: "white",
-                borderRadius: 1,
-                fontWeight: "medium",
-              }}
-            >
-              Phát hiện vi phạm QMS - Trừ {failingTypeTwoCounts.qms} điểm (tổng
-              số tiêu chí điểm liệt QMS)
-            </Typography>
-          )}
+        {/* Các thông báo vi phạm */}
+        {(hasTypeTwoATLD ||
+          hasTypeTwoQMS ||
+          hasTypeTwoTTNV ||
+          hasAbsoluteKnockout) && (
+          <div className="tw-mt-3 tw-flex tw-flex-col tw-gap-2">
+            {hasTypeTwoATLD && (
+              <Alert
+                type="warning"
+                showIcon
+                message={`Phát hiện vi phạm ATLĐ - Trừ ${failingTypeTwoCounts.atld} điểm (tổng số tiêu chí điểm liệt ATLĐ)`}
+              />
+            )}
+            {hasTypeTwoQMS && (
+              <Alert
+                type="warning"
+                showIcon
+                message={`Phát hiện vi phạm QMS - Trừ ${failingTypeTwoCounts.qms} điểm (tổng số tiêu chí điểm liệt QMS)`}
+              />
+            )}
+            {hasTypeTwoTTNV && (
+              <Alert
+                type="warning"
+                showIcon
+                message={`Phát hiện vi phạm TTNV - Trừ ${failingTypeTwoCounts.ttnv} điểm (tổng số tiêu chí điểm liệt TTNV)`}
+              />
+            )}
+            {hasAbsoluteKnockout && (
+              <Alert
+                type="error"
+                showIcon
+                message="Phát hiện vi phạm PNKL - Trừ tất cả điểm hạng mục PNKL"
+              />
+            )}
+          </div>
+        )}
+      </Card>
+    );
+  };
 
-          {/* TTNV violation message */}
-          {hasTypeTwoTTNV && (
-            <Typography
-              variant="body2"
-              sx={{
-                p: 1,
-                bgcolor: "warning.main",
-                color: "white",
-                borderRadius: 1,
-                fontWeight: "medium",
-              }}
-            >
-              Phát hiện vi phạm TTNV - Trừ {failingTypeTwoCounts.ttnv} điểm
-              (tổng số tiêu chí điểm liệt TTNV)
-            </Typography>
-          )}
+  // Tải lại điểm và danh sách điểm liệt sau khi chấm
+  const refreshScoreSummary = async () => {
+    const { data: point } = await axios.get(
+      `${API_URL}/total-point/${phaseId}/${selectedDepartment.id}`
+    );
+    setTotalPoint(point.total_point);
+    setHasRedStar(point.has_red_star);
+    setHasTypeTwoATLD(point.has_type_two_atld);
+    setHasTypeTwoQMS(point.has_type_two_qms);
+    setHasTypeTwoTTNV(point.has_type_two_ttnv);
+    setHasAbsoluteKnockout(point.has_type_three);
+    setFailingTypeTwoCounts({
+      atld: point.failing_type2_counts?.[1] || 0,
+      qms: point.failing_type2_counts?.[5] || 0,
+      ttnv: point.failing_type2_counts?.[6] || 0,
+    });
 
-          {/* PNKL violation message */}
-          {hasAbsoluteKnockout && (
-            <Typography
-              variant="body2"
-              sx={{
-                p: 1,
-                bgcolor: "error.dark",
-                color: "white",
-                borderRadius: 1,
-                fontWeight: "medium",
-              }}
-            >
-              Phát hiện vi phạm PNKL - Trừ tất cả điểm hạng mục PNKL
-            </Typography>
-          )}
-        </Box>
-      </CardContent>
-    </Card>
-  );
-
-  const updateInfoCard = async () => {
-    if (selectedDepartment && phaseId) {
-      try {
-        const totalPointResponse = await axios.get(
-          `${API_URL}/total-point/${phaseId}/${selectedDepartment.id}`
-        );
-        setTotalPoint(totalPointResponse.data.total_point);
-        setHasRedStar(totalPointResponse.data.has_red_star);
-        setHasAbsoluteKnockout(totalPointResponse.data.has_absolute_knockout);
-
-        // Cập nhật số tiêu chí không đạt
-        const failedCount = failedCriteria[selectedDepartment.id]?.size || 0;
-        setTotalCriteria((prevTotal) => ({
-          ...prevTotal,
-          [selectedDepartment.id]: failedCount,
-        }));
-
-        // Fetch and update knockout criteria
-        const knockoutResponse = await axios.get(
-          `${API_URL}/knockout-criteria/${phaseId}/${selectedDepartment.id}`
-        );
-        setRedStarCriteria(knockoutResponse.data.redStar);
-        setAbsoluteKnockoutCriteria(knockoutResponse.data.absoluteKnockout);
-      } catch (error) {
-        console.error("Error updating info card:", error);
-      }
-    }
+    const { data: knockout } = await axios.get(
+      `${API_URL}/knockout-criteria/${phaseId}/${selectedDepartment.id}`
+    );
+    setRedStarCriteria(knockout.redStar);
+    setTypeTwoCriteria(knockout.typeTwo);
+    setAbsoluteKnockoutCriteria(knockout.PNKL);
   };
 
   const handleSearch = (event) => {
@@ -1220,11 +984,6 @@ const DetailedPhasePage = () => {
     } else {
       setExpandedCategories(new Set());
     }
-  };
-
-  const handleClearSearch = () => {
-    setSearchTerm("");
-    setExpandedCategories(new Set());
   };
 
   const removeDiacritics = useCallback((str) => {
@@ -1356,8 +1115,7 @@ const DetailedPhasePage = () => {
     criterionMatchesSearch,
   ]);
 
-  const handleCriteriaFilterChange = (event) => {
-    const value = event.target.value;
+  const handleCriteriaFilterChange = (value) => {
     setCriteriaFilter(value);
     setExpandedCategories(new Set(allCategories.map((cat) => cat.id)));
   };
@@ -1437,20 +1195,7 @@ const DetailedPhasePage = () => {
       if (score === "không đạt" && selectedImages.length > 0) {
         const formData = new FormData();
 
-        // Process each image for upload
-        for (const image of selectedImages) {
-          let file;
-          if (image.file) {
-            file = image.file;
-          } else if (image.url && image.url.startsWith("data:image")) {
-            const response = await fetch(image.url);
-            const blob = await response.blob();
-            file = new File([blob], image.name, { type: "image/jpeg" });
-          }
-          if (file) {
-            formData.append("photos", file);
-          }
-        }
+        await appendImages(formData, selectedImages);
 
         // Add phase, department, criteria info
         formData.append("phase", phase?.name_phase || "");
@@ -1483,31 +1228,7 @@ const DetailedPhasePage = () => {
       // Update local states for realtime feedback
       const updateLocalStates = async () => {
         try {
-          // Fetch total point and other statuses
-          const totalPointResponse = await axios.get(
-            `${API_URL}/total-point/${phaseId}/${selectedDepartment.id}`
-          );
-
-          setTotalPoint(totalPointResponse.data.total_point);
-          setHasRedStar(totalPointResponse.data.has_red_star);
-          setHasTypeTwoATLD(totalPointResponse.data.has_type_two_atld);
-          setHasTypeTwoQMS(totalPointResponse.data.has_type_two_qms);
-          setHasTypeTwoTTNV(totalPointResponse.data.has_type_two_ttnv);
-          setHasAbsoluteKnockout(totalPointResponse.data.has_type_three);
-          setFailingTypeTwoCounts({
-            atld: totalPointResponse.data.failing_type2_counts?.[1] || 0,
-            qms: totalPointResponse.data.failing_type2_counts?.[5] || 0,
-            ttnv: totalPointResponse.data.failing_type2_counts?.[6] || 0,
-          });
-
-          // Fetch updated knockout criteria
-          const knockoutResponse = await axios.get(
-            `${API_URL}/knockout-criteria/${phaseId}/${selectedDepartment.id}`
-          );
-
-          setRedStarCriteria(knockoutResponse.data.redStar);
-          setTypeTwoCriteria(knockoutResponse.data.typeTwo);
-          setAbsoluteKnockoutCriteria(knockoutResponse.data.PNKL);
+          await refreshScoreSummary();
 
           // Update failed criteria state
           setFailedCriteria((prev) => {
@@ -1575,7 +1296,7 @@ const DetailedPhasePage = () => {
     } catch (error) {
       console.error("Error in handleScore:", error);
       setIsUploading(false);
-      alert("Có lỗi xảy ra khi lưu điểm hoặc tải ảnh lên. Vui lòng thử lại.");
+      message.error("Có lỗi xảy ra khi lưu điểm hoặc tải ảnh lên. Vui lòng thử lại.");
     }
   };
 
@@ -1599,11 +1320,7 @@ const DetailedPhasePage = () => {
       const formData = new FormData();
 
       // Thêm ảnh vào formData
-      selectedImages.forEach((image) => {
-        if (image.file) {
-          formData.append("photos", image.file);
-        }
-      });
+      await appendImages(formData, selectedImages);
 
       // Thêm thông tin khác
       formData.append("phase", phase?.name_phase || "");
@@ -1631,7 +1348,7 @@ const DetailedPhasePage = () => {
       }
     } catch (error) {
       console.error("Upload error:", error);
-      alert("Không thể tải ảnh lên. Vui lòng thử lại.");
+      message.error("Không thể tải ảnh lên. Vui lòng thử lại.");
     } finally {
       setIsUploading(false);
     }
@@ -1644,7 +1361,11 @@ const DetailedPhasePage = () => {
   };
 
   if (!phase) {
-    return <Typography>Loading...</Typography>;
+    return (
+      <div className="tw-flex tw-justify-center tw-py-16">
+        <Spin size="large" />
+      </div>
+    );
   }
 
   const handleBack = () => {
@@ -1671,411 +1392,522 @@ const DetailedPhasePage = () => {
     }
   };
 
-  return (
-    <Box sx={{ flexGrow: 1 }}>
-      <Header />
-      <Paper
-        elevation={3}
-        sx={{
-          // position: "sticky",
-          top: 0,
-          zIndex: 1100,
-          backgroundColor: "background.paper",
-          marginBottom: 2,
-          border: "1px solid black",
-        }}
-      >
-        <Container maxWidth="lg" sx={{ py: 2 }}>
-          {/* Header với Back button, Title, và Department selector */}
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: 2,
-              mb: 2,
-            }}
-          >
-            <IconButton
-              onClick={handleBack}
-              sx={{ mr: { xs: 0, sm: 2 } }}
-              aria-label="back"
-            >
-              <ArrowBackIcon />
-            </IconButton>
-            <Typography
-              variant={isMobile ? "h6" : "h4"}
-              component="h1"
-              fontWeight="bold"
-              sx={{
-                flexGrow: 1,
-                textAlign: { xs: "left", sm: "left" },
-                order: { xs: 2, sm: 1 },
-                width: { xs: "100%", sm: "auto" },
-              }}
-            >
-              {phase?.name_phase}
-            </Typography>
-            <Box
-              sx={{
-                order: { xs: 3, sm: 2 },
-                width: { xs: "100%", sm: "auto" },
-              }}
-            >
-              {renderDepartmentMenu()}
-            </Box>
-          </Box>
-          {renderInfoCard()}
+  const handleStatusFilterChange = (value) => {
+    switch (value) {
+      case "all":
+        setShowFixed(true);
+        setShowNotFixed(true);
+        break;
+      case "fixed":
+        setShowFixed(true);
+        setShowNotFixed(false);
+        break;
+      case "notFixed":
+        setShowFixed(false);
+        setShowNotFixed(true);
+        break;
+      default:
+        setShowFixed(false);
+        setShowNotFixed(false);
+    }
+  };
 
+  // Collapse trả về key dạng chuỗi, còn expandedCategories giữ id gốc của hạng mục
+  const handleCategoriesToggle = (openKeys) => {
+    setExpandedCategories(
+      new Set(
+        allCategories
+          .map((category) => category.id)
+          .filter((id) => openKeys.includes(String(id)))
+      )
+    );
+  };
+
+  const handleTimeLimitClose = () => {
+    setShowTimeLimitDialog(false);
+    setPendingScore(null);
+    setNewStartDate("");
+    setNewEndDate("");
+    setTimeLimitError("");
+  };
+
+  const handleConfirmDeleteImage = async () => {
+    if (imageToDelete) {
+      try {
+        // Nếu là user thường hoặc admin xóa ảnh khắc phục cuối cùng
+        if (
+          (!isSupervisor || isAdmin) &&
+          imageToDelete.type === "after" &&
+          criterionImages.after.length === 1
+        ) {
+          // Gọi API để cập nhật trạng thái tiêu chí thành chưa khắc phục
+          await axios.post(`${API_URL}/update-criterion-status`, {
+            phaseId,
+            departmentId: selectedDepartment.id,
+            criterionId: selectedCriterion.id,
+            status: false, // false = chưa khắc phục
+          });
+
+          // Cập nhật trạng thái local
+          setCriterionStatus("CHƯA KHẮC PHỤC");
+          setCriteriaStatuses((prev) => ({
+            ...prev,
+            [selectedCriterion.id]: "CHƯA KHẮC PHỤC",
+          }));
+
+          // Cập nhật allCategories để refresh trạng thái
+          setAllCategories((prevCategories) =>
+            prevCategories.map((category) => ({
+              ...category,
+              criteria: category.criteria.map((criterion) =>
+                criterion.id === selectedCriterion.id
+                  ? {
+                      ...criterion,
+                      status_phase_details: "CHƯA KHẮC PHỤC",
+                    }
+                  : criterion
+              ),
+            }))
+          );
+
+          // Xóa ghi chú khắc phục trong state
+          setNoteAfter("");
+          setExistingNotes((prev) => ({
+            ...prev,
+            note_after: "",
+          }));
+        }
+
+        // Xóa ảnh
+        await axios.delete(
+          `${API_URL}/delete-image/${phaseId}/${selectedDepartment.id}/${selectedCriterion.id}/${imageToDelete.type}/${imageToDelete.index}`,
+          {
+            headers: {
+              "Content-Type": "application/json",
+            },
+          }
+        );
+
+        // Refresh images after deletion
+        await fetchCriterionImages(
+          selectedDepartment.id,
+          selectedCriterion.id
+        );
+
+        // Refresh notes after deletion
+        await fetchCriterionNotes(
+          selectedDepartment.id,
+          selectedCriterion.id
+        );
+
+        setShowDeleteDialog(false);
+        setShowPreviewDialog(false);
+      } catch (error) {
+        console.error("Error deleting image:", error);
+        if (error.response) {
+          // Nếu server trả về lỗi
+          message.error(
+            error.response.data.message ||
+              "Không thể xóa ảnh. Vui lòng thử lại."
+          );
+        } else if (error.request) {
+          // Nếu không nhận được response
+          message.error(
+            "Không thể kết nối đến server. Vui lòng kiểm tra kết nối mạng."
+          );
+        } else {
+          // Lỗi khác
+          message.error("Có lỗi xảy ra. Vui lòng thử lại.");
+        }
+      }
+    }
+  };
+
+  const isCriterionFailed = (criterion) =>
+    failedCriteria[selectedDepartment?.id]?.has(criterion?.id);
+
+  const renderCriterionCard = (criterion) => {
+    const isFailed = isCriterionFailed(criterion);
+    return (
+      <Card
+        key={criterion.id}
+        size="small"
+        hoverable
+        style={
+          isFailed
+            ? { border: "2px solid #FF0000", background: "#FFEBEE" }
+            : undefined
+        }
+        onClick={() => handleCriterionClick(criterion)}
+      >
+        <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-1 tw-mb-1">
+          <span className="tw-text-xs tw-text-gray-500">
+            Mã: {criterion.codename}
+          </span>
+          <div className="tw-flex tw-flex-wrap tw-gap-1">
+            {criterion.failingPointType > 0 && (
+              <Tag
+                color={criterion.failingPointType === 3 ? "red" : "orange"}
+                className="!tw-m-0"
+              >
+                {criterion.failingPointType === 3
+                  ? "Điểm liệt sao đỏ"
+                  : "Điểm liệt"}
+              </Tag>
+            )}
+            {isFailed && renderFixStatusTag(criteriaStatuses[criterion.id])}
+          </div>
+        </div>
+        <div className="tw-font-semibold tw-break-words">{criterion.name}</div>
+        <div className="tw-text-sm tw-text-gray-500 tw-break-words">
+          {criterion.description}
+        </div>
+      </Card>
+    );
+  };
+
+  const renderImageLinks = (heading, label, type, urls) =>
+    urls.length > 0 && (
+      <div>
+        <div className="tw-font-semibold tw-mb-1">{heading}</div>
+        <div className="tw-flex tw-flex-wrap tw-gap-2">
+          {urls.map((url, index) => (
+            <Button
+              key={index}
+              icon={<PictureOutlined />}
+              onClick={() =>
+                handlePreviewImage(url, `${label} ${index + 1}`, type, index)
+              }
+            >
+              {label} {index + 1}
+            </Button>
+          ))}
+        </div>
+      </div>
+    );
+
+  const renderExistingNote = (label, note, color) =>
+    note && (
+      <div
+        className="tw-rounded-md tw-border tw-border-solid tw-px-3 tw-py-2"
+        style={{ borderColor: color }}
+      >
+        <div className="tw-text-sm tw-font-semibold" style={{ color }}>
+          {label}
+        </div>
+        <div className="tw-text-sm tw-whitespace-pre-wrap tw-break-words">
+          {note}
+        </div>
+      </div>
+    );
+
+  const renderNoteInput = ({
+    id,
+    label,
+    placeholder,
+    hint,
+    value,
+    setValue,
+  }) => (
+    <div>
+      <label htmlFor={id} className="tw-block tw-font-semibold tw-mb-1">
+        <EditOutlined className="tw-mr-2 tw-text-[#1677ff]" />
+        {label}
+      </label>
+      <Input.TextArea
+        id={id}
+        rows={5}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => {
+          const newValue = e.target.value;
+          const lineBreaks = (newValue.match(/\n/g) || []).length;
+          if (lineBreaks <= 4 || !newValue.includes("\n")) {
+            setValue(newValue);
+          }
+        }}
+      />
+      <div className="tw-text-xs tw-text-gray-500 tw-mt-1">{hint}</div>
+    </div>
+  );
+
+  const renderCriterionBody = () => (
+    <div className="tw-flex tw-flex-col tw-gap-4">
+      <div className="tw-break-words">{selectedCriterion.description}</div>
+
+      {/* Hiển thị thông tin về thời hạn khắc phục */}
+      {phaseTimeLimit.start && phaseTimeLimit.end && (
+        <div
+          className={`tw-text-sm ${
+            isWithinTimeLimit() ? "tw-text-gray-500" : "tw-text-red-500"
+          }`}
+        >
+          Thời hạn khắc phục: {formatDate(phaseTimeLimit.start)} -{" "}
+          {formatDate(phaseTimeLimit.end)}
+          {!isWithinTimeLimit() && (
+            <div className="tw-font-semibold">Đã hết thời hạn khắc phục</div>
+          )}
+        </div>
+      )}
+
+      {renderImageLinks(
+        "Hình ảnh vi phạm:",
+        "Hình ảnh vi phạm",
+        "before",
+        criterionImages.before
+      )}
+      {renderImageLinks(
+        "Hình ảnh đã khắc phục:",
+        "Hình ảnh khắc phục",
+        "after",
+        criterionImages.after
+      )}
+
+      {/* Hiển thị ghi chú hiện có */}
+      {(existingNotes.note_before || existingNotes.note_after) && (
+        <div className="tw-flex tw-flex-col tw-gap-2">
+          <div className="tw-font-semibold">Ghi chú hiện có:</div>
+          {renderExistingNote(
+            "Ghi chú vi phạm:",
+            existingNotes.note_before,
+            "#FF0000"
+          )}
+          {renderExistingNote(
+            "Ghi chú khắc phục:",
+            existingNotes.note_after,
+            "#389e0d"
+          )}
+        </div>
+      )}
+
+      {/* Form ghi chú cho supervisor */}
+      {isSupervisor &&
+        renderNoteInput({
+          id: "note-before",
+          label: "Bổ sung ghi chú vi phạm",
+          placeholder: "Nhập ghi chú về vi phạm, yêu cầu khắc phục...",
+          hint: "Ghi chú này sẽ được lưu khi chấm điểm/bổ sung ảnh vi phạm",
+          value: noteBefore,
+          setValue: setNoteBefore,
+        })}
+
+      {/* Form ghi chú cho user thường */}
+      {!isSupervisor &&
+        isCriterionFailed(selectedCriterion) &&
+        isWithinTimeLimit() &&
+        renderNoteInput({
+          id: "note-after",
+          label: "Bổ sung ghi chú khắc phục",
+          placeholder: "Nhập ghi chú về khắc phục, biện pháp khắc phục...",
+          hint: "Ghi chú này sẽ được lưu khi khắc phục",
+          value: noteAfter,
+          setValue: setNoteAfter,
+        })}
+
+      {/* Hiển thị ImageHandler cho supervisor hoặc user trong thời hạn */}
+      {(isSupervisor ||
+        (isCriterionFailed(selectedCriterion) && isWithinTimeLimit())) && (
+        <div className="tw-flex tw-flex-col tw-gap-2">
+          <div className="tw-font-semibold">Chụp/tải lên hình ảnh mới:</div>
+          {showImageLimitWarning && (
+            <Alert
+              type="error"
+              showIcon
+              message="Chỉ được phép tải lên tối đa 20 hình ảnh. Vui lòng xóa bớt hình ảnh."
+            />
+          )}
+          <ImageHandler
+            onImagesChange={(updatedImages) => {
+              setSelectedImages(updatedImages);
+              setShowImageLimitWarning(updatedImages.length > 20);
+            }}
+            images={selectedImages}
+            disabled={isUploading}
+          />
+        </div>
+      )}
+    </div>
+  );
+
+  const renderCriterionFooter = () => (
+    <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2">
+      {/* Bổ sung ảnh button - chỉ hiển thị cho supervisor khi:
+          1. Tiêu chí không đạt
+          2. Chưa khắc phục
+          3. Còn trong thời hạn khắc phục */}
+      {isSupervisor &&
+        isCriterionFailed(selectedCriterion) &&
+        criterionStatus !== "ĐÃ KHẮC PHỤC" &&
+        isWithinTimeLimit() && (
+          <Button
+            icon={<FileAddOutlined />}
+            onClick={() => handleSupplementaryUpload()}
+            disabled={
+              isUploading ||
+              selectedImages.length === 0 ||
+              showImageLimitWarning
+            }
+          >
+            Bổ sung ảnh
+          </Button>
+        )}
+
+      {/* Các nút điều khiển chính */}
+      <div className="tw-flex tw-gap-2 tw-ml-auto">
+        <Button onClick={handleCloseDialog} disabled={isUploading}>
+          Hủy
+        </Button>
+
+        {isSupervisor ? (
+          // Các nút cho supervisor
+          isCriterionFailed(selectedCriterion) ? (
+            <Button
+              color="green"
+              variant="solid"
+              onClick={() => handleScore("đạt")}
+              disabled={
+                isUploading ||
+                criterionStatus === "ĐÃ KHẮC PHỤC" ||
+                !isWithinTimeLimit()
+              }
+            >
+              Đạt
+            </Button>
+          ) : (
+            <Button
+              type="primary"
+              danger
+              onClick={() => handleScore("không đạt")}
+              disabled={isUploading || showImageLimitWarning}
+            >
+              Không đạt
+            </Button>
+          )
+        ) : (
+          // Nút cho user thường - chỉ hiển thị nếu trong thời hạn
+          isCriterionFailed(selectedCriterion) &&
+          isWithinTimeLimit() && (
+            <Button
+              type="primary"
+              onClick={handleRemediate}
+              disabled={
+                isUploading ||
+                selectedImages.length === 0 ||
+                showImageLimitWarning
+              }
+            >
+              Khắc phục
+            </Button>
+          )
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="tw-flex tw-flex-col tw-gap-4">
+      {/* Header với Back button, Title, và Department selector */}
+      <div className="tw-flex tw-flex-col md:tw-flex-row md:tw-items-center tw-gap-3">
+        <div className="tw-flex tw-items-center tw-gap-2 tw-flex-1 tw-min-w-0">
+          <Button
+            type="text"
+            icon={<ArrowLeftOutlined />}
+            onClick={handleBack}
+            aria-label="Quay lại"
+          />
+          <h2 className="tw-text-xl tw-font-bold tw-m-0 tw-min-w-0 tw-break-words">
+            {phase?.name_phase}
+          </h2>
+        </div>
+        {renderDepartmentMenu()}
+      </div>
+
+      {renderInfoCard()}
+
+      <Card size="small">
+        <div className="tw-flex tw-flex-col md:tw-flex-row md:tw-flex-wrap md:tw-items-center tw-gap-3">
           {/* Thanh tìm kiếm */}
-          <TextField
-            fullWidth
-            variant="outlined"
-            // sx={{ border: "1px solid black" }}
+          <Input
+            className="md:tw-flex-1 md:tw-min-w-[260px]"
+            prefix={<SearchOutlined className="tw-text-gray-400" />}
             placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
             value={searchTerm}
             onChange={handleSearch}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon />
-                </InputAdornment>
-              ),
-              endAdornment: searchTerm && (
-                <InputAdornment position="end">
-                  <IconButton
-                    aria-label="clear search"
-                    onClick={handleClearSearch}
-                    edge="end"
-                    size="small"
-                  >
-                    <ClearIcon />
-                  </IconButton>
-                </InputAdornment>
-              ),
-            }}
+            allowClear
           />
 
-          {/* Status filters for all users */}
-          <Box
-            sx={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "flex-start",
-              mt: 2,
-              gap: 2,
-            }}
-          >
-            {/* Criteria Type Filter (chỉ hiển thị cho supervisor) */}
-            {isSupervisor && (
-              <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-                <Typography variant="body2" color="text.secondary">
-                  Lọc tiêu chí:
-                </Typography>
-                <TextField
-                  select
-                  size="small"
-                  value={criteriaFilter}
-                  onChange={handleCriteriaFilterChange}
-                  sx={{ minWidth: 200 }}
-                >
-                  <MenuItem value="all">Tất cả tiêu chí</MenuItem>
-                  <MenuItem value="failed">
-                    <Box
-                      sx={{
-                        display: "flex",
-                        alignItems: "center",
-                        color: "error.light",
-                        gap: 1,
-                      }}
-                    >
-                      <Typography>Tiêu chí không đạt</Typography>
-                    </Box>
-                  </MenuItem>
-                  <MenuItem value="failing_point">
-                    <Box
-                      sx={{
-                        display: "flex",
-                        alignItems: "center",
-                        color: "error.dark",
-                        gap: 1,
-                      }}
-                    >
-                      <Typography>Tiêu chí điểm liệt</Typography>
-                    </Box>
-                  </MenuItem>
-                  {/* <MenuItem value="ttnv">
-                    <Box
-                      sx={{
-                        display: "flex",
-                        alignItems: "center",
-                        color: "error.light",
-                        gap: 1,
-                      }}
-                    >
-                      <Typography>Tiêu chí TTNV</Typography>
-                    </Box>
-                  </MenuItem>
-                  <MenuItem value="atlđ">
-                    <Box
-                      sx={{
-                        display: "flex",
-                        alignItems: "center",
-                        color: "warning.main",
-                        gap: 1,
-                      }}
-                    >
-                      <Typography>Tiêu chí ATLĐ</Typography>
-                    </Box>
-                  </MenuItem>
-                  <MenuItem value="qms">
-                    <Box
-                      sx={{
-                        display: "flex",
-                        alignItems: "center",
-                        color: "warning.main",
-                        gap: 1,
-                      }}
-                    >
-                      <Typography>Tiêu chí QMS</Typography>
-                    </Box>
-                  </MenuItem>
-                  <MenuItem value="pnkl">
-                    <Box
-                      sx={{
-                        display: "flex",
-                        alignItems: "center",
-                        color: "error.dark",
-                        gap: 1,
-                      }}
-                    >
-                      <Typography>Tiêu chí PNKL</Typography>
-                    </Box>
-                  </MenuItem> */}
-                </TextField>
-              </Box>
-            )}
-
-            {/* Status Filter */}
-            <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-              <Typography variant="body2" color="text.secondary">
-                Lọc trạng thái:
-              </Typography>
-              <TextField
-                select
-                size="small"
-                value={
-                  showFixed && showNotFixed
-                    ? "all"
-                    : showFixed
-                    ? "fixed"
-                    : "notFixed"
-                }
-                onChange={(e) => {
-                  switch (e.target.value) {
-                    case "all":
-                      setShowFixed(true);
-                      setShowNotFixed(true);
-                      break;
-                    case "fixed":
-                      setShowFixed(true);
-                      setShowNotFixed(false);
-                      break;
-                    case "notFixed":
-                      setShowFixed(false);
-                      setShowNotFixed(true);
-                      break;
-                    default:
-                      setShowFixed(false);
-                      setShowNotFixed(false);
-                  }
-                }}
-                sx={{ minWidth: 200 }}
+          {/* Criteria Type Filter (chỉ hiển thị cho supervisor) */}
+          {isSupervisor && (
+            <div className="tw-flex tw-items-center tw-gap-2">
+              <label
+                htmlFor="criteria-filter"
+                className="tw-text-sm tw-text-gray-500 tw-shrink-0 tw-w-[104px] md:tw-w-auto"
               >
-                <MenuItem value="all">Tất cả trạng thái</MenuItem>
-                <MenuItem value="fixed">
-                  <Box
-                    sx={{
-                      display: "flex",
-                      alignItems: "center",
-                      color: "success.main",
-                      gap: 1,
-                    }}
-                  >
-                    <Typography>Đã khắc phục</Typography>
-                  </Box>
-                </MenuItem>
-                <MenuItem value="notFixed">
-                  <Box
-                    sx={{
-                      display: "flex",
-                      alignItems: "center",
-                      color: "warning.main",
-                      gap: 1,
-                    }}
-                  >
-                    <Typography>Chưa khắc phục</Typography>
-                  </Box>
-                </MenuItem>
-              </TextField>
-            </Box>
-          </Box>
-        </Container>
-      </Paper>
+                Lọc tiêu chí:
+              </label>
+              <Select
+                id="criteria-filter"
+                className="tw-flex-1 md:tw-flex-none md:tw-w-[190px]"
+                value={criteriaFilter}
+                onChange={handleCriteriaFilterChange}
+                options={CRITERIA_FILTER_OPTIONS}
+              />
+            </div>
+          )}
 
-      <Container
-        maxWidth="lg"
-        sx={{ mt: { xs: 2, sm: 4 }, px: { xs: 2, sm: 3 } }}
-      >
-        <Stack spacing={{ xs: 2, sm: 3, md: 4 }}>
-          {/* Phần Hạng mục chấm điểm */}
-          <Typography variant={isMobile ? "h6" : "h5"} fontWeight="bold">
-            Hạng mục và tiêu chí chấm điểm
-          </Typography>
-
-          {/* Danh sách Accordion cho các hạng mục */}
-          {filteredCategories.map((category) => (
-            <Accordion
-              key={category.id}
-              sx={{ border: "1px solid black" }}
-              expanded={expandedCategories.has(category.id)}
-              onChange={() => {
-                setExpandedCategories((prev) => {
-                  const newExpanded = new Set(prev);
-                  if (newExpanded.has(category.id)) {
-                    newExpanded.delete(category.id);
-                  } else {
-                    newExpanded.add(category.id);
-                  }
-                  return newExpanded;
-                });
-              }}
+          {/* Status Filter */}
+          <div className="tw-flex tw-items-center tw-gap-2">
+            <label
+              htmlFor="status-filter"
+              className="tw-text-sm tw-text-gray-500 tw-shrink-0 tw-w-[104px] md:tw-w-auto"
             >
-              <AccordionSummary
-                expandIcon={<ExpandMoreIcon />}
-                aria-controls={`category-${category.id}-content`}
-                id={`category-${category.id}-header`}
-              >
-                <Typography
-                  variant={isMobile ? "subtitle1" : "h6"}
-                  fontWeight="bold"
-                >
-                  {category.name}
-                </Typography>
-              </AccordionSummary>
-              <AccordionDetails>
-                <Grid container spacing={{ xs: 2, sm: 3 }}>
-                  {category.criteria.map((criterion) => (
-                    <Grid size={{ xs: 12, sm: 6, md: 4 }} key={criterion.id}>
-                      <Card
-                        sx={{
-                          height: "100%",
-                          display: "flex",
-                          flexDirection: "column",
-                          cursor: "pointer",
-                          "&:hover": { boxShadow: 6 },
-                          border: failedCriteria[selectedDepartment?.id]?.has(
-                            criterion.id
-                          )
-                            ? "2px solid #FF0000"
-                            : "1px solid black",
-                          backgroundColor: failedCriteria[
-                            selectedDepartment?.id
-                          ]?.has(criterion.id)
-                            ? "#FFEBEE"
-                            : "inherit",
-                        }}
-                        onClick={() => handleCriterionClick(criterion)}
-                      >
-                        <CardContent sx={{ flexGrow: 1 }}>
-                          <Box
-                            sx={{
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "flex-start",
-                            }}
-                          >
-                            <Typography
-                              variant="caption"
-                              color="text.secondary"
-                              sx={{ mt: 1 }}
-                            >
-                              Mã: {criterion.codename}
-                            </Typography>
-                            <Box sx={{ display: "flex", gap: 0.5 }}>
-                              {criterion.failing_point_type > 0 && (
-                                <Typography
-                                  variant="caption"
-                                  sx={{
-                                    px: 1,
-                                    py: 0.5,
-                                    borderRadius: 1,
-                                    backgroundColor:
-                                      criterion.failing_point_type === 1
-                                        ? "error.light"
-                                        : criterion.failing_point_type === 2
-                                        ? "warning.light"
-                                        : "error.dark",
-                                    color: "white",
-                                  }}
-                                >
-                                  {criterion.failing_point_type === 1
-                                    ? "Điểm liệt"
-                                    : criterion.failing_point_type === 2
-                                    ? "QMS/ATLĐ"
-                                    : "PNKL"}
-                                </Typography>
-                              )}
-                              {failedCriteria[selectedDepartment?.id]?.has(
-                                criterion.id
-                              ) && (
-                                <Box
-                                  sx={{
-                                    bgcolor:
-                                      criteriaStatuses[criterion.id] ===
-                                      "ĐÃ KHẮC PHỤC"
-                                        ? "success.main"
-                                        : "warning.main",
-                                    color: "white",
-                                    px: 1,
-                                    py: 0.5,
-                                    borderRadius: 1,
-                                    fontSize: "0.75rem",
-                                    fontWeight: "medium",
-                                  }}
-                                >
-                                  {criteriaStatuses[criterion.id] ||
-                                    "CHƯA KHẮC PHỤC"}
-                                </Box>
-                              )}
-                            </Box>
-                          </Box>
-                          <Typography
-                            gutterBottom
-                            variant={isMobile ? "subtitle1" : "h6"}
-                            component="div"
-                            fontWeight="bold"
-                          >
-                            {criterion.name}
-                          </Typography>
-                          <Typography
-                            variant={isMobile ? "body2" : "body1"}
-                            color="text.secondary"
-                          >
-                            {criterion.description}
-                          </Typography>
-                        </CardContent>
-                      </Card>
-                    </Grid>
-                  ))}
-                </Grid>
-              </AccordionDetails>
-            </Accordion>
-          ))}
-        </Stack>
-      </Container>
+              Lọc trạng thái:
+            </label>
+            <Select
+              id="status-filter"
+              className="tw-flex-1 md:tw-flex-none md:tw-w-[190px]"
+              value={
+                showFixed && showNotFixed
+                  ? "all"
+                  : showFixed
+                  ? "fixed"
+                  : "notFixed"
+              }
+              onChange={handleStatusFilterChange}
+              options={STATUS_FILTER_OPTIONS}
+            />
+          </div>
+        </div>
+      </Card>
+
+      {/* Phần Hạng mục chấm điểm */}
+      <h3 className="tw-text-lg tw-font-semibold tw-m-0">
+        Hạng mục và tiêu chí chấm điểm
+      </h3>
+
+      {filteredCategories.length > 0 && (
+        <Collapse
+          bordered={false}
+          className="!tw-bg-transparent tw-flex tw-flex-col tw-gap-3"
+          activeKey={[...expandedCategories]}
+          onChange={handleCategoriesToggle}
+          items={filteredCategories.map((category) => ({
+            key: category.id,
+            label: <span className="tw-font-semibold">{category.name}</span>,
+            style: {
+              background: "#fff",
+              border: "1px solid #f0f0f0",
+              borderRadius: 8,
+            },
+            children: (
+              <div className="tw-grid tw-grid-cols-1 md:tw-grid-cols-2 xl:tw-grid-cols-3 tw-gap-3 tw-pt-2">
+                {category.criteria.map(renderCriterionCard)}
+              </div>
+            ),
+          }))}
+        />
+      )}
 
       <ScoreBubble
         score={totalPoint}
@@ -2105,921 +1937,208 @@ const DetailedPhasePage = () => {
         pnklCriteria={absoluteKnockoutCriteria?.map((c) => c.codename) || []}
       />
 
-      <ScrollToTop />
-
+      {/* zIndex: hộp thoại mở sau nằm trên hộp mở trước */}
       {/* Dialog chi tiết tiêu chí */}
-      <Dialog
+      <Modal
         open={openDialog}
-        onClose={!isUploading ? handleCloseDialog : undefined}
-        maxWidth="sm"
-        fullWidth
-        // fullScreen={isMobile}
+        zIndex={1050}
+        onCancel={!isUploading ? handleCloseDialog : undefined}
+        closable={!isUploading}
+        destroyOnClose
+        width={640}
+        style={isMobile ? { top: 0, paddingBottom: 0 } : { top: 40 }}
+        styles={{
+          // Phần thân tự cuộn để các nút ở chân luôn trong tầm bấm
+          content: {
+            display: "flex",
+            flexDirection: "column",
+            ...(isMobile
+              ? { height: "calc(100dvh - 16px)", padding: 16 }
+              : { maxHeight: "calc(100dvh - 80px)" }),
+          },
+          body: {
+            flex: "1 1 auto",
+            minHeight: 0,
+            overflowY: "auto",
+            margin: "0 -8px",
+            padding: "0 8px",
+          },
+        }}
+        title={
+          selectedCriterion && (
+            <div className="tw-pr-8">
+              <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-mb-1">
+                <span className="tw-text-xs tw-font-normal tw-text-gray-500">
+                  Mã: {selectedCriterion.codename}
+                </span>
+                {isCriterionFailed(selectedCriterion) &&
+                  renderFixStatusTag(criterionStatus)}
+              </div>
+              <div className="tw-break-words">{selectedCriterion.name}</div>
+            </div>
+          )
+        }
+        footer={selectedCriterion && renderCriterionFooter()}
       >
-        {selectedCriterion && (
-          <>
-            <DialogTitle>
-              <Box
-                sx={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                }}
-              >
-                <Box>
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    gutterBottom
-                  >
-                    Mã: {selectedCriterion.codename}
-                  </Typography>
-                  <Typography
-                    variant={isMobile ? "h6" : "h5"}
-                    fontWeight="bold"
-                  >
-                    {selectedCriterion.name}
-                  </Typography>
-                </Box>
-                {failedCriteria[selectedDepartment?.id]?.has(
-                  selectedCriterion.id
-                ) && (
-                  <Box
-                    sx={{
-                      bgcolor:
-                        criterionStatus === "ĐÃ KHẮC PHỤC"
-                          ? "success.main"
-                          : "warning.main",
-                      color: "white",
-                      px: 2,
-                      py: 0.5,
-                      borderRadius: 1,
-                      fontSize: "0.875rem",
-                      fontWeight: "medium",
-                    }}
-                  >
-                    {criterionStatus || "CHƯA KHẮC PHỤC"}
-                  </Box>
-                )}
-              </Box>
-            </DialogTitle>
-            <DialogContent>
-              <Typography variant={isMobile ? "body2" : "body1"} paragraph>
-                {selectedCriterion.description}
-              </Typography>
+        {selectedCriterion && renderCriterionBody()}
+      </Modal>
+      {isUploading && <LoadingOverlay />}
 
-              {/* Hiển thị thông tin về thời hạn khắc phục */}
-              {phaseTimeLimit.start && phaseTimeLimit.end && (
-                <Typography
-                  variant="body2"
-                  color={isWithinTimeLimit() ? "text.secondary" : "error"}
-                  sx={{ mt: 2 }}
-                >
-                  Thời hạn khắc phục: {formatDate(phaseTimeLimit.start)} -{" "}
-                  {formatDate(phaseTimeLimit.end)}
-                  {!isWithinTimeLimit() && (
-                    <Box
-                      component="span"
-                      sx={{
-                        color: "error.main",
-                        fontWeight: "bold",
-                        display: "block",
-                      }}
-                    >
-                      Đã hết thời hạn khắc phục
-                    </Box>
-                  )}
-                </Typography>
-              )}
-
-              {/* Add Image Preview Dialog */}
-              <Dialog
-                open={showPreviewDialog}
-                onClose={() => setShowPreviewDialog(false)}
-                maxWidth="md"
-                fullWidth
-              >
-                <DialogTitle sx={{ pb: 1 }}>
-                  <Stack direction="row" spacing={1} alignItems="center">
-                    <Typography
-                      sx={{
-                        fontWeight: "bold",
-                        fontSize: "1.2rem",
-                      }}
-                    >
-                      {previewImage?.title || ""}
-                    </Typography>
-                  </Stack>
-                </DialogTitle>
-                <DialogContent>
-                  {previewImage?.url && (
-                    <Box
-                      sx={{
-                        width: "100%",
-                        height: "500px",
-                        display: "flex",
-                        justifyContent: "center",
-                        alignItems: "center",
-                        bgcolor: "grey.100",
-                        borderRadius: 1,
-                        overflow: "hidden",
-                      }}
-                    >
-                      <img
-                        src={convertToThumbnailUrl(previewImage.url)}
-                        alt={previewImage.title || ""}
-                        style={{
-                          maxWidth: "100%",
-                          maxHeight: "100%",
-                          objectFit: "contain",
-                        }}
-                      />
-                    </Box>
-                  )}
-                </DialogContent>
-                <DialogActions sx={{ p: 2, pt: 1 }}>
-                  {/* Chỉ hiển thị nút xóa nếu còn trong thời hạn */}
-                  {isWithinTimeLimit() && // Admin có thể xóa tất cả ảnh
-                    (isAdmin ||
-                      // Supervisor có thể xóa ảnh before nếu chưa có ảnh after
-                      (previewImage?.type === "before" &&
-                        isSupervisor &&
-                        criterionImages.after.length === 0) ||
-                      // User thường có thể xóa ảnh after
-                      (previewImage?.type === "after" && !isSupervisor)) && (
-                      <Button
-                        onClick={() => {
-                          setImageToDelete(previewImage);
-                          setShowDeleteDialog(true);
-                        }}
-                        startIcon={<DeleteIcon />}
-                        color="error"
-                        variant="outlined"
-                        sx={{
-                          mr: "auto",
-                          minWidth: { xs: 80, sm: 120 },
-                          borderColor: "error.main",
-                          fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                          py: { xs: 0.5, sm: 1 },
-                          px: { xs: 1, sm: 2 },
-                          "&:hover": {
-                            backgroundColor: "error.light",
-                            borderColor: "error.dark",
-                          },
-                        }}
-                      >
-                        Xóa ảnh
-                      </Button>
-                    )}
-                  <Button
-                    onClick={() =>
-                      previewImage?.url &&
-                      window.open(previewImage.url, "_blank")
-                    }
-                    startIcon={<ZoomOutMapIcon />}
-                    variant="outlined"
-                    color="primary"
-                    disabled={!previewImage?.url}
-                    sx={{
-                      minWidth: { xs: 120, sm: 160 },
-                      mr: 1,
-                      fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                      py: { xs: 0.5, sm: 1 },
-                      px: { xs: 1, sm: 2 },
-                    }}
-                  >
-                    Phóng to ảnh
-                  </Button>
-                  <Button
-                    onClick={() => setShowPreviewDialog(false)}
-                    variant="contained"
-                    sx={{
-                      minWidth: { xs: 60, sm: 100 },
-                      bgcolor: "primary.main",
-                      fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                      py: { xs: 0.5, sm: 1 },
-                      px: { xs: 1, sm: 2 },
-                      "&:hover": {
-                        bgcolor: "primary.dark",
-                      },
-                    }}
-                  >
-                    Đóng
-                  </Button>
-                </DialogActions>
-              </Dialog>
-
-              {/* Phần hiển thị hình ảnh vi phạm */}
-              {criterionImages.before.length > 0 && (
-                <Box sx={{ mt: 2 }}>
-                  <Typography
-                    variant="subtitle1"
-                    gutterBottom
-                    fontWeight="bold"
-                  >
-                    Hình ảnh vi phạm:
-                  </Typography>
-                  <Box
-                    sx={{ display: "flex", flexDirection: "column", gap: 1 }}
-                  >
-                    {criterionImages.before.map((url, index) => (
-                      <Box
-                        key={index}
-                        component="span"
-                        onClick={() =>
-                          handlePreviewImage(
-                            url,
-                            `Hình ảnh vi phạm ${index + 1}`,
-                            "before",
-                            index
-                          )
-                        }
-                        sx={{
-                          color: "primary.main",
-                          textDecoration: "none",
-                          cursor: "pointer",
-                          "&:hover": {
-                            textDecoration: "underline",
-                          },
-                        }}
-                      >
-                        Hình ảnh vi phạm {index + 1}
-                      </Box>
-                    ))}
-                  </Box>
-                </Box>
-              )}
-
-              {/* Phần hiển thị hình ảnh đã khắc phục */}
-              {criterionImages.after.length > 0 && (
-                <Box sx={{ mt: 2 }}>
-                  <Typography
-                    variant="subtitle1"
-                    gutterBottom
-                    fontWeight="bold"
-                  >
-                    Hình ảnh đã khắc phục:
-                  </Typography>
-                  <Box
-                    sx={{ display: "flex", flexDirection: "column", gap: 1 }}
-                  >
-                    {criterionImages.after.map((url, index) => (
-                      <Box
-                        key={index}
-                        component="span"
-                        onClick={() =>
-                          handlePreviewImage(
-                            url,
-                            `Hình ảnh khắc phục ${index + 1}`,
-                            "after",
-                            index
-                          )
-                        }
-                        sx={{
-                          color: "primary.main",
-                          textDecoration: "none",
-                          cursor: "pointer",
-                          "&:hover": {
-                            textDecoration: "underline",
-                          },
-                        }}
-                      >
-                        Hình ảnh khắc phục {index + 1}
-                      </Box>
-                    ))}
-                  </Box>
-                </Box>
-              )}
-
-              {/* Phần ghi chú */}
-              <Box sx={{ mt: 3 }}>
-                {/* Hiển thị ghi chú hiện có */}
-                {(existingNotes.note_before || existingNotes.note_after) && (
-                  <Box sx={{ mb: 2 }}>
-                    <Typography
-                      variant="subtitle1"
-                      gutterBottom
-                      fontWeight="bold"
-                    >
-                      Ghi chú hiện có:
-                    </Typography>
-                    {existingNotes.note_before && (
-                      <Box
-                        sx={{
-                          mb: 1,
-                          p: 2,
-                          border: "3px solid #FF0000",
-                          borderRadius: 1,
-                        }}
-                      >
-                        <Typography
-                          variant="body2"
-                          fontWeight="bold"
-                          color="#FF0000"
-                        >
-                          Ghi chú vi phạm:
-                        </Typography>
-                        <Typography
-                          variant="body2"
-                          sx={{
-                            mt: 0.5,
-                            whiteSpace: "pre-wrap",
-                            wordBreak: "break-word",
-                          }}
-                        >
-                          {existingNotes.note_before}
-                        </Typography>
-                      </Box>
-                    )}
-                    {existingNotes.note_after && (
-                      <Box
-                        sx={{
-                          p: 2,
-                          border: "3px solid #4CAF50",
-                          borderRadius: 1,
-                        }}
-                      >
-                        <Typography
-                          variant="body2"
-                          fontWeight="bold"
-                          color="#4CAF50"
-                        >
-                          Ghi chú khắc phục:
-                        </Typography>
-                        <Typography
-                          variant="body2"
-                          sx={{
-                            mt: 0.5,
-                            whiteSpace: "pre-wrap",
-                            wordBreak: "break-word",
-                          }}
-                        >
-                          {existingNotes.note_after}
-                        </Typography>
-                      </Box>
-                    )}
-                  </Box>
-                )}
-
-                {/* Form ghi chú cho supervisor */}
-                {isSupervisor && (
-                  <Box sx={{ mb: 2 }}>
-                    <TextField
-                      fullWidth
-                      multiline
-                      rows={5}
-                      label="Bổ sung ghi chú vi phạm"
-                      placeholder="Nhập ghi chú về vi phạm, yêu cầu khắc phục..."
-                      value={noteBefore}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        const lineBreaks = (value.match(/\n/g) || []).length;
-                        if (lineBreaks <= 4 || !value.includes("\n")) {
-                          setNoteBefore(value);
-                        }
-                      }}
-                      variant="outlined"
-                      sx={{
-                        mb: 1,
-                        "& .MuiInputBase-root": {
-                          whiteSpace: "pre-wrap",
-                        },
-                      }}
-                      InputProps={{
-                        startAdornment: (
-                          <EditIcon sx={{ mr: 1, color: "primary.main" }} />
-                        ),
-                        style: {
-                          whiteSpace: "pre-wrap",
-                        },
-                      }}
-                    />
-                    <Typography variant="caption" color="text.secondary">
-                      Ghi chú này sẽ được lưu khi chấm điểm/bổ sung ảnh vi phạm
-                    </Typography>
-                  </Box>
-                )}
-
-                {/* Form ghi chú cho user thường */}
-                {!isSupervisor &&
-                  failedCriteria[selectedDepartment?.id]?.has(
-                    selectedCriterion?.id
-                  ) &&
-                  isWithinTimeLimit() && (
-                    <Box sx={{ mb: 2 }}>
-                      <TextField
-                        fullWidth
-                        multiline
-                        rows={5}
-                        label="Bổ sung ghi chú khắc phục"
-                        placeholder="Nhập ghi chú về khắc phục, biện pháp khắc phục..."
-                        value={noteAfter}
-                        onChange={(e) => {
-                          const value = e.target.value;
-                          const lineBreaks = (value.match(/\n/g) || []).length;
-                          if (lineBreaks <= 4 || !value.includes("\n")) {
-                            setNoteAfter(value);
-                          }
-                        }}
-                        variant="outlined"
-                        sx={{
-                          mb: 1,
-                          "& .MuiInputBase-root": {
-                            whiteSpace: "pre-wrap",
-                          },
-                        }}
-                        InputProps={{
-                          startAdornment: (
-                            <EditIcon sx={{ mr: 1, color: "primary.main" }} />
-                          ),
-                          style: {
-                            whiteSpace: "pre-wrap",
-                          },
-                        }}
-                      />
-                      <Typography variant="caption" color="text.secondary">
-                        Ghi chú này sẽ được lưu khi khắc phục
-                      </Typography>
-                    </Box>
-                  )}
-              </Box>
-
-              {/* Hiển thị ImageHandler cho supervisor hoặc user trong thời hạn */}
-              {(isSupervisor ||
-                (failedCriteria[selectedDepartment?.id]?.has(
-                  selectedCriterion.id
-                ) &&
-                  isWithinTimeLimit())) && (
-                <>
-                  <Box sx={{ mt: 3 }}>
-                    <Typography
-                      variant="subtitle1"
-                      gutterBottom
-                      fontWeight="bold"
-                    >
-                      Chụp/tải lên hình ảnh mới:
-                    </Typography>
-                    {showImageLimitWarning && (
-                      <Typography
-                        color="error"
-                        sx={{
-                          mt: 1,
-                          p: 1,
-                          bgcolor: "error.light",
-                          color: "error.contrastText",
-                          borderRadius: 1,
-                        }}
-                      >
-                        Chỉ được phép tải lên tối đa 20 hình ảnh. Vui lòng xóa
-                        bớt hình ảnh.
-                      </Typography>
-                    )}
-                  </Box>
-                  <ImageHandler
-                    onImagesChange={(updatedImages) => {
-                      setSelectedImages(updatedImages);
-                      setShowImageLimitWarning(updatedImages.length > 20);
-                    }}
-                    images={selectedImages}
-                    disabled={isUploading}
-                  />
-                </>
-              )}
-            </DialogContent>
-
-            {/* Time Limit Update Dialog */}
-            <Dialog
-              open={showTimeLimitDialog}
-              onClose={() => {
-                setShowTimeLimitDialog(false);
-                setPendingScore(null);
-                setNewStartDate("");
-                setNewEndDate("");
-                setTimeLimitError("");
-              }}
-              maxWidth="sm"
-              fullWidth
-            >
-              <DialogTitle>Cập nhật thời hạn khắc phục</DialogTitle>
-              <DialogContent>
-                <Typography variant="body1" sx={{ mb: 2 }}>
-                  Đã hết thời hạn khắc phục. Vui lòng cập nhật thời hạn mới:
-                </Typography>
-                {timeLimitError && (
-                  <Typography color="error" sx={{ mb: 2 }}>
-                    {timeLimitError}
-                  </Typography>
-                )}
-                <Stack spacing={3} sx={{ mt: 2 }}>
-                  <TextField
-                    type="date"
-                    label="Ngày bắt đầu khắc phục"
-                    value={newStartDate}
-                    onChange={(e) => setNewStartDate(e.target.value)}
-                    fullWidth
-                    variant="outlined"
-                    InputLabelProps={{ shrink: true }}
-                  />
-                  <TextField
-                    type="date"
-                    label="Ngày kết thúc khắc phục"
-                    value={newEndDate}
-                    onChange={(e) => setNewEndDate(e.target.value)}
-                    fullWidth
-                    variant="outlined"
-                    InputLabelProps={{ shrink: true }}
-                    inputProps={{ min: newStartDate }}
-                  />
-                </Stack>
-              </DialogContent>
-              <DialogActions>
+      {/* Dialog xem ảnh */}
+      <Modal
+        open={showPreviewDialog}
+        onCancel={() => setShowPreviewDialog(false)}
+        zIndex={1100}
+        title={previewImage?.title || ""}
+        width={900}
+        style={{ top: isMobile ? 8 : 40 }}
+        styles={{ content: isMobile ? { padding: 16 } : {} }}
+        footer={
+          <div className="tw-flex tw-flex-wrap tw-justify-end tw-gap-2">
+            {/* Chỉ hiển thị nút xóa nếu còn trong thời hạn */}
+            {isWithinTimeLimit() && // Admin có thể xóa tất cả ảnh
+              (isAdmin ||
+                // Supervisor có thể xóa ảnh before nếu chưa có ảnh after
+                (previewImage?.type === "before" &&
+                  isSupervisor &&
+                  criterionImages.after.length === 0) ||
+                // User thường có thể xóa ảnh after
+                (previewImage?.type === "after" && !isSupervisor)) && (
                 <Button
+                  danger
+                  className="tw-mr-auto"
+                  icon={<DeleteOutlined />}
                   onClick={() => {
-                    setShowTimeLimitDialog(false);
-                    setPendingScore(null);
-                    setNewStartDate("");
-                    setNewEndDate("");
-                    setTimeLimitError("");
+                    setImageToDelete(previewImage);
+                    setShowDeleteDialog(true);
                   }}
-                  color="inherit"
                 >
-                  Hủy
+                  Xóa ảnh
                 </Button>
-                <Button
-                  onClick={handleTimeLimitUpdate}
-                  variant="contained"
-                  color="primary"
-                >
-                  Gia hạn
-                </Button>
-              </DialogActions>
-            </Dialog>
-
-            <DialogActions
-              sx={{
-                display: "flex",
-                justifyContent: "flex-start",
-                gap: { xs: 0.5, sm: 1 },
-                flexWrap: "wrap",
-                p: { xs: 1, sm: 2 },
-              }}
-            >
-              {/* Bổ sung ảnh button - chỉ hiển thị cho supervisor khi:
-                  1. Tiêu chí không đạt 
-                  2. Chưa khắc phục
-                  3. Còn trong thời hạn khắc phục */}
-              {isSupervisor &&
-                failedCriteria[selectedDepartment?.id]?.has(
-                  selectedCriterion?.id
-                ) &&
-                criterionStatus !== "ĐÃ KHẮC PHỤC" &&
-                isWithinTimeLimit() && (
-                  <Button
-                    onClick={() => handleSupplementaryUpload()}
-                    variant="outlined"
-                    color="primary"
-                    disabled={
-                      isUploading ||
-                      selectedImages.length === 0 ||
-                      showImageLimitWarning
-                    }
-                    startIcon={<AddPhotoAlternateIcon />}
-                    sx={{
-                      fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                      py: { xs: 0.5, sm: 1 },
-                      px: { xs: 1, sm: 2 },
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    Bổ sung ảnh
-                  </Button>
-                )}
-
-              {/* Spacer để đẩy các nút còn lại sang phải */}
-              <Box sx={{ flexGrow: 1 }} />
-
-              {/* Các nút điều khiển chính */}
-              <Button
-                onClick={handleCloseDialog}
-                color="inherit"
-                disabled={isUploading}
-                sx={{
-                  fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                  py: { xs: 0.5, sm: 1 },
-                  px: { xs: 1, sm: 2 },
-                  minWidth: { xs: "60px", sm: "auto" },
-                }}
-              >
-                Hủy
-              </Button>
-
-              {isSupervisor ? (
-                // Các nút cho supervisor
-                <>
-                  {failedCriteria[selectedDepartment?.id]?.has(
-                    selectedCriterion.id
-                  ) ? (
-                    <Button
-                      onClick={() => handleScore("đạt")}
-                      variant="contained"
-                      color="success"
-                      disabled={
-                        isUploading ||
-                        criterionStatus === "ĐÃ KHẮC PHỤC" ||
-                        !isWithinTimeLimit()
-                      }
-                      sx={{
-                        fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                        py: { xs: 0.5, sm: 1 },
-                        px: { xs: 1, sm: 2 },
-                        minWidth: { xs: "60px", sm: "auto" },
-                      }}
-                    >
-                      Đạt
-                    </Button>
-                  ) : (
-                    <Button
-                      onClick={() => handleScore("không đạt")}
-                      variant="contained"
-                      color="error"
-                      disabled={isUploading || showImageLimitWarning}
-                      sx={{
-                        fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                        py: { xs: 0.5, sm: 1 },
-                        px: { xs: 1, sm: 2 },
-                        minWidth: { xs: "60px", sm: "auto" },
-                      }}
-                    >
-                      Không đạt
-                    </Button>
-                  )}
-                </>
-              ) : (
-                // Nút cho user thường - chỉ hiển thị nếu trong thời hạn
-                failedCriteria[selectedDepartment?.id]?.has(
-                  selectedCriterion.id
-                ) &&
-                isWithinTimeLimit() && (
-                  <Button
-                    onClick={handleRemediate}
-                    variant="contained"
-                    color="primary"
-                    disabled={
-                      isUploading ||
-                      selectedImages.length === 0 ||
-                      showImageLimitWarning
-                    }
-                    sx={{
-                      fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                      py: { xs: 0.5, sm: 1 },
-                      px: { xs: 1, sm: 2 },
-                      minWidth: { xs: "60px", sm: "auto" },
-                    }}
-                  >
-                    Khắc phục
-                  </Button>
-                )
               )}
-            </DialogActions>
-          </>
+            <Button
+              icon={!isMobile && <ZoomInOutlined />}
+              onClick={() =>
+                previewImage?.url && window.open(previewImage.url, "_blank")
+              }
+              disabled={!previewImage?.url}
+            >
+              Phóng to ảnh
+            </Button>
+            <Button type="primary" onClick={() => setShowPreviewDialog(false)}>
+              Đóng
+            </Button>
+          </div>
+        }
+      >
+        {previewImage?.url && (
+          <div className="tw-flex tw-items-center tw-justify-center tw-h-[60vh] md:tw-h-[500px] tw-bg-gray-100 tw-rounded-md tw-overflow-hidden">
+            <img
+              src={convertToThumbnailUrl(previewImage.url)}
+              alt={previewImage.title || ""}
+              className="tw-max-w-full tw-max-h-full tw-object-contain"
+            />
+          </div>
         )}
-        {isUploading && <LoadingOverlay />}
-      </Dialog>
+      </Modal>
+
+      {/* Dialog cập nhật thời hạn */}
+      <Modal
+        open={showTimeLimitDialog}
+        onCancel={handleTimeLimitClose}
+        zIndex={1100}
+        title="Cập nhật thời hạn khắc phục"
+        okText="Gia hạn"
+        cancelText="Hủy"
+        onOk={handleTimeLimitUpdate}
+      >
+        <div className="tw-flex tw-flex-col tw-gap-3">
+          <div>Đã hết thời hạn khắc phục. Vui lòng cập nhật thời hạn mới:</div>
+          {timeLimitError && (
+            <Alert type="error" showIcon message={timeLimitError} />
+          )}
+          <div>
+            <label htmlFor="time-limit-start" className="tw-block tw-mb-1">
+              Ngày bắt đầu khắc phục
+            </label>
+            <DatePicker
+              id="time-limit-start"
+              className="tw-w-full"
+              format="DD/MM/YYYY"
+              value={newStartDate ? dayjs(newStartDate) : null}
+              onChange={(date) =>
+                setNewStartDate(date ? date.format("YYYY-MM-DD") : "")
+              }
+            />
+          </div>
+          <div>
+            <label htmlFor="time-limit-end" className="tw-block tw-mb-1">
+              Ngày kết thúc khắc phục
+            </label>
+            <DatePicker
+              id="time-limit-end"
+              className="tw-w-full"
+              format="DD/MM/YYYY"
+              value={newEndDate ? dayjs(newEndDate) : null}
+              minDate={newStartDate ? dayjs(newStartDate) : undefined}
+              onChange={(date) =>
+                setNewEndDate(date ? date.format("YYYY-MM-DD") : "")
+              }
+            />
+          </div>
+        </div>
+      </Modal>
 
       {/* Dialog xác nhận xóa ảnh */}
-      <Dialog
+      <Modal
         open={showDeleteDialog}
-        onClose={() => setShowDeleteDialog(false)}
-        maxWidth="sm"
-        fullWidth
+        onCancel={() => setShowDeleteDialog(false)}
+        zIndex={1150}
+        title={
+          <span className="tw-text-red-500">
+            <DeleteOutlined className="tw-mr-2" />
+            Xác nhận xóa ảnh
+          </span>
+        }
+        okText="Xóa"
+        okButtonProps={{ danger: true }}
+        cancelText="Hủy"
+        onOk={handleConfirmDeleteImage}
       >
-        <DialogTitle sx={{ pb: 1 }}>
-          <Stack direction="row" spacing={1} alignItems="center">
-            <DeleteIcon color="error" />
-            <Typography
-              sx={{
-                color: "error.main",
-                fontWeight: "bold",
-                fontSize: "1.2rem",
-              }}
-            >
-              Xác nhận xóa ảnh
-            </Typography>
-          </Stack>
-        </DialogTitle>
-        <DialogContent>
-          <Typography variant="h6" gutterBottom>
+        <div className="tw-flex tw-flex-col tw-gap-3">
+          <div className="tw-text-base">
             Bạn có chắc chắn muốn xóa {imageToDelete?.title}?
-          </Typography>
+          </div>
 
           {/* Cảnh báo khi xóa ảnh khắc phục cuối cùng */}
           {!isSupervisor &&
             imageToDelete?.type === "after" &&
             criterionImages.after.length === 1 && (
-              <Box
-                sx={{
-                  mt: 2,
-                  mb: 2,
-                  bgcolor: "#fff3e0",
-                  p: 2,
-                  borderRadius: 1,
-                  border: "1px solid #ffb74d",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 1,
-                }}
-              >
-                <WarningIcon color="warning" />
-                <Typography
-                  sx={{
-                    color: "warning.dark",
-                    fontWeight: "medium",
-                  }}
-                >
-                  Đây là ảnh khắc phục duy nhất. Nếu xóa, tiêu chí này sẽ chuyển
-                  về trạng thái chưa khắc phục và ghi chú khắc phục cũng sẽ bị
-                  xóa.
-                </Typography>
-              </Box>
+              <Alert
+                type="warning"
+                showIcon
+                message="Đây là ảnh khắc phục duy nhất. Nếu xóa, tiêu chí này sẽ chuyển về trạng thái chưa khắc phục và ghi chú khắc phục cũng sẽ bị xóa."
+              />
             )}
 
           {/* Cảnh báo đặc biệt cho admin */}
           {isAdmin && (
-            <Box
-              sx={{
-                mt: 2,
-                mb: 2,
-                bgcolor: "#e3f2fd",
-                p: 2,
-                borderRadius: 1,
-                border: "1px solid #2196f3",
-                display: "flex",
-                alignItems: "center",
-                gap: 1,
-              }}
-            >
-              <WarningIcon color="info" />
-              <Typography
-                sx={{
-                  color: "info.dark",
-                  fontWeight: "medium",
-                }}
-              >
-                Với quyền Admin, bạn có thể xóa bất kỳ ảnh nào. Hãy cân nhắc kỹ
-                trước khi xóa.
-              </Typography>
-            </Box>
+            <Alert
+              type="info"
+              showIcon
+              message="Với quyền Admin, bạn có thể xóa bất kỳ ảnh nào. Hãy cân nhắc kỹ trước khi xóa."
+            />
           )}
 
           {/* Thông báo không thể hoàn tác */}
-          <Box
-            sx={{
-              mt: 2,
-              bgcolor: "#ffebee",
-              p: 2,
-              borderRadius: 1,
-              border: "1px solid #ef5350",
-              display: "flex",
-              alignItems: "center",
-              gap: 1,
-            }}
-          >
-            <ErrorOutlineIcon color="error" />
-            <Typography
-              variant="subtitle2"
-              sx={{
-                color: "#c62828",
-                fontWeight: "bold",
-              }}
-            >
-              Lưu ý: Hành động này không thể hoàn tác!
-            </Typography>
-          </Box>
-        </DialogContent>
-        <DialogActions sx={{ p: 2, pt: 1 }}>
-          <Button
-            onClick={() => setShowDeleteDialog(false)}
-            variant="outlined"
-            color="inherit"
-            sx={{
-              minWidth: 100,
-              mr: 1,
-              color: "grey.700",
-              borderColor: "grey.400",
-              "&:hover": {
-                backgroundColor: "grey.100",
-                borderColor: "grey.500",
-              },
-            }}
-          >
-            Hủy
-          </Button>
-          <Button
-            onClick={async () => {
-              if (imageToDelete) {
-                try {
-                  // Nếu là user thường hoặc admin xóa ảnh khắc phục cuối cùng
-                  if (
-                    (!isSupervisor || isAdmin) &&
-                    imageToDelete.type === "after" &&
-                    criterionImages.after.length === 1
-                  ) {
-                    // Gọi API để cập nhật trạng thái tiêu chí thành chưa khắc phục
-                    await axios.post(`${API_URL}/update-criterion-status`, {
-                      phaseId,
-                      departmentId: selectedDepartment.id,
-                      criterionId: selectedCriterion.id,
-                      status: false, // false = chưa khắc phục
-                    });
-
-                    // Cập nhật trạng thái local
-                    setCriterionStatus("CHƯA KHẮC PHỤC");
-                    setCriteriaStatuses((prev) => ({
-                      ...prev,
-                      [selectedCriterion.id]: "CHƯA KHẮC PHỤC",
-                    }));
-
-                    // Cập nhật allCategories để refresh trạng thái
-                    setAllCategories((prevCategories) =>
-                      prevCategories.map((category) => ({
-                        ...category,
-                        criteria: category.criteria.map((criterion) =>
-                          criterion.id === selectedCriterion.id
-                            ? {
-                                ...criterion,
-                                status_phase_details: "CHƯA KHẮC PHỤC",
-                              }
-                            : criterion
-                        ),
-                      }))
-                    );
-
-                    // Xóa ghi chú khắc phục trong state
-                    setNoteAfter("");
-                    setExistingNotes((prev) => ({
-                      ...prev,
-                      note_after: "",
-                    }));
-                  }
-
-                  // Xóa ảnh
-                  await axios.delete(
-                    `${API_URL}/delete-image/${phaseId}/${selectedDepartment.id}/${selectedCriterion.id}/${imageToDelete.type}/${imageToDelete.index}`,
-                    {
-                      headers: {
-                        "Content-Type": "application/json",
-                      },
-                    }
-                  );
-
-                  // Refresh images after deletion
-                  await fetchCriterionImages(
-                    selectedDepartment.id,
-                    selectedCriterion.id
-                  );
-
-                  // Refresh notes after deletion
-                  await fetchCriterionNotes(
-                    selectedDepartment.id,
-                    selectedCriterion.id
-                  );
-
-                  setShowDeleteDialog(false);
-                  setShowPreviewDialog(false);
-                } catch (error) {
-                  console.error("Error deleting image:", error);
-                  if (error.response) {
-                    // Nếu server trả về lỗi
-                    alert(
-                      error.response.data.message ||
-                        "Không thể xóa ảnh. Vui lòng thử lại."
-                    );
-                  } else if (error.request) {
-                    // Nếu không nhận được response
-                    alert(
-                      "Không thể kết nối đến server. Vui lòng kiểm tra kết nối mạng."
-                    );
-                  } else {
-                    // Lỗi khác
-                    alert("Có lỗi xảy ra. Vui lòng thử lại.");
-                  }
-                }
-              }
-            }}
-            variant="contained"
-            color="error"
-            sx={{
-              minWidth: 100,
-              bgcolor: "error.main",
-              "&:hover": {
-                bgcolor: "error.dark",
-              },
-            }}
-          >
-            Xóa
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Box>
+          <Alert
+            type="error"
+            showIcon
+            message="Lưu ý: Hành động này không thể hoàn tác!"
+          />
+        </div>
+      </Modal>
+    </div>
   );
 };
 
