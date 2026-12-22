@@ -10,11 +10,21 @@ const USER_TYPE = { VLH: "VLH", CT: "CT" };
 const NOT_CONG_TIEN = "u.user_type = 'VLH'";
 
 // Còn làm việc hay không. Người nghỉ việc thường vẫn có isActived = 1 trên
-// Hi-TimeSheet, chỉ bị chuyển sang bộ phận tên "NGHỈ VIỆC ...", nên phải xét cả hai.
+// Hi-TimeSheet, chỉ bị chuyển sang nơi khác, nên phải xét cả bộ phận và phòng ban (giống
+// module khảo sát của repo tiện ích):
+//   - bộ phận / phòng ban tên "NGHỈ ..." (nghỉ việc, nghỉ dài hạn);
+//   - phòng ban tên rỗng: kho "9.NV" (6001) chứa người đã nghỉ, nhiều bộ phận ở đó cũng rỗng tên;
+//   - không thuộc bộ phận nào.
+// Phòng ban chưa gán công ty KHÔNG bị coi là nghỉ việc (người ở đó vẫn đang làm).
 // Dùng với bí danh `nv` (sync_nhan_vien) và `bp` (sync_bo_phan).
 const STILL_WORKING = `(
   COALESCE(nv.isActived, 0) = 1
-  AND COALESCE(bp.ten_bo_phan, '') NOT LIKE '%NGHỈ VIỆC%'
+  AND TRIM(COALESCE(bp.ten_bo_phan, '')) <> ''
+  AND bp.ten_bo_phan NOT LIKE '%NGHỈ%'
+  AND EXISTS (SELECT 1 FROM sync_data_hi_time_sheet.sync_phong_ban wpb
+              WHERE wpb.id = bp.id_phong_ban
+                AND TRIM(COALESCE(wpb.ten_phong_ban, '')) <> ''
+                AND wpb.ten_phong_ban NOT LIKE '%NGHỈ%')
 )`;
 
 // testMode (giai đoạn 4): phạm vi khắc phục theo phòng ban/bộ phận (tb_user_unit_test),
@@ -35,6 +45,19 @@ const createAuthRepository = (pool, { testMode = false } = {}) => {
       [maNv]
     );
     return rows[0] || null;
+  };
+
+  // true / false; null = không có mã này trên Hi-TimeSheet
+  const findWorkingStatus = async (maNv) => {
+    const [rows] = await db.query(
+      `SELECT ${STILL_WORKING} AS is_working
+       FROM sync_data_hi_time_sheet.sync_nhan_vien nv
+       LEFT JOIN sync_data_hi_time_sheet.sync_bo_phan bp ON bp.id = nv.id_bo_phan
+       WHERE nv.ma_nv = ?
+       LIMIT 1`,
+      [maNv]
+    );
+    return rows.length ? Number(rows[0].is_working) === 1 : null;
   };
 
   // Tài khoản KSNB gắn với mã thẻ: giữ `id_user` để tra quyền và lịch sử chấm điểm.
@@ -126,6 +149,7 @@ const createAuthRepository = (pool, { testMode = false } = {}) => {
     findUnitFor,
     findRolesFor,
     findEmployee,
+    findWorkingStatus,
     findKsnbUser,
     findCtUser,
     findRoles,

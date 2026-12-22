@@ -46,8 +46,15 @@ const STATUS_OPTIONS = [
   { value: "active", label: "Đang dùng" },
   { value: "inactive", label: "Đã ngưng" },
   { value: "no_scope", label: "Chưa có phạm vi" },
+  { value: "stale", label: "Đơn vị đã ngưng" },
   { value: "all", label: "Tất cả" },
 ];
+
+// Tên phòng ban đã ngưng (không còn trong cây đơn vị) để hiển thị phạm vi
+const staleFallback = (item) =>
+  item.stale && {
+    phongBan: Object.fromEntries(item.stale.phongBan.map((pb) => [pb.id, pb.name])),
+  };
 
 const CriteriaV2Page = () => {
   const isMobile = useIsMobile();
@@ -107,6 +114,7 @@ const CriteriaV2Page = () => {
       if (statusFilter === "active" && !item.is_active) return false;
       if (statusFilter === "inactive" && item.is_active) return false;
       if (statusFilter === "no_scope" && item.phong_ban_ids.length) return false;
+      if (statusFilter === "stale" && !(item.is_active && item.stale)) return false;
       if (unitFilter && !item.phong_ban_ids.includes(unitFilter)) return false;
       return normalize(`${item.codename} ${item.name_criteria} ${item.description}`).includes(
         search
@@ -195,7 +203,14 @@ const CriteriaV2Page = () => {
       title: "Phạm vi áp dụng",
       key: "scope",
       width: 420,
-      render: (_, item) => <ScopeSummary scope={item} index={units.index} max={4} />,
+      render: (_, item) => (
+        <ScopeSummary
+          scope={item}
+          index={units.index}
+          fallbackNames={staleFallback(item)}
+          max={4}
+        />
+      ),
     },
     {
       title: "Phiên bản",
@@ -222,6 +237,8 @@ const CriteriaV2Page = () => {
   ];
 
   const noScopeCount = criteria.filter((item) => !item.phong_ban_ids.length).length;
+  const staleItems = criteria.filter((item) => item.is_active && item.stale);
+  const noUnitsCount = staleItems.filter((item) => item.stale.noUnits).length;
   const emptyText = <Empty description="Không có tiêu chí nào" />;
 
   return (
@@ -301,6 +318,22 @@ const CriteriaV2Page = () => {
         />
       )}
 
+      {!loading && staleItems.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          className="tw-mb-4"
+          message={`${staleItems.length} tiêu chí đang gán vào phòng ban / bộ phận đã ngưng trên Hi-TimeSheet${
+            noUnitsCount ? `, trong đó ${noUnitsCount} tiêu chí không còn bộ phận nào để chấm` : ""
+          }. Hãy sửa và chọn lại phạm vi.`}
+          action={
+            <Button size="small" onClick={() => setStatusFilter("stale")}>
+              Xem
+            </Button>
+          }
+        />
+      )}
+
       {isMobile ? (
         <Spin spinning={loading}>
           <div className="tw-flex tw-flex-col tw-gap-3">
@@ -325,7 +358,12 @@ const CriteriaV2Page = () => {
                 <div className="tw-text-sm tw-text-gray-500 tw-my-1">{item.description}</div>
                 <div className="tw-my-2">{renderFailing(item)}</div>
                 <div className="tw-mb-2">
-                  <ScopeSummary scope={item} index={units.index} max={4} />
+                  <ScopeSummary
+                    scope={item}
+                    index={units.index}
+                    fallbackNames={staleFallback(item)}
+                    max={4}
+                  />
                 </div>
                 {renderActions(item)}
               </Card>

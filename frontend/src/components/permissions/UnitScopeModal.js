@@ -8,6 +8,7 @@ import axios from "axios";
 import API_URL from "../../data/api";
 import ScopeTree from "../criteriaV2/ScopeTree";
 import ScopeSummary from "../criteriaV2/ScopeSummary";
+import { pruneScope } from "../criteriaV2/scope";
 import { EmployeeSelect, employeeText } from "./PermissionModal";
 import { apiErrorMessage } from "./roles";
 
@@ -21,8 +22,8 @@ const UnitScopeModal = ({ open, user, users, units, onClose, onSaved }) => {
   useEffect(() => {
     if (!open) return;
     setTarget(user || null);
-    setScope(user?.unit || EMPTY);
-  }, [open, user]);
+    setScope(user?.unit && units ? pruneScope(user.unit, units.index) : EMPTY);
+  }, [open, user, units]);
 
   // Chọn nhân viên mới: người đã có trong danh sách thì nạp phân công hiện tại
   const handleEmployee = (employee) => {
@@ -30,7 +31,7 @@ const UnitScopeModal = ({ open, user, users, units, onClose, onSaved }) => {
       (item) => item.user_type === "VLH" && item.ma_nv === employee.ma_nv
     );
     setTarget(existing || { ...employee, user_type: "VLH" });
-    setScope(existing?.unit || EMPTY);
+    setScope(existing?.unit && units ? pruneScope(existing.unit, units.index) : EMPTY);
   };
 
   const handleSave = async () => {

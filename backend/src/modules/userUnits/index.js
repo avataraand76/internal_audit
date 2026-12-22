@@ -79,7 +79,7 @@ const createUserUnits = (pool) => {
        SELECT TRIM(x.phu_trach), 'bp', x.id, x.id_phong_ban
        FROM ${HR}.sync_bo_phan x
        JOIN ${HR}.sync_phong_ban pb ON pb.id = x.id_phong_ban
-       WHERE x.isActived = 1 AND COALESCE(x.ten_bo_phan, '') NOT LIKE '%NGHỈ VIỆC%'
+       WHERE x.isActived = 1 AND TRIM(COALESCE(x.ten_bo_phan, '')) <> '' AND x.ten_bo_phan NOT LIKE '%NGHỈ%'
          AND ${VALID_PHONG_BAN("pb")} AND ${HAS_PHU_TRACH} ${filter}`,
       params
     );

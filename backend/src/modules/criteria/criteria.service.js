@@ -7,6 +7,7 @@ const {
   idList,
   normalizeScope,
   resolveBoPhan,
+  findStale,
   toSnapshot,
   hashOf,
   changedFields,
@@ -24,8 +25,10 @@ const parseJson = (value) => {
   }
 };
 
-// Hàng phẳng -> cây công ty / phòng ban / bộ phận
-const toUnitTree = (rows) => {
+// Hàng phẳng -> cây công ty / phòng ban / bộ phận. Bộ phận đã ngưng để riêng ở `retired`;
+// phòng ban không còn bộ phận nào hoạt động thì không đưa vào cây.
+const toUnitTree = (allRows) => {
+  const rows = allRows.filter((row) => Number(row.bp_active) === 1);
   const companies = new Map();
   const phongBan = new Map();
   rows.forEach((row) => {
@@ -37,7 +40,7 @@ const toUnitTree = (rows) => {
       });
     }
     if (!phongBan.has(row.phong_ban_id)) {
-      const unit = { id: row.phong_ban_id, name: row.ten_phong_ban, boPhan: [] };
+      const unit = { id: row.phong_ban_id, name: row.ten_phong_ban, boPhan: [], retired: [] };
       phongBan.set(row.phong_ban_id, unit);
       companies.get(row.id_company).phongBan.push(unit);
     }
@@ -46,6 +49,11 @@ const toUnitTree = (rows) => {
       name: row.ten_bo_phan,
     });
   });
+  allRows
+    .filter((row) => Number(row.bp_active) !== 1)
+    .forEach((row) =>
+      phongBan.get(row.phong_ban_id)?.retired.push({ id: row.bo_phan_id, name: row.ten_bo_phan })
+    );
   return { companies: [...companies.values()], phongBan: [...phongBan.values()] };
 };
 
@@ -73,7 +81,35 @@ const createCriteriaService = (repository) => {
 
   const getCategories = () => repository.findCategories();
 
-  const listCriteria = async () => (await repository.findAll()).map(toPublic);
+  // stale: đơn vị trong phạm vi đã ngưng trên Hi-TimeSheet (null nếu không có);
+  // stale.noUnits: không còn bộ phận nào áp dụng
+  const listCriteria = async () => {
+    const [rows, units] = await Promise.all([repository.findAll(), loadUnits()]);
+    const list = rows.map(toPublic);
+    const stales = list.map((item) => findStale(item, units.phongBan));
+    const names = await repository.findUnitNames(
+      idList(stales.flatMap((s) => s.phongBan)),
+      idList(stales.flatMap((s) => s.boPhan))
+    );
+    const pbName = new Map(names.phongBan.map((pb) => [pb.id, pb.name]));
+    const bpInfo = new Map(names.boPhan.map((bp) => [bp.id, bp]));
+    return list.map((item, i) => {
+      const { phongBan, boPhan } = stales[i];
+      if (!phongBan.length && !boPhan.length) return { ...item, stale: null };
+      const deadPb = new Set(phongBan);
+      return {
+        ...item,
+        stale: {
+          phongBan: phongBan.map((id) => ({ id, name: pbName.get(id) || `Phòng ban ${id}` })),
+          // Phòng ban đã ngưng thì không liệt kê thêm từng bộ phận của nó
+          boPhan: boPhan
+            .filter((id) => !deadPb.has(bpInfo.get(id)?.id_phong_ban))
+            .map((id) => ({ id, name: bpInfo.get(id)?.name || `Bộ phận ${id}` })),
+          noUnits: !resolveBoPhan(item, units.phongBan).length,
+        },
+      };
+    });
+  };
 
   const getCriteria = async (id) => {
     const row = await repository.findById(repository.db, id);
@@ -206,6 +242,11 @@ const createCriteriaService = (repository) => {
     await repository.inTransaction(async (conn) => {
       const current = await repository.findById(conn, id);
       if (!current) throw ApiError.notFound("Không tìm thấy tiêu chí.");
+      if (isActive && !resolveBoPhan(toSnapshot(current), units.phongBan).length) {
+        throw ApiError.badRequest(
+          "Phạm vi áp dụng không còn bộ phận nào hoạt động trên Hi-TimeSheet. Hãy sửa và chọn lại phạm vi trước."
+        );
+      }
       await repository.setActive(conn, id, isActive, actor);
       await linkDepartments(conn, id, toSnapshot(current), isActive, units, actor);
     });

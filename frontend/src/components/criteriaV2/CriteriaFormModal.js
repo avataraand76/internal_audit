@@ -12,6 +12,7 @@ import {
   NameField,
 } from "../criteria/CriteriaFields";
 import ScopeTree from "./ScopeTree";
+import { pruneScope } from "./scope";
 import { apiErrorMessage } from "./labels";
 
 const EMPTY = {
@@ -28,6 +29,9 @@ const EMPTY = {
 const pickForm = (criteria) =>
   Object.fromEntries(Object.keys(EMPTY).map((key) => [key, criteria?.[key] ?? EMPTY[key]]));
 
+const staleNames = (stale) =>
+  [...stale.phongBan, ...stale.boPhan].map((item) => item.name).join(", ");
+
 const CriteriaFormModal = ({ open, editing, categories, units, onClose, onSaved }) => {
   const [form, setForm] = useState(EMPTY);
   const [tab, setTab] = useState("info");
@@ -35,10 +39,12 @@ const CriteriaFormModal = ({ open, editing, categories, units, onClose, onSaved 
 
   useEffect(() => {
     if (open) {
-      setForm(pickForm(editing));
-      setTab("info");
+      const next = pickForm(editing);
+      // Bỏ sẵn đơn vị đã ngưng trên Hi-TimeSheet để người sửa chọn lại
+      setForm(editing?.stale ? { ...next, ...pruneScope(next, units.index) } : next);
+      setTab(editing?.stale ? "scope" : "info");
     }
-  }, [open, editing]);
+  }, [open, editing, units.index]);
 
   const change = (patch) => setForm((prev) => ({ ...prev, ...patch }));
 
@@ -86,6 +92,14 @@ const CriteriaFormModal = ({ open, editing, categories, units, onClose, onSaved 
           showIcon
           className="tw-mb-3"
           message="Thay đổi chỉ áp dụng cho các đợt chấm điểm tạo sau khi lưu. Đợt đã tạo và báo cáo cũ giữ nguyên phiên bản cũ."
+        />
+      )}
+      {editing?.stale && (
+        <Alert
+          type="warning"
+          showIcon
+          className="tw-mb-3"
+          message={`Đã ngưng trên Hi-TimeSheet, sẽ bỏ khỏi phạm vi khi lưu: ${staleNames(editing.stale)}`}
         />
       )}
       <Tabs

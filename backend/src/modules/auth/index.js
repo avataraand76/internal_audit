@@ -4,7 +4,7 @@ const createAuthService = require("./auth.service");
 const createAuthController = require("./auth.controller");
 const createAuthRoutes = require("./auth.routes");
 const createAccess = require("./auth.access");
-const { authenticate, requireOwnUserId } = require("./auth.middleware");
+const { createAuthenticate, requireOwnUserId } = require("./auth.middleware");
 
 // options.testMode: phạm vi khắc phục theo phòng ban/bộ phận (bảng test, giai đoạn 4)
 const createAuth = (pool, options = {}) => {
@@ -13,7 +13,7 @@ const createAuth = (pool, options = {}) => {
     router: createAuthRoutes(
       createAuthController(createAuthService(repository))
     ),
-    authenticate,
+    authenticate: createAuthenticate(repository),
     requireOwnUserId,
     ...createAccess(repository),
   };

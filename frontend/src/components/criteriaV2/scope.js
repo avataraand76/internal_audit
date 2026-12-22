@@ -27,6 +27,13 @@ export const indexUnits = (companies) => {
   return { phongBan, boPhan };
 };
 
+// Bộ phận đã chọn nhưng đã ngưng trên Hi-TimeSheet
+const retiredIn = (pb, narrowed) => (pb.retired || []).filter((bp) => narrowed.has(bp.id));
+
+// Bỏ các đơn vị đã ngưng khỏi phạm vi (dùng khi mở form sửa)
+export const pruneScope = (scope, index) =>
+  checkedKeysToScope(scopeToCheckedKeys(scope, index), index);
+
 // Phạm vi -> danh sách khoá đang tích (cây tự tính trạng thái của nút cha)
 export const scopeToCheckedKeys = (scope, index) => {
   const narrowed = new Set(scope.bo_phan_ids);
@@ -34,6 +41,8 @@ export const scopeToCheckedKeys = (scope, index) => {
     const pb = index.phongBan.get(id);
     if (!pb) return [];
     const picked = pb.boPhan.filter((bp) => narrowed.has(bp.id));
+    // Mọi bộ phận đã chọn đều ngưng: không tích gì, không hiểu thành cả phòng ban
+    if (!picked.length && retiredIn(pb, narrowed).length) return [];
     return picked.length
       ? picked.map((bp) => `bp-${bp.id}`)
       : pb.boPhan.map((bp) => `bp-${bp.id}`);
@@ -65,7 +74,7 @@ export const checkedKeysToScope = (keys, index, lockedKeys = []) => {
   return { phong_ban_ids: phongBanIds, bo_phan_ids: boPhanIds };
 };
 
-// Mô tả ngắn: [{ id, name, count, total }] theo phòng ban
+// Mô tả ngắn: [{ id, name, boPhan (null = cả phòng ban), retired, total }] theo phòng ban
 export const describeScope = (scope, index, fallbackNames) => {
   const narrowed = new Set(scope.bo_phan_ids);
   return scope.phong_ban_ids.map((id) => {
@@ -78,11 +87,13 @@ export const describeScope = (scope, index, fallbackNames) => {
       };
     }
     const picked = pb.boPhan.filter((bp) => narrowed.has(bp.id));
+    const retired = retiredIn(pb, narrowed);
     return {
       id,
       name: pb.name,
       company: pb.company,
-      boPhan: picked.length ? picked.map((bp) => bp.name) : null,
+      boPhan: picked.length || retired.length ? picked.map((bp) => bp.name) : null,
+      retired: retired.map((bp) => bp.name),
       total: pb.boPhan.length,
     };
   });

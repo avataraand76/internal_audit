@@ -126,7 +126,9 @@ const createPermissionsService = (repository, options = {}) => {
       repository.findEmployeesInfo([...extraVlh]),
       repository.findCtUsers([...extraCt]),
     ]);
-    employees.forEach((e) =>
+    // Người đã nghỉ việc không còn phụ trách (Hi-TimeSheet có thể chưa đổi phu_trach): không hiện
+    const workingEmployees = employees.filter((e) => Number(e.is_working) === 1);
+    workingEmployees.forEach((e) =>
       rows.set(personKey(USER_TYPE.VLH, e.ma_nv), {
         ma_nv: e.ma_nv,
         user_type: USER_TYPE.VLH,
@@ -134,7 +136,7 @@ const createPermissionsService = (repository, options = {}) => {
         ksnb_name: e.ten_nv,
         ten_bo_phan: e.ten_bo_phan,
         ten_phong_ban: e.ten_phong_ban,
-        is_working: Number(e.is_working) === 1,
+        is_working: true,
         role: "supervised",
         categoryIds: [],
         workshopIds: [],
@@ -198,7 +200,7 @@ const createPermissionsService = (repository, options = {}) => {
     const manualRows = allManual.filter((r) => !managers.has(personKey(r.user_type, r.ma_nv)));
     const autoRows = allAuto.filter((r) => !managers.has(personKey(USER_TYPE.VLH, r.ma_nv)));
     const parentOf = new Map(
-      units.phongBan.flatMap((pb) => pb.boPhan.map((bp) => [bp.id, pb.id]))
+      units.phongBan.flatMap((pb) => [...pb.boPhan, ...pb.retired].map((bp) => [bp.id, pb.id]))
     );
     const applied = new Set(
       criteria

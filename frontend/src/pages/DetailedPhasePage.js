@@ -12,6 +12,7 @@ import {
   Menu,
   Modal,
   Popover,
+  Segmented,
   Select,
   Spin,
   Tag,
@@ -118,6 +119,8 @@ const DetailedPhasePage = () => {
   const [selectedDepartment, setSelectedDepartment] = useState(null);
   const isMobile = useIsMobile();
   const [openWorkshops, setOpenWorkshops] = useState({});
+  // Công ty đang xem trong menu chọn bộ phận; null = theo bộ phận đang chọn
+  const [pickerCompany, setPickerCompany] = useState(null);
   const [departmentPickerOpen, setDepartmentPickerOpen] = useState(false);
   const [totalPoint, setTotalPoint] = useState(100);
   const [totalCriteria, setTotalCriteria] = useState({ total: 0 });
@@ -754,18 +757,33 @@ const DetailedPhasePage = () => {
       });
     };
 
-    return (
+    // Chia theo công ty (VLH / SIGP). Dữ liệu cũ không có công ty thì chỉ có một nhóm,
+    // không hiện nút chọn.
+    const companyOf = (workshop) => workshop.company || "Khác";
+    const companies = [...new Set(workshops.map(companyOf))];
+    const selectedWorkshop = workshops.find((workshop) =>
+      workshop.departments.some((dept) => dept.id === selectedDepartment?.id)
+    );
+    const activeCompany =
+      [pickerCompany, selectedWorkshop && companyOf(selectedWorkshop)].find((name) =>
+        companies.includes(name)
+      ) ?? companies[0];
+    const visibleWorkshops = workshops.filter(
+      (workshop) => companyOf(workshop) === activeCompany
+    );
+
+    const menu = (
       <Menu
         mode="inline"
         className="!tw-border-0"
         inlineIndent={12}
-        openKeys={workshops
+        openKeys={visibleWorkshops
           .filter((workshop) => openWorkshops[workshop.id])
           .map((workshop) => `workshop-${workshop.id}`)}
         selectedKeys={
           selectedDepartment ? [`department-${selectedDepartment.id}`] : []
         }
-        items={workshops.map((workshop) => ({
+        items={visibleWorkshops.map((workshop) => ({
           key: `workshop-${workshop.id}`,
           label: (
             <span className="tw-font-semibold tw-uppercase">
@@ -784,6 +802,23 @@ const DetailedPhasePage = () => {
           })),
         }))}
       />
+    );
+
+    return (
+      <>
+        {companies.length > 1 && (
+          <div className="tw-sticky tw-top-0 tw-z-10 tw-bg-white tw-p-2">
+            <Segmented
+              block
+              aria-label="Công ty"
+              options={companies}
+              value={activeCompany}
+              onChange={setPickerCompany}
+            />
+          </div>
+        )}
+        {menu}
+      </>
     );
   };
 

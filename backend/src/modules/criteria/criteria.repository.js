@@ -21,16 +21,18 @@ const createCriteriaRepository = (pool) => {
   const db = pool.promise();
 
   // Đơn vị được chọn làm phạm vi: phòng ban đang hoạt động, có tên, thuộc công ty
-  // đang hoạt động, không phải phòng "Nghỉ ..."; kèm bộ phận đang hoạt động.
+  // đang hoạt động, không phải phòng "Nghỉ ..."; kèm bộ phận (bp_active = 0: đã ngưng,
+  // chỉ để nhận ra phạm vi cũ, không chọn được).
   const findUnits = async () => {
     const [rows] = await db.query(
       `SELECT co.id_company, co.ten_viet_tat AS company,
               pb.id AS phong_ban_id, ${cleanName("pb.ten_phong_ban")} AS ten_phong_ban,
-              bp.id AS bo_phan_id, ${cleanName("bp.ten_bo_phan")} AS ten_bo_phan
+              bp.id AS bo_phan_id, ${cleanName("bp.ten_bo_phan")} AS ten_bo_phan,
+              (bp.isActived = 1 AND TRIM(COALESCE(bp.ten_bo_phan, '')) <> ''
+               AND bp.ten_bo_phan NOT LIKE '%NGHỈ%') AS bp_active
        FROM ${HR}.sync_phong_ban pb
        JOIN ${HR}.sync_company co ON co.id_company = pb.id_company AND co.isActived = 1
-       JOIN ${HR}.sync_bo_phan bp ON bp.id_phong_ban = pb.id AND bp.isActived = 1
-         AND COALESCE(bp.ten_bo_phan, '') NOT LIKE '%NGHỈ VIỆC%'
+       JOIN ${HR}.sync_bo_phan bp ON bp.id_phong_ban = pb.id
        WHERE pb.isActived = 1
          AND TRIM(COALESCE(pb.ten_phong_ban, '')) <> ''
          AND pb.ten_phong_ban NOT LIKE '%NGHỈ%'
@@ -49,7 +51,7 @@ const createCriteriaRepository = (pool) => {
       : [[]];
     const [bp] = boPhanIds.length
       ? await db.query(
-          `SELECT id, ${cleanName("ten_bo_phan")} AS name FROM ${HR}.sync_bo_phan WHERE id IN (?)`,
+          `SELECT id, id_phong_ban, ${cleanName("ten_bo_phan")} AS name FROM ${HR}.sync_bo_phan WHERE id IN (?)`,
           [boPhanIds]
         )
       : [[]];
