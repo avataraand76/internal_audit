@@ -1,5 +1,6 @@
 // frontend/src/components/criteriaV2/VersionDrawer.js
 // Lịch sử phiên bản của một tiêu chí, mới nhất trước, đánh dấu trường đã đổi.
+// Dùng cho tiêu chí bộ phận và tiêu chí cá nhân (không có điểm liệt); versionsUrl: API lịch sử.
 import React, { useEffect, useState } from "react";
 import { Descriptions, Drawer, Empty, Spin, Tag, Timeline, message } from "antd";
 import { StarFilled } from "@ant-design/icons";
@@ -11,10 +12,11 @@ import { FAILING_TYPES, FIELD_LABELS, apiErrorMessage } from "./labels";
 
 const actorText = (version) => {
   if (version.created_by === "SEED") return "Khởi tạo từ dữ liệu cũ";
+  if (version.created_by === "MAU") return "Dữ liệu mẫu";
   return [version.created_by, version.created_by_name].filter(Boolean).join(" - ");
 };
 
-const VersionDrawer = ({ criteria, categories, units, onClose }) => {
+const VersionDrawer = ({ criteria, versionsUrl, categories, units, onClose }) => {
   const [data, setData] = useState(null);
 
   useEffect(() => {
@@ -22,7 +24,7 @@ const VersionDrawer = ({ criteria, categories, units, onClose }) => {
     let active = true;
     setData(null);
     axios
-      .get(`${API_URL}/v2/criteria/${criteria.id_criteria}/versions`)
+      .get(`${API_URL}${versionsUrl}`)
       .then((response) => active && setData(response.data.data))
       .catch((error) => {
         message.error(apiErrorMessage(error));
@@ -31,7 +33,7 @@ const VersionDrawer = ({ criteria, categories, units, onClose }) => {
     return () => {
       active = false;
     };
-  }, [criteria]);
+  }, [criteria, versionsUrl]);
 
   const categoryName = (id) => categories.find((item) => item.id === id)?.name || id;
 
@@ -72,17 +74,19 @@ const VersionDrawer = ({ criteria, categories, units, onClose }) => {
           <Descriptions.Item label="Mô tả" className={mark("description")}>
             <span className="tw-whitespace-pre-wrap">{d.description || "—"}</span>
           </Descriptions.Item>
-          <Descriptions.Item
-            label="Điểm liệt"
-            className={mark("failing_point_type") || mark("red_star")}
-          >
-            {FAILING_TYPES[d.failing_point_type]?.label}
-            {d.red_star ? (
-              <span className="tw-ml-2 tw-text-red-500">
-                <StarFilled /> Sao đỏ
-              </span>
-            ) : null}
-          </Descriptions.Item>
+          {d.failing_point_type !== undefined && (
+            <Descriptions.Item
+              label="Điểm liệt"
+              className={mark("failing_point_type") || mark("red_star")}
+            >
+              {FAILING_TYPES[d.failing_point_type]?.label}
+              {d.red_star ? (
+                <span className="tw-ml-2 tw-text-red-500">
+                  <StarFilled /> Sao đỏ
+                </span>
+              ) : null}
+            </Descriptions.Item>
+          )}
           <Descriptions.Item
             label="Phạm vi"
             className={mark("phong_ban_ids") || mark("bo_phan_ids")}

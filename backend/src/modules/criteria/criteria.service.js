@@ -74,6 +74,59 @@ const toPublic = (row) => ({
   updated_by: row.updated_by,
 });
 
+// Hàng phiên bản (mới nhất trước) -> kèm danh sách trường đổi so với bản liền trước và tên
+// đơn vị. Dùng chung với tiêu chí cá nhân (modules/daily).
+const describeVersions = async (repository, rows) => {
+  const versions = rows.map((row) => ({ ...row, data: parseJson(row.data) || {} }));
+  const pbIds = idList(versions.flatMap((v) => v.data.phong_ban_ids || []));
+  const bpIds = idList(versions.flatMap((v) => v.data.bo_phan_ids || []));
+  const names = await repository.findUnitNames(pbIds, bpIds);
+  const nameOf = (list) => Object.fromEntries(list.map((item) => [item.id, item.name]));
+
+  return {
+    unitNames: { phongBan: nameOf(names.phongBan), boPhan: nameOf(names.boPhan) },
+    versions: versions.map((version, index) => ({
+      id_version: version.id_version,
+      version_no: version.version_no,
+      created_at: version.created_at,
+      created_by: version.created_by,
+      created_by_name: version.created_by_name,
+      data: version.data,
+      changed: versions[index + 1]
+        ? changedFields(versions[index + 1].data, version.data)
+        : [],
+    })),
+  };
+};
+
+// Gắn stale: đơn vị trong phạm vi đã ngưng trên Hi-TimeSheet (null nếu không có);
+// stale.noUnits: không còn bộ phận nào áp dụng. Dùng chung với tiêu chí cá nhân.
+const attachStale = async (repository, list, units) => {
+  const stales = list.map((item) => findStale(item, units.phongBan));
+  const names = await repository.findUnitNames(
+    idList(stales.flatMap((s) => s.phongBan)),
+    idList(stales.flatMap((s) => s.boPhan))
+  );
+  const pbName = new Map(names.phongBan.map((pb) => [pb.id, pb.name]));
+  const bpInfo = new Map(names.boPhan.map((bp) => [bp.id, bp]));
+  return list.map((item, i) => {
+    const { phongBan, boPhan } = stales[i];
+    if (!phongBan.length && !boPhan.length) return { ...item, stale: null };
+    const deadPb = new Set(phongBan);
+    return {
+      ...item,
+      stale: {
+        phongBan: phongBan.map((id) => ({ id, name: pbName.get(id) || `Phòng ban ${id}` })),
+        // Phòng ban đã ngưng thì không liệt kê thêm từng bộ phận của nó
+        boPhan: boPhan
+          .filter((id) => !deadPb.has(bpInfo.get(id)?.id_phong_ban))
+          .map((id) => ({ id, name: bpInfo.get(id)?.name || `Bộ phận ${id}` })),
+        noUnits: !resolveBoPhan(item, units.phongBan).length,
+      },
+    };
+  });
+};
+
 const createCriteriaService = (repository) => {
   const loadUnits = async () => toUnitTree(await repository.findUnits());
 
@@ -81,34 +134,9 @@ const createCriteriaService = (repository) => {
 
   const getCategories = () => repository.findCategories();
 
-  // stale: đơn vị trong phạm vi đã ngưng trên Hi-TimeSheet (null nếu không có);
-  // stale.noUnits: không còn bộ phận nào áp dụng
   const listCriteria = async () => {
     const [rows, units] = await Promise.all([repository.findAll(), loadUnits()]);
-    const list = rows.map(toPublic);
-    const stales = list.map((item) => findStale(item, units.phongBan));
-    const names = await repository.findUnitNames(
-      idList(stales.flatMap((s) => s.phongBan)),
-      idList(stales.flatMap((s) => s.boPhan))
-    );
-    const pbName = new Map(names.phongBan.map((pb) => [pb.id, pb.name]));
-    const bpInfo = new Map(names.boPhan.map((bp) => [bp.id, bp]));
-    return list.map((item, i) => {
-      const { phongBan, boPhan } = stales[i];
-      if (!phongBan.length && !boPhan.length) return { ...item, stale: null };
-      const deadPb = new Set(phongBan);
-      return {
-        ...item,
-        stale: {
-          phongBan: phongBan.map((id) => ({ id, name: pbName.get(id) || `Phòng ban ${id}` })),
-          // Phòng ban đã ngưng thì không liệt kê thêm từng bộ phận của nó
-          boPhan: boPhan
-            .filter((id) => !deadPb.has(bpInfo.get(id)?.id_phong_ban))
-            .map((id) => ({ id, name: bpInfo.get(id)?.name || `Bộ phận ${id}` })),
-          noUnits: !resolveBoPhan(item, units.phongBan).length,
-        },
-      };
-    });
+    return attachStale(repository, rows.map(toPublic), units);
   };
 
   const getCriteria = async (id) => {
@@ -117,31 +145,9 @@ const createCriteriaService = (repository) => {
     return toPublic(row);
   };
 
-  // Phiên bản mới nhất trước; kèm danh sách trường đổi so với bản liền trước và tên đơn vị
   const listVersions = async (id) => {
     await getCriteria(id);
-    const rows = await repository.findVersions(id);
-    const versions = rows.map((row) => ({ ...row, data: parseJson(row.data) || {} }));
-
-    const pbIds = idList(versions.flatMap((v) => v.data.phong_ban_ids || []));
-    const bpIds = idList(versions.flatMap((v) => v.data.bo_phan_ids || []));
-    const names = await repository.findUnitNames(pbIds, bpIds);
-    const nameOf = (list) => Object.fromEntries(list.map((item) => [item.id, item.name]));
-
-    return {
-      unitNames: { phongBan: nameOf(names.phongBan), boPhan: nameOf(names.boPhan) },
-      versions: versions.map((version, index) => ({
-        id_version: version.id_version,
-        version_no: version.version_no,
-        created_at: version.created_at,
-        created_by: version.created_by,
-        created_by_name: version.created_by_name,
-        data: version.data,
-        changed: versions[index + 1]
-          ? changedFields(versions[index + 1].data, version.data)
-          : [],
-      })),
-    };
+    return describeVersions(repository, await repository.findVersions(id));
   };
 
   const validate = async (conn, body, units, categories, exceptId) => {
@@ -267,3 +273,5 @@ const createCriteriaService = (repository) => {
 
 module.exports = createCriteriaService;
 module.exports.toUnitTree = toUnitTree;
+module.exports.describeVersions = describeVersions;
+module.exports.attachStale = attachStale;

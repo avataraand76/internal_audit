@@ -15,6 +15,7 @@ const createAuth = (pool, options = {}) => {
     ),
     authenticate: createAuthenticate(repository),
     requireOwnUserId,
+    findRolesFor: repository.findRolesFor,
     ...createAccess(repository),
   };
 };

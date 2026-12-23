@@ -60,14 +60,12 @@ const MainLayout = () => {
         className={`tw-bg-[#222E3C] tw-transition-all tw-duration-300 tw-flex tw-flex-col tw-shrink-0 tw-h-[100svh] tw-overflow-hidden tw-top-0 ${
           isOpen ? "tw-w-[230px] tw-max-w-[85vw]" : "tw-w-0"
         } ${
-          isMobile
-            ? "tw-fixed tw-left-0 tw-z-[910] tw-shadow-2xl"
-            : "tw-sticky"
+          isMobile ? "tw-fixed tw-left-0 tw-z-[910] tw-shadow-2xl" : "tw-sticky"
         }`}
       >
         <div className="tw-flex-shrink-0 tw-h-[56px] tw-bg-[#1a2432] tw-flex tw-items-center tw-justify-center">
           <h2 className="tw-text-white tw-text-2xl tw-m-0 tw-whitespace-nowrap">
-            Chức năng
+            KSNB
           </h2>
         </div>
         <nav className="tw-flex-grow tw-min-h-0 tw-w-[230px]">

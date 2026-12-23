@@ -17,6 +17,8 @@ Bảng thật không bị sửa. Mọi dữ liệu mới nằm trong các bảng
 | `2026_12_18c_ksnb_user_unit_test.sql` | GĐ4: phạm vi khắc phục theo phòng ban / bộ phận |
 | `2026_12_18d_ksnb_migrate_history_test.sql` | GĐ4: chép lịch sử chấm điểm sang cấu trúc mới |
 | `2026_12_19_ksnb_user_unit_by_ma_nv_test.sql` | Phân công khắc phục theo mã NV. Phạm vi khắc phục = tự động (`phu_trach` trên `sync_phong_ban` / `sync_bo_phan`) + phân công tay |
+| `2026_12_23_ksnb_daily_score_test.sql` | Chấm điểm cá nhân NLĐ hằng ngày: 5 bảng mới `tb_daily_*_test`, không sửa bảng nào |
+| `2026_12_23b_ksnb_daily_criteria_version_test.sql` + `node scripts/seedDailyCriteriaVersionTest.js` | Phiên bản tiêu chí cá nhân: bảng mới `tb_daily_criteria_version_test`, tạo phiên bản 1 cho tiêu chí đã có |
 
 ## Chế độ test làm gì
 
@@ -27,6 +29,11 @@ Bảng thật không bị sửa. Mọi dữ liệu mới nằm trong các bảng
   phân công thêm cho người khác theo mã NV và cảnh báo bộ phận có tiêu chí nhưng chưa có người còn làm.
 - Các module mới xử lý trước API cũ cùng đường dẫn: `/v2/criteria` (GĐ1), đợt và chấm điểm (GĐ2),
   báo cáo (GĐ3), phạm vi khắc phục (GĐ4).
+- Chấm điểm hằng ngày (`/daily`, trang `/daily-score`): bộ phận được chấm là
+  bộ phận nằm trong phạm vi của tiêu chí cá nhân đang dùng. NLĐ lấy theo bộ phận hiện tại trên Hi-TimeSheet, bỏ người đã thôi việc
+  (`staff_profile`). Vắng, nghỉ lấy từ SQL Server Hi-TimeSheet (biến `MSSQL_*` trong `.env`, chỉ đọc), cùng
+  nguồn với trang Khai báo vắng trễ của Tiện ích nội bộ: không có giờ vào và có mã nghỉ thì không chấm, trừ
+  KC, VT; chưa khai báo thì vẫn chấm. Ảnh lưu cùng thư mục Drive thật.
 - **Không đồng bộ Google Sheet (Power BI)** và **không cho sửa vai trò / thêm / thu hồi người** trên trang
   Phân quyền, vì hai việc này ghi ra dữ liệu thật.
 

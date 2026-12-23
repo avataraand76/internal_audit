@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { Button, Card, Collapse, Select } from "antd";
 import {
   BarChartOutlined,
+  CalendarOutlined,
   ClearOutlined,
   ExclamationCircleOutlined,
   FileDoneOutlined,
@@ -12,9 +13,11 @@ import {
 import axios from "axios";
 import API_URL from "../data/api";
 import moment from "moment";
+import useAppInfo from "../hooks/useAppInfo";
 
 function HomePage() {
   const navigate = useNavigate();
+  const { testMode } = useAppInfo();
   const [displayName, setDisplayName] = useState("");
   const [isSupervisor, setIsSupervisor] = useState(false);
   const [departmentsWithoutRemediation, setDepartmentsWithoutRemediation] =
@@ -403,6 +406,17 @@ function HomePage() {
       color: "#1677ff",
       background: "#e6f4ff",
     },
+    ...(testMode
+      ? [
+          {
+            label: "Chấm điểm hằng ngày",
+            path: "/daily-score",
+            icon: <CalendarOutlined />,
+            color: "#7c3aed",
+            background: "#ede9fe",
+          },
+        ]
+      : []),
     {
       label: "Báo cáo tổng hợp",
       path: "/report",
@@ -524,7 +538,7 @@ function HomePage() {
         Xin chào {displayName}
       </h2>
 
-      <div className="tw-grid tw-grid-cols-1 md:tw-grid-cols-3 tw-gap-3 tw-mb-6">
+      <div className="tw-grid tw-grid-cols-1 sm:tw-grid-cols-2 xl:tw-grid-cols-4 tw-gap-3 tw-mb-6">
         {shortcuts.map((item) => (
           <button
             key={item.path}

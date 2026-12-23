@@ -20,6 +20,7 @@ const { applyDepartmentSource } = require("./src/database/departmentSource");
 const createCriteriaRouter = require("./src/modules/criteria");
 const createPhasesRouter = require("./src/modules/phases");
 const createReportsRouter = require("./src/modules/reports");
+const createDailyRouter = require("./src/modules/daily");
 
 // Configure axios retry
 axiosRetry(axios, {
@@ -147,6 +148,20 @@ if (testMode) {
 
   // Giai đoạn 3: báo cáo đọc bản chốt theo đợt
   app.use(createReportsRouter(pool));
+
+  // Chấm điểm cá nhân NLĐ hằng ngày
+  app.use(
+    "/daily",
+    createDailyRouter(pool, {
+      requireSupervisor: auth.requireSupervisor,
+      findRolesFor: auth.findRolesFor,
+      drive: {
+        upload: async (buffer, fileName) =>
+          (await uploadToDrive(buffer, fileName, FOLDER_ID)).id,
+        remove: deleteFile,
+      },
+    })
+  );
 }
 
 

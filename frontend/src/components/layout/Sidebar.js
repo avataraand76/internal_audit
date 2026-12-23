@@ -3,6 +3,7 @@ import React from "react";
 import { Menu } from "antd";
 import {
   BarChartOutlined,
+  CalendarOutlined,
   FileDoneOutlined,
   HomeOutlined,
   QuestionCircleOutlined,
@@ -10,16 +11,22 @@ import {
   TeamOutlined,
 } from "@ant-design/icons";
 import { useLocation, useNavigate } from "react-router-dom";
+import useAppInfo from "../../hooks/useAppInfo";
 
 export const GUIDE_URL =
   "https://drive.google.com/drive/folders/1x0alWVPg_Iapu9nZF0Q42SA-GhM8Ppw7";
 
-const getMenuItems = ({ isSupervisor, isSupervised, isAdmin }) => [
+const getMenuItems = ({ isSupervisor, isSupervised, isAdmin }, testMode) => [
   { key: "/", label: "Trang chủ", icon: <HomeOutlined /> },
   (isSupervisor || isSupervised) && {
     key: "/create-phase",
     label: isSupervisor ? "Quản lý đợt chấm điểm" : "Xem đợt chấm điểm",
     icon: <FileDoneOutlined />,
+  },
+  testMode && {
+    key: "/daily-score",
+    label: "Chấm điểm hằng ngày",
+    icon: <CalendarOutlined />,
   },
   { key: "/report", label: "Báo cáo", icon: <BarChartOutlined /> },
   isSupervisor && {
@@ -58,6 +65,7 @@ const getSelectedKey = (pathname) => {
 const Sidebar = ({ roles, onNavigate }) => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const { testMode } = useAppInfo();
 
   return (
     <div className="tw-flex tw-flex-col tw-h-full">
@@ -69,7 +77,7 @@ const Sidebar = ({ roles, onNavigate }) => {
           className="tw-border-r-0 custom-menu"
           style={{ background: "transparent", color: "#ffffff" }}
           selectedKeys={[getSelectedKey(pathname)]}
-          items={getMenuItems(roles).filter(Boolean)}
+          items={getMenuItems(roles, testMode).filter(Boolean)}
           onClick={({ key }) => {
             if (key !== "guide") navigate(key);
             onNavigate();
@@ -78,7 +86,7 @@ const Sidebar = ({ roles, onNavigate }) => {
       </div>
       <div className="tw-mt-auto tw-p-3 tw-border-t tw-border-gray-700 tw-text-center tw-text-gray-400 tw-text-xs">
         <div>© {new Date().getFullYear()} Công ty TNHH May VLH</div>
-        <div>Version 1.0.0</div>
+        <div>Version 2.0.0</div>
       </div>
     </div>
   );

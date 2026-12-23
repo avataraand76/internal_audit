@@ -12,6 +12,17 @@ module.exports = {
     // (xem migrations/2026_12_17b_ksnb_hts_department_test.sql). Trống = bảng thật.
     departmentSource: process.env.KSNB_DEPARTMENT_SOURCE?.trim() || "",
   },
+  // SQL Server Hi-TimeSheet, CHỈ ĐỌC: giờ vào và mã nghỉ cho chấm điểm hằng ngày
+  hiTimeSheet: {
+    servers: (process.env.MSSQL_SERVER || "")
+      .split(",")
+      .map((server) => server.trim())
+      .filter(Boolean),
+    port: Number(process.env.MSSQL_PORT) || undefined,
+    database: process.env.MSSQL_DATABASE,
+    user: process.env.MSSQL_USER,
+    password: process.env.MSSQL_PASSWORD,
+  },
   jwt: {
     secret: required("JWT_SECRET"),
     // Hạn token, vd "7d", "12h". Để trống = token không hết hạn.
