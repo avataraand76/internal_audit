@@ -19,6 +19,10 @@ Bảng thật không bị sửa. Mọi dữ liệu mới nằm trong các bảng
 | `2026_12_19_ksnb_user_unit_by_ma_nv_test.sql` | Phân công khắc phục theo mã NV. Phạm vi khắc phục = tự động (`phu_trach` trên `sync_phong_ban` / `sync_bo_phan`) + phân công tay |
 | `2026_12_23_ksnb_daily_score_test.sql` | Chấm điểm cá nhân NLĐ hằng ngày: 5 bảng mới `tb_daily_*_test`, không sửa bảng nào |
 | `2026_12_23b_ksnb_daily_criteria_version_test.sql` + `node scripts/seedDailyCriteriaVersionTest.js` | Phiên bản tiêu chí cá nhân: bảng mới `tb_daily_criteria_version_test`, tạo phiên bản 1 cho tiêu chí đã có |
+| `2026_12_24_ksnb_daily_category_point_test.sql` + `node scripts/backfillDailyDeductTest.js` | Điểm trừ theo hạng mục khi chấm cá nhân: bảng mới `tb_daily_category_point_test`, ghi mức điểm vào phiếu đã có |
+| `2026_12_24b_ksnb_daily_bonus_test.sql` | Tiền thưởng theo điểm cá nhân: bảng mới `tb_daily_bonus_band_test`, thêm cột `bonus_bands` vào `tb_daily_sheet_test` |
+| `2026_12_26_ksnb_daily_effective_from_test.sql` | Ngày áp dụng của điểm trừ và mức thưởng: thêm cột `effective_from` vào 2 bảng cấu hình trên |
+| `2026_12_26b_ksnb_daily_sheet_unlock_test.sql` | Lịch sử admin mở khoá phiếu đã xác nhận: bảng mới `tb_daily_sheet_unlock_test` |
 
 ## Chế độ test làm gì
 
@@ -26,14 +30,22 @@ Bảng thật không bị sửa. Mọi dữ liệu mới nằm trong các bảng
   tổng điểm, bộ phận tạm ngưng → bản `_test`.
 - Người phụ trách phòng ban / bộ phận trên Hi-TimeSheet (`phu_trach`) tự động có quyền khắc phục phần mình
   phụ trách và đăng nhập được dù chưa có tài khoản KSNB (mã tạm `1000000000 + mã NV`). Trang Phân quyền
-  phân công thêm cho người khác theo mã NV và cảnh báo bộ phận có tiêu chí nhưng chưa có người còn làm.
+  phân công thêm cho người khác theo mã NV và cảnh báo bộ phận có tiêu chí (bộ phận hoặc cá nhân) nhưng chưa có người còn làm.
 - Các module mới xử lý trước API cũ cùng đường dẫn: `/v2/criteria` (GĐ1), đợt và chấm điểm (GĐ2),
   báo cáo (GĐ3), phạm vi khắc phục (GĐ4).
 - Chấm điểm hằng ngày (`/daily`, trang `/daily-score`): bộ phận được chấm là
-  bộ phận nằm trong phạm vi của tiêu chí cá nhân đang dùng. NLĐ lấy theo bộ phận hiện tại trên Hi-TimeSheet, bỏ người đã thôi việc
+  bộ phận nằm trong phạm vi của tiêu chí cá nhân đang dùng. NLĐ đang làm việc lấy thẳng từ SQL Server Hi-TimeSheet
+  (`Hr_NhanVien`, không qua `sync_nhan_vien` vì bản đồng bộ còn sót người đã xoá / nghỉ), bỏ người đã thôi việc
   (`staff_profile`). Vắng, nghỉ lấy từ SQL Server Hi-TimeSheet (biến `MSSQL_*` trong `.env`, chỉ đọc), cùng
   nguồn với trang Khai báo vắng trễ của Tiện ích nội bộ: không có giờ vào và có mã nghỉ thì không chấm, trừ
-  KC, VT; chưa khai báo thì vẫn chấm. Ảnh lưu cùng thư mục Drive thật.
+  KC, VT; chưa khai báo thì vẫn chấm. Mỗi người tối đa 10 điểm, hạng mục có tiêu chí không đạt bị trừ một lần
+  theo mức cấu hình, không xuống dưới 0; điểm quy ra tiền thưởng trong ngày theo
+  mức thưởng cấu hình; mức trừ và mức thưởng có ngày áp dụng (sớm nhất là ngày mai), phiếu
+  ngày nào dùng mức của ngày đó và chốt vào phiếu lúc mở phiếu. Bấm "Xác nhận đã chấm xong"
+  thì điểm mới được ghi nhận và phiếu bị khoá với mọi người. Chỉ admin mở khoá được (có lưu lịch sử), mở rồi phải
+  xác nhận lại. Ngày cũ vẫn hiện đủ bộ phận; phiếu ngày cũ khoá với mọi người, admin mở khoá
+  thì admin và người phụ trách mới chấm bù và xác nhận được. NLĐ lấy theo
+  bảng chấm công của đúng ngày đó. Bảng điểm tháng chỉ tính phiếu đã xác nhận. Ảnh lưu cùng thư mục Drive thật.
 - **Không đồng bộ Google Sheet (Power BI)** và **không cho sửa vai trò / thêm / thu hồi người** trên trang
   Phân quyền, vì hai việc này ghi ra dữ liệu thật.
 

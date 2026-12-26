@@ -4,10 +4,12 @@
 // thật nên mỗi lỗi đều ghi chú "Dữ liệu mẫu". Mọi dòng có created_by = 'MAU'.
 //
 //   node scripts/seedDailySampleTest.js 2026-12-21 2026-12-23   tạo (bỏ qua phiếu đã có)
-//   node scripts/seedDailySampleTest.js --remove                xoá toàn bộ dữ liệu mẫu
+//   node scripts/seedDailySampleTest.js --remove                xoá phiếu mẫu và tiêu chí mẫu
+//   node scripts/seedDailySampleTest.js --clear                 xoá MỌI phiếu, kể cả phiếu chấm
+//                                                               tay; giữ tiêu chí và cấu hình
 //
-// Danh sách NLĐ của ngày cũ lấy theo bộ phận HIỆN TẠI (Hi-TimeSheet không lưu lịch sử), còn
-// nghỉ phép thì đúng theo từng ngày.
+// NLĐ và vắng nghỉ lấy từ bảng chấm công của đúng từng ngày. Bỏ qua Chủ nhật. Một số bộ phận
+// được để chưa chấm hoặc chưa xác nhận.
 require("dotenv").config({ path: require("path").join(__dirname, "../.env") });
 const mysql = require("mysql2");
 const moment = require("moment");
@@ -20,10 +22,13 @@ const createHiTimeSheet = require("../src/database/hiTimeSheet");
 const { hiTimeSheet } = require("../src/config/env");
 const createDailyAttendance = require("../src/modules/daily/daily.attendance");
 const { indexAbsences, buildRoster } = require("../src/modules/daily/daily.roster");
+const { DEFAULT_DEDUCT } = require("../src/modules/daily/daily.score");
 
 const ACTOR = "MAU";
 const NOTE = "Dữ liệu mẫu";
 const XUONG = [10, 30, 24, 31]; // XƯỞNG 1, 2, 3, 4
+const NOT_SCORED = 0.04; // tỉ lệ bộ phận chưa có phiếu
+const NOT_CONFIRMED = 0.07; // tỉ lệ phiếu đã chấm nhưng chưa xác nhận
 
 // [mã, id_category, tên, mô tả, tỉ lệ không đạt]
 const SAMPLES = [
@@ -63,6 +68,7 @@ const remove = () =>
       );
       await conn.query("DELETE FROM tb_daily_violation_test WHERE id_sheet IN (?)", [ids]);
       await conn.query("DELETE FROM tb_daily_sheet_worker_test WHERE id_sheet IN (?)", [ids]);
+      await conn.query("DELETE FROM tb_daily_sheet_unlock_test WHERE id_sheet IN (?)", [ids]);
       await conn.query("DELETE FROM tb_daily_sheet_test WHERE id_sheet IN (?)", [ids]);
     }
     await conn.query(
@@ -76,6 +82,36 @@ const remove = () =>
     ]);
     console.log(`Đã xoá ${ids.length} phiếu, ${criteria.affectedRows} tiêu chí mẫu.`);
   });
+
+const clear = async () => {
+  for (const table of [
+    "tb_daily_image_test",
+    "tb_daily_violation_test",
+    "tb_daily_sheet_worker_test",
+    "tb_daily_sheet_unlock_test",
+    "tb_daily_sheet_test",
+  ]) {
+    await pool.promise().query(`TRUNCATE TABLE ${table}`);
+    console.log(`Đã xoá ${table}`);
+  }
+};
+
+// Tiêu chí mẫu phải có từ ngày đầu tiên thì các ngày cũ mới hiện đủ bộ phận
+const backdateCriteria = async (date) => {
+  const db = pool.promise();
+  await db.query(
+    `UPDATE tb_daily_criteria_version_test v
+     JOIN tb_daily_criteria_test c ON c.id_daily_criteria = v.id_daily_criteria
+     SET v.updated_at = v.updated_at, v.created_at = ?
+     WHERE c.created_by = ? AND v.version_no = 1 AND v.created_at > ?`,
+    [date, ACTOR, date]
+  );
+  await db.query(
+    `UPDATE tb_daily_criteria_test SET updated_at = updated_at, created_at = ?
+     WHERE created_by = ? AND created_at > ?`,
+    [date, ACTOR, date]
+  );
+};
 
 const seedCriteria = async () => {
   for (const [codename, idCategory, name, description] of SAMPLES) {
@@ -98,22 +134,53 @@ const seedCriteria = async () => {
   }
 };
 
-const seedDay = async (date, units, criteria, workersByUnit) => {
+// Nội dung và phạm vi tiêu chí theo phiên bản của ngày đó
+const criteriaOn = async (date, current) => {
+  const versions = new Map(
+    (await repository.findVersionsOn(date)).map((row) => [row.id_daily_criteria, row])
+  );
+  return current
+    .filter((c) => versions.has(c.id_daily_criteria))
+    .map((c) => {
+      const { version_no, data } = versions.get(c.id_daily_criteria);
+      return { ...c, ...(typeof data === "string" ? JSON.parse(data) : data), version_no };
+    });
+};
+
+const seedDay = async (date, units, currentCriteria, unitOfSql) => {
+  const criteria = await criteriaOn(date, currentCriteria);
+  const workersByUnit = new Map();
+  (await attendance.findWorkersOn(date, [...unitOfSql.keys()])).forEach((worker) => {
+    const id = unitOfSql.get(Number(worker.id_sql));
+    if (!workersByUnit.has(id)) workersByUnit.set(id, []);
+    workersByUnit.get(id).push(worker);
+  });
   const absences = indexAbsences({
     leaveCodes: await attendance.findLeaveCodes(date),
     quit: await repository.findQuit(date),
   });
-  const stats = { date, phieu: 0, nld: 0, nghi: 0, loi: 0, da_khac_phuc: 0 };
+  const stats = { date, phieu: 0, chua_cham: 0, chua_xac_nhan: 0, nld: 0, nghi: 0, loi: 0, da_khac_phuc: 0 };
   const scoredAt = moment.min(moment(`${date} 09:30`), moment()).format("YYYY-MM-DD HH:mm:ss");
   const isToday = date === moment().format("YYYY-MM-DD");
+
+  const valuesOf = async (store) => (await store.findFrom(date))[0]?.values || [];
+  const bonusBands = await valuesOf(repository.bonusBands);
+  const pointOf = new Map(
+    (await valuesOf(repository.categoryPoints)).map((row) => [row.id_category, row.deduct_points])
+  );
 
   await repository.inTransaction(async (conn) => {
     for (const pb of units.filter((unit) => XUONG.includes(unit.id))) {
       for (const bp of pb.boPhan) {
         const roster = buildRoster(workersByUnit.get(bp.id) || [], absences);
         const applied = criteria.filter((c) => resolveBoPhan(c, units).includes(bp.id));
-        if (!roster.length || !applied.length) continue;
+        if (!roster.some((w) => w.status === "present") || !applied.length) continue;
         if (await repository.findSheet(conn, date, bp.id)) continue;
+        if (Math.random() < NOT_SCORED) {
+          stats.chua_cham += 1;
+          continue;
+        }
+        const confirmed = Math.random() >= NOT_CONFIRMED;
 
         const idSheet = await repository.ensureSheet(
           conn,
@@ -131,7 +198,9 @@ const seedDay = async (date, units, criteria, workersByUnit) => {
               description: c.description || "",
               id_category: c.id_category,
               name_category: c.name_category,
+              deduct_points: pointOf.get(c.id_category) ?? DEFAULT_DEDUCT,
             })),
+            bonus_bands: bonusBands,
           },
           ACTOR
         );
@@ -163,9 +232,10 @@ const seedDay = async (date, units, criteria, workersByUnit) => {
         await conn.query(
           `UPDATE tb_daily_sheet_test SET confirmed_at = ?, confirmed_by = ?, created_at = ?
            WHERE id_sheet = ?`,
-          [scoredAt, ACTOR, scoredAt, idSheet]
+          [confirmed ? scoredAt : null, confirmed ? ACTOR : null, scoredAt, idSheet]
         );
         stats.phieu += 1;
+        if (!confirmed) stats.chua_xac_nhan += 1;
         stats.nld += roster.length;
         stats.nghi += roster.filter((worker) => worker.status === "leave").length;
         stats.loi += violations.length;
@@ -178,13 +248,15 @@ const seedDay = async (date, units, criteria, workersByUnit) => {
 
 const main = async () => {
   if (process.argv[2] === "--remove") return remove();
+  if (process.argv[2] === "--clear") return clear();
 
   const from = moment(process.argv[2], "YYYY-MM-DD", true);
   const to = moment(process.argv[3], "YYYY-MM-DD", true);
   if (!from.isValid() || !to.isValid() || to.isBefore(from) || to.isAfter(moment(), "day")) {
-    throw new Error("Cách dùng: node scripts/seedDailySampleTest.js <từ ngày> <đến ngày> | --remove");
+    throw new Error("Cách dùng: node scripts/seedDailySampleTest.js <từ ngày> <đến ngày> | --remove | --clear");
   }
   await seedCriteria();
+  await backdateCriteria(from.format("YYYY-MM-DD"));
   const units = toUnitTree(await createCriteriaRepository(pool).findUnits()).phongBan;
   const criteria = (await repository.findCriteria())
     .filter((c) => Number(c.is_active) === 1)
@@ -196,14 +268,13 @@ const main = async () => {
   const boPhanIds = units
     .filter((unit) => XUONG.includes(unit.id))
     .flatMap((unit) => unit.boPhan.map((bp) => bp.id));
-  const workersByUnit = new Map();
-  (await repository.findWorkers(boPhanIds)).forEach((worker) => {
-    if (!workersByUnit.has(worker.id_bo_phan)) workersByUnit.set(worker.id_bo_phan, []);
-    workersByUnit.get(worker.id_bo_phan).push(worker);
-  });
+  const unitOfSql = new Map(
+    (await repository.findSourceIds(boPhanIds)).map((row) => [Number(row.id_sql), row.id])
+  );
   const rows = [];
   for (const day = from.clone(); !day.isAfter(to); day.add(1, "day")) {
-    rows.push(await seedDay(day.format("YYYY-MM-DD"), units, criteria, workersByUnit));
+    if (day.day() === 0) continue;
+    rows.push(await seedDay(day.format("YYYY-MM-DD"), units, criteria, unitOfSql));
   }
   console.table(rows);
 };

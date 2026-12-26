@@ -11,11 +11,13 @@ const createPermissionsRouter = (pool, { testMode = false } = {}) => {
   if (testMode) {
     const createUserUnits = require("../userUnits");
     const createCriteriaRepository = require("../criteria/criteria.repository");
+    const createDailyRepository = require("../daily/daily.repository");
     const { toUnitTree } = require("../criteria/criteria.service");
     const criteriaRepository = createCriteriaRepository(pool);
     serviceOptions.userUnits = createUserUnits(pool);
     serviceOptions.loadUnits = async () => toUnitTree(await criteriaRepository.findUnits());
     serviceOptions.criteriaRepository = criteriaRepository;
+    serviceOptions.dailyRepository = createDailyRepository(pool);
   }
   const controller = createPermissionsController(
     createPermissionsService(createPermissionsRepository(pool), serviceOptions)

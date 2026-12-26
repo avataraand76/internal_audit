@@ -326,7 +326,7 @@ const PermissionsPage = () => {
   const columns = [
     { title: "Mã NV", dataIndex: "ma_nv", width: 90 },
     {
-      title: "Cty",
+      title: "Đơn vị",
       dataIndex: "user_type",
       width: 110,
       render: renderType,
@@ -389,7 +389,7 @@ const PermissionsPage = () => {
             value={typeFilter}
             onChange={setTypeFilter}
             options={[
-              { value: "all", label: "Tất cả cty" },
+              { value: "all", label: "Tất cả đơn vị" },
               ...Object.entries(USER_TYPES).map(([value, item]) => ({
                 value,
                 label: item.label,
@@ -443,7 +443,7 @@ const PermissionsPage = () => {
           type="warning"
           showIcon
           className="tw-mb-4"
-          message={`Chưa có người phụ trách khắc phục: ${uncoveredWorkshops
+          message={`Chưa có người phụ trách: ${uncoveredWorkshops
             .map((workshop) => workshop.name)
             .join("; ")}`}
         />

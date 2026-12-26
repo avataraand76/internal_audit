@@ -196,7 +196,9 @@ const DetailedPhasePage = () => {
         const storedUser = JSON.parse(localStorage.getItem("user"));
         if (!storedUser) {
           console.error("User information not found");
-          message.error("Không thể tải thông tin người dùng. Vui lòng đăng nhập lại.");
+          message.error(
+            "Không thể tải thông tin người dùng. Vui lòng đăng nhập lại."
+          );
           navigate("/login");
           return;
         }
@@ -765,8 +767,8 @@ const DetailedPhasePage = () => {
       workshop.departments.some((dept) => dept.id === selectedDepartment?.id)
     );
     const activeCompany =
-      [pickerCompany, selectedWorkshop && companyOf(selectedWorkshop)].find((name) =>
-        companies.includes(name)
+      [pickerCompany, selectedWorkshop && companyOf(selectedWorkshop)].find(
+        (name) => companies.includes(name)
       ) ?? companies[0];
     const visibleWorkshops = workshops.filter(
       (workshop) => companyOf(workshop) === activeCompany
@@ -907,7 +909,10 @@ const DetailedPhasePage = () => {
               {totalPoint}%
             </span>
             <StarFilled
-              style={{ fontSize: 32, color: isLowScore ? "#FF0000" : "#4CAF50" }}
+              style={{
+                fontSize: 32,
+                color: isLowScore ? "#FF0000" : "#4CAF50",
+              }}
             />
           </div>
         </div>
@@ -1331,7 +1336,9 @@ const DetailedPhasePage = () => {
     } catch (error) {
       console.error("Error in handleScore:", error);
       setIsUploading(false);
-      message.error("Có lỗi xảy ra khi lưu điểm hoặc tải ảnh lên. Vui lòng thử lại.");
+      message.error(
+        "Có lỗi xảy ra khi lưu điểm hoặc tải ảnh lên. Vui lòng thử lại."
+      );
     }
   };
 
@@ -1524,16 +1531,10 @@ const DetailedPhasePage = () => {
         );
 
         // Refresh images after deletion
-        await fetchCriterionImages(
-          selectedDepartment.id,
-          selectedCriterion.id
-        );
+        await fetchCriterionImages(selectedDepartment.id, selectedCriterion.id);
 
         // Refresh notes after deletion
-        await fetchCriterionNotes(
-          selectedDepartment.id,
-          selectedCriterion.id
-        );
+        await fetchCriterionNotes(selectedDepartment.id, selectedCriterion.id);
 
         setShowDeleteDialog(false);
         setShowPreviewDialog(false);
@@ -1719,9 +1720,9 @@ const DetailedPhasePage = () => {
       {isSupervisor &&
         renderNoteInput({
           id: "note-before",
-          label: "Bổ sung ghi chú vi phạm",
+          label: "Ghi chú vi phạm",
           placeholder: "Nhập ghi chú về vi phạm, yêu cầu khắc phục...",
-          hint: "Ghi chú này sẽ được lưu khi chấm điểm/bổ sung ảnh vi phạm",
+          hint: "Ghi chú này sẽ được lưu khi chấm không đạt/lưu bổ sung",
           value: noteBefore,
           setValue: setNoteBefore,
         })}
@@ -1732,7 +1733,7 @@ const DetailedPhasePage = () => {
         isWithinTimeLimit() &&
         renderNoteInput({
           id: "note-after",
-          label: "Bổ sung ghi chú khắc phục",
+          label: "Ghi chú khắc phục",
           placeholder: "Nhập ghi chú về khắc phục, biện pháp khắc phục...",
           hint: "Ghi chú này sẽ được lưu khi khắc phục",
           value: noteAfter,
@@ -1743,7 +1744,11 @@ const DetailedPhasePage = () => {
       {(isSupervisor ||
         (isCriterionFailed(selectedCriterion) && isWithinTimeLimit())) && (
         <div className="tw-flex tw-flex-col tw-gap-2">
-          <div className="tw-font-semibold">Chụp/tải lên hình ảnh mới:</div>
+          <div className="tw-font-semibold">
+            {isSupervisor
+              ? "Chụp/tải lên hình ảnh vi phạm:"
+              : "Chụp/tải lên hình ảnh khắc phục:"}
+          </div>
           {showImageLimitWarning && (
             <Alert
               type="error"
@@ -1783,7 +1788,7 @@ const DetailedPhasePage = () => {
               showImageLimitWarning
             }
           >
-            Bổ sung ảnh
+            Lưu bổ sung
           </Button>
         )}
 
@@ -1906,8 +1911,8 @@ const DetailedPhasePage = () => {
                 showFixed && showNotFixed
                   ? "all"
                   : showFixed
-                  ? "fixed"
-                  : "notFixed"
+                    ? "fixed"
+                    : "notFixed"
               }
               onChange={handleStatusFilterChange}
               options={STATUS_FILTER_OPTIONS}
@@ -1963,10 +1968,10 @@ const DetailedPhasePage = () => {
               c.id_category === 1
                 ? typeTwoCriteria.filter((x) => x.id_category === 1).length
                 : c.id_category === 5
-                ? typeTwoCriteria.filter((x) => x.id_category === 5).length
-                : c.id_category === 6
-                ? typeTwoCriteria.filter((x) => x.id_category === 6).length
-                : 0,
+                  ? typeTwoCriteria.filter((x) => x.id_category === 5).length
+                  : c.id_category === 6
+                    ? typeTwoCriteria.filter((x) => x.id_category === 6).length
+                    : 0,
           })) || []
         }
         pnklCriteria={absoluteKnockoutCriteria?.map((c) => c.codename) || []}

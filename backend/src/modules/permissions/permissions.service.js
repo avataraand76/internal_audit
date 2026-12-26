@@ -52,6 +52,7 @@ const createPermissionsService = (repository, options = {}) => {
     userUnits = null,
     loadUnits = null,
     criteriaRepository = null,
+    dailyRepository = null,
   } = options;
   const personKey = (userType, maNv) => `${userType}-${maNv}`;
   const assertNotTest = () => {
@@ -185,7 +186,17 @@ const createPermissionsService = (repository, options = {}) => {
     });
   };
 
-  // Chế độ test: bộ phận đang có tiêu chí áp dụng nhưng chưa có người khắc phục còn làm việc.
+  // Bộ phận có tiêu chí cá nhân đang dùng và có NLĐ để chấm (bộ phận trống không bao giờ được chấm)
+  const findDailyApplied = async (units) => {
+    const applied = (await dailyRepository.findCriteria())
+      .filter((c) => Number(c.is_active) === 1)
+      .flatMap((c) => resolveBoPhan(c, units.phongBan));
+    const workers = await dailyRepository.findWorkers([...new Set(applied)]);
+    return workers.map((worker) => worker.id_bo_phan);
+  };
+
+  // Chế độ test: bộ phận đang có tiêu chí (bộ phận hoặc cá nhân) áp dụng nhưng chưa có người phụ
+  // trách còn làm việc.
   // → [{ id, name, boPhan: [tên] | null (cả phòng ban) }]
   const coverage = async () => {
     if (!testMode) throw ApiError.notFound("Không có chức năng này.");
@@ -202,11 +213,12 @@ const createPermissionsService = (repository, options = {}) => {
     const parentOf = new Map(
       units.phongBan.flatMap((pb) => [...pb.boPhan, ...pb.retired].map((bp) => [bp.id, pb.id]))
     );
-    const applied = new Set(
-      criteria
+    const applied = new Set([
+      ...criteria
         .filter((c) => Number(c.is_active) === 1)
-        .flatMap((c) => resolveBoPhan(c, units.phongBan))
-    );
+        .flatMap((c) => resolveBoPhan(c, units.phongBan)),
+      ...(await findDailyApplied(units)),
+    ]);
 
     // Chỉ tính người còn làm việc (người CT: có tài khoản là còn)
     const vlhCodes = [

@@ -12,6 +12,8 @@ import ScopeTree from "../criteriaV2/ScopeTree";
 import VersionDrawer from "../criteriaV2/VersionDrawer";
 import { indexUnits, pruneScope } from "../criteriaV2/scope";
 import { apiErrorMessage } from "../criteriaV2/labels";
+import BonusBandsModal from "./BonusBandsModal";
+import CategoryPointsModal from "./CategoryPointsModal";
 
 const pick = (source) => ({
   codename: source.codename,
@@ -30,6 +32,8 @@ const DailyCriteria = () => {
   const [tab, setTab] = useState("info");
   const [saving, setSaving] = useState(false);
   const [historyOf, setHistoryOf] = useState(null);
+  const [pointsOpen, setPointsOpen] = useState(false);
+  const [bonusOpen, setBonusOpen] = useState(false);
 
   const units = useMemo(() => {
     const companies = options?.units || [];
@@ -125,9 +129,13 @@ const DailyCriteria = () => {
           Áp dụng theo phòng ban / bộ phận Hi-TimeSheet. Mỗi lần sửa lưu một phiên bản, chỉ áp
           dụng cho phiếu mở sau đó.
         </div>
-        <Button type="primary" icon={<PlusOutlined />} onClick={openNew}>
-          Thêm tiêu chí cá nhân
-        </Button>
+        <div className="tw-flex tw-flex-wrap tw-gap-2">
+          <Button onClick={() => setPointsOpen(true)}>Điểm trừ theo hạng mục</Button>
+          <Button onClick={() => setBonusOpen(true)}>Mức thưởng</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openNew}>
+            Thêm tiêu chí cá nhân
+          </Button>
+        </div>
       </div>
 
       <CriteriaList
@@ -221,6 +229,24 @@ const DailyCriteria = () => {
           />
         )}
       </Modal>
+
+      <CategoryPointsModal
+        open={pointsOpen}
+        categories={options.categories}
+        sets={options.category_points}
+        maxScore={options.max_score}
+        defaultDeduct={options.default_deduct}
+        onClose={() => setPointsOpen(false)}
+        onSaved={(sets) => setOptions((prev) => ({ ...prev, category_points: sets }))}
+      />
+
+      <BonusBandsModal
+        open={bonusOpen}
+        sets={options.bonus_bands}
+        maxScore={options.max_score}
+        onClose={() => setBonusOpen(false)}
+        onSaved={(sets) => setOptions((prev) => ({ ...prev, bonus_bands: sets }))}
+      />
 
       <VersionDrawer
         criteria={historyOf}

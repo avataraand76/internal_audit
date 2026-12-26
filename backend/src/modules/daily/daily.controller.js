@@ -19,6 +19,15 @@ const kindOf = (req) => {
 
 const createDailyController = (service) => ({
   options: handleErrors(async (req, res) => ok(res, await service.getOptions())),
+  // rate: "categoryPoints" | "bonusBands"
+  saveRate: (rate) =>
+    handleErrors(async (req, res) =>
+      ok(res, await service[rate].save(req.body, actorCode(req.user)), "Đã lưu")
+    ),
+  cancelRate: (rate) =>
+    handleErrors(async (req, res) =>
+      ok(res, await service[rate].cancel(req.params.date, actorCode(req.user)), "Đã huỷ lịch")
+    ),
   listCriteria: handleErrors(async (req, res) => ok(res, await service.listCriteriaWithStale())),
   createCriterion: handleErrors(async (req, res) => {
     const data = await service.createCriterion(req.body, actorCode(req.user));
@@ -56,12 +65,27 @@ const createDailyController = (service) => ({
       await service.getSheet(req.user, toId(req.params.idBoPhan, "Mã bộ phận"), req.query.date)
     )
   ),
+  scoreTableUnits: handleErrors(async (req, res) =>
+    ok(res, await service.scoreTable.listUnits(req.user, req.query.month))
+  ),
+  scoreTable: handleErrors(async (req, res) =>
+    ok(
+      res,
+      await service.scoreTable.getUnit(
+        req.user, toId(req.params.idBoPhan, "Mã bộ phận"), req.query.month
+      )
+    )
+  ),
   saveViolation: handleErrors(async (req, res) =>
     ok(res, await service.saveViolation(req.user, req.body, actorCode(req.user)), "Đã lưu")
   ),
   confirm: handleErrors(async (req, res) => {
     await service.confirm(req.user, req.body, actorCode(req.user));
     ok(res, null, "Đã xác nhận chấm xong");
+  }),
+  unlock: handleErrors(async (req, res) => {
+    await service.unlock(req.user, req.body, actorCode(req.user));
+    ok(res, null, "Đã mở khoá phiếu");
   }),
 
   pending: handleErrors(async (req, res) => ok(res, await service.listPending(req.user))),

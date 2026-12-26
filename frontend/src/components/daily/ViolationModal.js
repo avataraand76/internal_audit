@@ -1,14 +1,22 @@
 // frontend/src/components/daily/ViolationModal.js
-// Một tiêu chí không đạt của một NLĐ: ghi chú + ảnh vi phạm (người chấm, trong ngày) và ảnh
+// Cửa sổ một tiêu chí của một NLĐ, bố cục giống cửa sổ tiêu chí của trang chấm điểm bộ phận
+// (DetailedPhasePage): ghi chú + ảnh vi phạm (người chấm, trong ngày) và ảnh
 // khắc phục (người phụ trách, không giới hạn ngày).
+// Hiện chưa cần khắc phục: các đoạn "TẠM ẨN KHẮC PHỤC" trong components/daily và DailyScorePage
+// được comment lại, bỏ comment là dùng lại được.
 // target: { worker: { ma_nv, ten_nv }, criterion, violation | null, id_bo_phan, date }
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Input, Modal, Popconfirm, Tag, message } from "antd";
-import { DeleteOutlined } from "@ant-design/icons";
+import {
+  DeleteOutlined,
+  EditOutlined,
+  FileAddOutlined,
+} from "@ant-design/icons";
 import axios from "axios";
 import API_URL from "../../data/api";
 import ImageHandler from "../ImageHandler";
 import { apiErrorMessage } from "../criteriaV2/labels";
+import { useIsMobile } from "../../hooks/useMediaQuery";
 import { driveThumb, driveView, toPhotoForm } from "../../utils/images";
 
 const MAX_IMAGES = 5;
@@ -20,7 +28,11 @@ const SavedImages = ({ images, canDelete, onDelete }) => (
         key={image.id_image}
         className="tw-relative tw-aspect-square tw-overflow-hidden tw-rounded-lg tw-border tw-border-solid tw-border-gray-200"
       >
-        <a href={driveView(image.file_id)} target="_blank" rel="noopener noreferrer">
+        <a
+          href={driveView(image.file_id)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           <img
             src={driveThumb(image.file_id)}
             alt={image.kind === "after" ? "Ảnh khắc phục" : "Ảnh vi phạm"}
@@ -50,16 +62,29 @@ const SavedImages = ({ images, canDelete, onDelete }) => (
   </div>
 );
 
-const ViolationModal = ({ target, canEdit, canRemediate, onClose, onChanged }) => {
+const ViolationModal = ({
+  target: openTarget,
+  canEdit,
+  canRemediate,
+  onClose,
+  onChanged,
+}) => {
   const [note, setNote] = useState("");
   const [before, setBefore] = useState([]);
   const [after, setAfter] = useState([]);
   const [saving, setSaving] = useState(false);
+  const isMobile = useIsMobile();
+  // Giữ nội dung cũ trong lúc cửa sổ chạy hiệu ứng đóng
+  const lastTarget = useRef(null);
+  if (openTarget) lastTarget.current = openTarget;
+  const target = openTarget || lastTarget.current;
   // Lỗi vừa lưu mà ảnh tải hỏng: bấm lưu lại không tạo lỗi thứ hai (server gộp theo tiêu chí)
   const violation = target?.violation || null;
-  const targetKey = target && `${target.worker.ma_nv}-${target.criterion?.id}`;
+  const targetKey =
+    openTarget && `${openTarget.worker.ma_nv}-${openTarget.criterion?.id}`;
 
   useEffect(() => {
+    if (!targetKey) return;
     setNote(target?.violation?.note || "");
     setBefore([]);
     setAfter([]);
@@ -72,7 +97,6 @@ const ViolationModal = ({ target, canEdit, canRemediate, onClose, onChanged }) =
   const saved = violation?.images || [];
   const savedBefore = saved.filter((image) => image.kind === "before");
   const savedAfter = saved.filter((image) => image.kind === "after");
-  const showAfter = Boolean(violation) && (canRemediate || savedAfter.length > 0);
   const tooMany =
     savedBefore.length + before.length > MAX_IMAGES ||
     savedAfter.length + after.length > MAX_IMAGES;
@@ -126,102 +150,218 @@ const ViolationModal = ({ target, canEdit, canRemediate, onClose, onChanged }) =
     run(() => axios.delete(`${API_URL}/daily/images/${image.id_image}`));
 
   const removeViolation = () =>
-    run(() => axios.delete(`${API_URL}/daily/violations/${violation.id_violation}`), {
-      close: true,
-      success: "Đã chuyển thành đạt",
-    });
+    run(
+      () =>
+        axios.delete(`${API_URL}/daily/violations/${violation.id_violation}`),
+      {
+        close: true,
+        success: "Đã chấm đạt",
+      }
+    );
 
-  const canSave = canEdit || (canRemediate && after.length > 0);
+  // TẠM ẨN KHẮC PHỤC
+  // const canAddAfter = Boolean(violation) && canRemediate;
+  const changed =
+    before.length > 0 ||
+    after.length > 0 ||
+    (canEdit && note.trim() !== (violation?.note || "").trim());
 
-  return (
-    <Modal
-      open
-      title={`${target.worker.ma_nv} - ${target.worker.ten_nv || ""}`}
-      width={640}
-      maskClosable={false}
-      onCancel={saving ? undefined : onClose}
-      footer={[
-        canEdit && violation && (
+  const footer = (
+    <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2">
+      {canEdit && violation && (
+        <Button
+          icon={<FileAddOutlined />}
+          loading={saving}
+          disabled={!changed || tooMany}
+          onClick={save}
+        >
+          Lưu bổ sung
+        </Button>
+      )}
+      <div className="tw-flex tw-gap-2 tw-ml-auto">
+        <Button onClick={onClose} disabled={saving}>
+          {/* TẠM ẨN KHẮC PHỤC: canEdit || canAddAfter */}
+          {canEdit ? "Hủy" : "Đóng"}
+        </Button>
+        {canEdit && !violation && (
+          <Button
+            type="primary"
+            danger
+            loading={saving}
+            disabled={tooMany}
+            onClick={save}
+          >
+            Không đạt
+          </Button>
+        )}
+        {canEdit && violation && (
           <Popconfirm
-            key="remove"
-            title="Chuyển tiêu chí này thành đạt?"
+            title="Chấm tiêu chí này là đạt?"
             description="Ghi chú và ảnh của lỗi sẽ bị xoá."
-            okText="Chuyển"
+            okText="Đạt"
             cancelText="Hủy"
             onConfirm={removeViolation}
           >
-            <Button danger disabled={saving} className="tw-float-left">
-              Chuyển thành đạt
+            <Button color="green" variant="solid" disabled={saving}>
+              Đạt
             </Button>
           </Popconfirm>
-        ),
-        <Button key="close" onClick={onClose} disabled={saving}>
-          Đóng
-        </Button>,
-        canSave && (
-          <Button key="save" type="primary" loading={saving} disabled={tooMany} onClick={save}>
-            {violation ? "Lưu" : "Lưu không đạt"}
+        )}
+        {/* TẠM ẨN KHẮC PHỤC
+        {!canEdit && canAddAfter && (
+          <Button
+            type="primary"
+            loading={saving}
+            disabled={!after.length || tooMany}
+            onClick={save}
+          >
+            Khắc phục
           </Button>
-        ),
-      ]}
+        )}
+        */}
+      </div>
+    </div>
+  );
+
+  return (
+    <Modal
+      open={Boolean(openTarget)}
+      destroyOnClose
+      width={640}
+      closable={!saving}
+      onCancel={saving ? undefined : onClose}
+      style={isMobile ? { top: 0, paddingBottom: 0 } : { top: 40 }}
+      styles={{
+        // Phần thân tự cuộn để các nút ở chân luôn trong tầm bấm
+        content: {
+          display: "flex",
+          flexDirection: "column",
+          ...(isMobile
+            ? { height: "calc(100dvh - 16px)", padding: 16 }
+            : { maxHeight: "calc(100dvh - 80px)" }),
+        },
+        body: {
+          flex: "1 1 auto",
+          minHeight: 0,
+          overflowY: "auto",
+          margin: "0 -8px",
+          padding: "0 8px",
+        },
+      }}
+      title={
+        <div className="tw-pr-8">
+          <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-mb-1">
+            <span className="tw-text-xs tw-font-normal tw-text-gray-500">
+              Mã: {target.criterion?.codename}
+            </span>
+            {violation && (
+              // TẠM ẨN KHẮC PHỤC
+              // <Tag
+              //   color={violation.remediated_at ? "green" : "red"}
+              //   className="!tw-m-0"
+              // >
+              //   {violation.remediated_at ? "Đã khắc phục" : "Không đạt"}
+              // </Tag>
+              <Tag color="red" className="!tw-m-0">
+                Không đạt
+              </Tag>
+            )}
+          </div>
+          <div className="tw-break-words">{target.criterion?.name}</div>
+        </div>
+      }
+      footer={footer}
     >
       <div className="tw-flex tw-flex-col tw-gap-4">
-        <div>
-          <Tag color="red">Không đạt</Tag>
-          <span className="tw-font-semibold">
-            {target.criterion?.codename} - {target.criterion?.name}
-          </span>
+        <div className="tw-break-words">
           {target.criterion?.description && (
-            <div className="tw-text-sm tw-text-gray-500 tw-mt-1">
-              {target.criterion.description}
-            </div>
+            <div>{target.criterion.description}</div>
           )}
         </div>
 
-        <div>
-          <label htmlFor="daily-note" className="tw-block tw-mb-1">
-            Ghi chú
-          </label>
-          {canEdit ? (
+        {savedBefore.length > 0 && (
+          <div>
+            <div className="tw-font-semibold tw-mb-1">Hình ảnh vi phạm:</div>
+            <SavedImages
+              images={savedBefore}
+              canDelete={canEdit}
+              onDelete={deleteImage}
+            />
+          </div>
+        )}
+        {/* TẠM ẨN KHẮC PHỤC
+        {savedAfter.length > 0 && (
+          <div>
+            <div className="tw-font-semibold tw-mb-1">
+              Hình ảnh đã khắc phục:
+            </div>
+            <SavedImages
+              images={savedAfter}
+              canDelete={canRemediate}
+              onDelete={deleteImage}
+            />
+          </div>
+        )}
+        */}
+
+        {canEdit ? (
+          <div>
+            <label
+              htmlFor="daily-note"
+              className="tw-block tw-font-semibold tw-mb-1"
+            >
+              <EditOutlined className="tw-mr-2 tw-text-[#1677ff]" />
+              Ghi chú vi phạm
+            </label>
             <Input.TextArea
               id="daily-note"
-              rows={2}
+              rows={5}
               maxLength={1000}
+              placeholder="Nhập ghi chú về vi phạm, yêu cầu khắc phục..."
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
-          ) : (
-            <div id="daily-note">{note || "Không có"}</div>
-          )}
-        </div>
-
-        <div>
-          <div className="tw-font-semibold tw-mb-2">Ảnh vi phạm</div>
-          {savedBefore.length > 0 && (
-            <SavedImages images={savedBefore} canDelete={canEdit} onDelete={deleteImage} />
-          )}
-          {canEdit && <ImageHandler images={before} onImagesChange={setBefore} />}
-          {!canEdit && !savedBefore.length && <div className="tw-text-gray-500">Không có</div>}
-        </div>
-
-        {showAfter && (
-          <div>
-            <div className="tw-font-semibold tw-mb-2">
-              Ảnh khắc phục{" "}
-              {violation.remediated_at ? (
-                <Tag color="green">Đã khắc phục</Tag>
-              ) : (
-                <Tag color="orange">Chưa khắc phục</Tag>
-              )}
+            <div className="tw-text-xs tw-text-gray-500 tw-mt-1">
+              Ghi chú này sẽ được lưu khi chấm không đạt/lưu bổ sung
             </div>
-            {savedAfter.length > 0 && (
-              <SavedImages images={savedAfter} canDelete={canRemediate} onDelete={deleteImage} />
-            )}
-            {canRemediate && <ImageHandler images={after} onImagesChange={setAfter} />}
+          </div>
+        ) : (
+          violation?.note && (
+            <div className="tw-rounded-md tw-border tw-border-solid tw-border-[#FF0000] tw-px-3 tw-py-2">
+              <div className="tw-text-sm tw-font-semibold tw-text-[#FF0000]">
+                Ghi chú vi phạm:
+              </div>
+              <div className="tw-text-sm tw-whitespace-pre-wrap tw-break-words">
+                {violation.note}
+              </div>
+            </div>
+          )
+        )}
+
+        {canEdit && (
+          <div className="tw-flex tw-flex-col tw-gap-2">
+            <div className="tw-font-semibold">
+              Chụp/tải lên hình ảnh vi phạm:
+            </div>
+            <ImageHandler images={before} onImagesChange={setBefore} />
           </div>
         )}
+        {/* TẠM ẨN KHẮC PHỤC
+        {canAddAfter && (
+          <div className="tw-flex tw-flex-col tw-gap-2">
+            <div className="tw-font-semibold">
+              Chụp/tải lên hình ảnh khắc phục:
+            </div>
+            <ImageHandler images={after} onImagesChange={setAfter} />
+          </div>
+        )}
+        */}
         {tooMany && (
-          <Alert type="error" showIcon message={`Mỗi loại ảnh tối đa ${MAX_IMAGES} ảnh.`} />
+          <Alert
+            type="error"
+            showIcon
+            message={`Mỗi loại ảnh tối đa ${MAX_IMAGES} ảnh.`}
+          />
         )}
       </div>
     </Modal>
