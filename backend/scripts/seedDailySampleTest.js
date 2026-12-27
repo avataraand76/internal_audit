@@ -1,5 +1,5 @@
 // backend/scripts/seedDailySampleTest.js
-// Dữ liệu MẪU cho chấm điểm hằng ngày (chỉ bảng tb_daily_*_test): 10 tiêu chí cá nhân cho 4 xưởng
+// Dữ liệu MẪU cho chấm điểm hằng ngày (chỉ bảng tb_daily_*): 10 tiêu chí cá nhân cho 4 xưởng
 // và phiếu đã chấm của mọi bộ phận trong các ngày chỉ định. Lỗi được chọn NGẪU NHIÊN trên NLĐ
 // thật nên mỗi lỗi đều ghi chú "Dữ liệu mẫu". Mọi dòng có created_by = 'MAU'.
 //
@@ -56,28 +56,28 @@ const attendance = createDailyAttendance(createHiTimeSheet(hiTimeSheet));
 const remove = () =>
   repository.inTransaction(async (conn) => {
     const [sheets] = await conn.query(
-      "SELECT id_sheet FROM tb_daily_sheet_test WHERE created_by = ?",
+      "SELECT id_sheet FROM tb_daily_sheet WHERE created_by = ?",
       [ACTOR]
     );
     const ids = sheets.map((row) => row.id_sheet);
     if (ids.length) {
       await conn.query(
-        `DELETE i FROM tb_daily_image_test i
-         JOIN tb_daily_violation_test v ON v.id_violation = i.id_violation WHERE v.id_sheet IN (?)`,
+        `DELETE i FROM tb_daily_image i
+         JOIN tb_daily_violation v ON v.id_violation = i.id_violation WHERE v.id_sheet IN (?)`,
         [ids]
       );
-      await conn.query("DELETE FROM tb_daily_violation_test WHERE id_sheet IN (?)", [ids]);
-      await conn.query("DELETE FROM tb_daily_sheet_worker_test WHERE id_sheet IN (?)", [ids]);
-      await conn.query("DELETE FROM tb_daily_sheet_unlock_test WHERE id_sheet IN (?)", [ids]);
-      await conn.query("DELETE FROM tb_daily_sheet_test WHERE id_sheet IN (?)", [ids]);
+      await conn.query("DELETE FROM tb_daily_violation WHERE id_sheet IN (?)", [ids]);
+      await conn.query("DELETE FROM tb_daily_sheet_worker WHERE id_sheet IN (?)", [ids]);
+      await conn.query("DELETE FROM tb_daily_sheet_unlock WHERE id_sheet IN (?)", [ids]);
+      await conn.query("DELETE FROM tb_daily_sheet WHERE id_sheet IN (?)", [ids]);
     }
     await conn.query(
-      `DELETE v FROM tb_daily_criteria_version_test v
-       JOIN tb_daily_criteria_test c ON c.id_daily_criteria = v.id_daily_criteria
+      `DELETE v FROM tb_daily_criteria_version v
+       JOIN tb_daily_criteria c ON c.id_daily_criteria = v.id_daily_criteria
        WHERE c.created_by = ?`,
       [ACTOR]
     );
-    const [criteria] = await conn.query("DELETE FROM tb_daily_criteria_test WHERE created_by = ?", [
+    const [criteria] = await conn.query("DELETE FROM tb_daily_criteria WHERE created_by = ?", [
       ACTOR,
     ]);
     console.log(`Đã xoá ${ids.length} phiếu, ${criteria.affectedRows} tiêu chí mẫu.`);
@@ -85,11 +85,11 @@ const remove = () =>
 
 const clear = async () => {
   for (const table of [
-    "tb_daily_image_test",
-    "tb_daily_violation_test",
-    "tb_daily_sheet_worker_test",
-    "tb_daily_sheet_unlock_test",
-    "tb_daily_sheet_test",
+    "tb_daily_image",
+    "tb_daily_violation",
+    "tb_daily_sheet_worker",
+    "tb_daily_sheet_unlock",
+    "tb_daily_sheet",
   ]) {
     await pool.promise().query(`TRUNCATE TABLE ${table}`);
     console.log(`Đã xoá ${table}`);
@@ -100,14 +100,14 @@ const clear = async () => {
 const backdateCriteria = async (date) => {
   const db = pool.promise();
   await db.query(
-    `UPDATE tb_daily_criteria_version_test v
-     JOIN tb_daily_criteria_test c ON c.id_daily_criteria = v.id_daily_criteria
+    `UPDATE tb_daily_criteria_version v
+     JOIN tb_daily_criteria c ON c.id_daily_criteria = v.id_daily_criteria
      SET v.updated_at = v.updated_at, v.created_at = ?
      WHERE c.created_by = ? AND v.version_no = 1 AND v.created_at > ?`,
     [date, ACTOR, date]
   );
   await db.query(
-    `UPDATE tb_daily_criteria_test SET updated_at = updated_at, created_at = ?
+    `UPDATE tb_daily_criteria SET updated_at = updated_at, created_at = ?
      WHERE created_by = ? AND created_at > ?`,
     [date, ACTOR, date]
   );
@@ -223,14 +223,14 @@ const seedDay = async (date, units, currentCriteria, unitOfSql) => {
           );
         if (violations.length) {
           await conn.query(
-            `INSERT INTO tb_daily_violation_test
+            `INSERT INTO tb_daily_violation
                (id_sheet, ma_nv, id_daily_criteria, note, remediated_at, remediated_by,
                 created_at, created_by, updated_by) VALUES ?`,
             [violations]
           );
         }
         await conn.query(
-          `UPDATE tb_daily_sheet_test SET confirmed_at = ?, confirmed_by = ?, created_at = ?
+          `UPDATE tb_daily_sheet SET confirmed_at = ?, confirmed_by = ?, created_at = ?
            WHERE id_sheet = ?`,
           [confirmed ? scoredAt : null, confirmed ? ACTOR : null, scoredAt, idSheet]
         );

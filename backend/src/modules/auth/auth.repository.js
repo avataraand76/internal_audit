@@ -27,11 +27,11 @@ const STILL_WORKING = `(
                 AND wpb.ten_phong_ban NOT LIKE '%NGHỈ%')
 )`;
 
-// testMode (giai đoạn 4): phạm vi khắc phục theo phòng ban/bộ phận (tb_user_unit_test),
-// bộ phận xác định theo bản chốt của đợt (tb_phase_department_test)
-const createAuthRepository = (pool, { testMode = false } = {}) => {
+// htsMode (giai đoạn 4): phạm vi khắc phục theo phòng ban/bộ phận (tb_user_unit),
+// bộ phận xác định theo bản chốt của đợt (tb_phase_department)
+const createAuthRepository = (pool, { htsMode = false } = {}) => {
   const db = pool.promise();
-  const userUnits = testMode ? require("../userUnits")(pool) : null;
+  const userUnits = htsMode ? require("../userUnits")(pool) : null;
 
   // Nhân viên theo mã số thẻ. Có kèm `mat_khau` đã băm, không được trả ra ngoài.
   const findEmployee = async (maNv) => {
@@ -111,22 +111,22 @@ const createAuthRepository = (pool, { testMode = false } = {}) => {
       [idUser, idCriteria]
     );
 
-  // Chế độ test: phạm vi khắc phục (tự động từ Hi-TimeSheet + phân công tay), null nếu không có
-  const findUnitFor = (user) => (testMode ? userUnits.findUnit(user) : null);
+  // Cấu trúc mới: phạm vi khắc phục (tự động từ Hi-TimeSheet + phân công tay), null nếu không có
+  const findUnitFor = (user) => (htsMode ? userUnits.findUnit(user) : null);
 
-  // Vai trò hiệu lực. Chế độ test: ai có phạm vi khắc phục là "Bộ phận khắc phục" (3),
+  // Vai trò hiệu lực. Cấu trúc mới: ai có phạm vi khắc phục là "Bộ phận khắc phục" (3),
   // kể cả người phụ trách trên Hi-TimeSheet chưa có tài khoản KSNB. Admin (1) và Kiểm soát
   // viên (2) KHÔNG BAO GIỜ kiêm Bộ phận khắc phục, dù đang phụ trách trên Hi-TimeSheet.
   const findRolesFor = async (user) => {
     const roles = await findRoles(user.id_user);
     if (roles.includes(1) || roles.includes(2)) return roles.filter((id) => id !== 3);
-    if (testMode && !roles.includes(3) && (await findUnitFor(user))) roles.push(3);
+    if (htsMode && !roles.includes(3) && (await findUnitFor(user))) roles.push(3);
     return roles;
   };
 
   const belongsToDepartmentByUnit = async (user, idDepartment, idPhase) => {
     const [[dept]] = await db.query(
-      "SELECT id_phong_ban FROM tb_phase_department_test WHERE id_phase = ? AND id_department = ?",
+      "SELECT id_phong_ban FROM tb_phase_department WHERE id_phase = ? AND id_department = ?",
       [idPhase, idDepartment]
     );
     if (!dept) return false;
@@ -135,7 +135,7 @@ const createAuthRepository = (pool, { testMode = false } = {}) => {
 
   // user: { id_user, ma_nv, user_type } (req.user)
   const belongsToDepartment = (user, idDepartment, idPhase) =>
-    testMode
+    htsMode
       ? belongsToDepartmentByUnit(user, idDepartment, idPhase)
       : exists(
       `SELECT 1 FROM tb_user_supervised us
@@ -145,7 +145,7 @@ const createAuthRepository = (pool, { testMode = false } = {}) => {
     );
 
   return {
-    testMode,
+    htsMode,
     findUnitFor,
     findRolesFor,
     findEmployee,

@@ -1,6 +1,6 @@
 // frontend/src/components/layout/Navbar.js
 import React from "react";
-import { Avatar, Dropdown, Tag, Tooltip } from "antd";
+import { Avatar, Dropdown } from "antd";
 import {
   BarsOutlined,
   BookOutlined,
@@ -11,11 +11,9 @@ import { useNavigate } from "react-router-dom";
 import logo from "../../assets/icon_vlh.jpg";
 import { clearSession } from "../../utils/session";
 import { GUIDE_URL } from "./Sidebar";
-import useAppInfo from "../../hooks/useAppInfo";
 
 const Navbar = ({ user, onToggleSidebar }) => {
   const navigate = useNavigate();
-  const { testMode } = useAppInfo();
 
   const handleLogout = () => {
     clearSession();
@@ -72,13 +70,6 @@ const Navbar = ({ user, onToggleSidebar }) => {
         >
           <BarsOutlined className="tw-text-2xl" />
         </button>
-        {testMode && (
-          <Tooltip title="Máy chủ đang dùng các bảng test, dữ liệu chấm điểm thật không hiển thị">
-            <Tag color="volcano" className="!tw-mr-auto !tw-ml-3">
-              CHẾ ĐỘ TEST
-            </Tag>
-          </Tooltip>
-        )}
         <Dropdown
           menu={{ items }}
           trigger={["hover", "click"]}

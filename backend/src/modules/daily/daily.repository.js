@@ -1,5 +1,5 @@
 // backend/src/modules/daily/daily.repository.js
-// Chỉ chứa SQL. Ghi vào các bảng tb_daily_*_test; các DB nhân sự CHỈ ĐỌC.
+// Chỉ chứa SQL. Ghi vào các bảng tb_daily_*; các DB nhân sự CHỈ ĐỌC.
 const { STILL_WORKING } = require("../auth/auth.repository");
 
 const HR = "sync_data_hi_time_sheet";
@@ -60,12 +60,25 @@ const createDailyRepository = (pool) => {
       )
     )[0].map((row) => row.ma_nv);
 
+  // Ngày nghỉ khai trên Tiện ích nội bộ (ngày lễ, ngày phép tập trung, ngày nghỉ bù), không gồm
+  // Chủ nhật: { name, is_holiday } hoặc undefined. is_holiday = 0: phép tập trung / nghỉ bù.
+  const findHoliday = async (date) =>
+    (
+      await db.query(
+        `SELECT TRIM(ten_ngay_nghi) AS name, COALESCE(ngay_nghi = ?, 0) AS is_holiday
+         FROM dang_ky_nghi_phep.leave_holidays
+         WHERE ? IN (ngay_nghi, ngay_phep_tap_trung, ngay_nghi_bu)
+         ORDER BY is_holiday DESC LIMIT 1`,
+        [date, date]
+      )
+    )[0][0];
+
   // ---- tiêu chí cá nhân ----
   const CRITERIA_SELECT = `
     SELECT c.*, cat.name_category,
-           (SELECT MAX(v.version_no) FROM tb_daily_criteria_version_test v
+           (SELECT MAX(v.version_no) FROM tb_daily_criteria_version v
             WHERE v.id_daily_criteria = c.id_daily_criteria) AS version_no
-    FROM tb_daily_criteria_test c
+    FROM tb_daily_criteria c
     LEFT JOIN tb_category cat ON cat.id_category = c.id_category
     WHERE c.deleted_at IS NULL`;
 
@@ -78,7 +91,7 @@ const createDailyRepository = (pool) => {
   const codenameTaken = async (codename, exceptId) =>
     (
       await db.query(
-        "SELECT 1 FROM tb_daily_criteria_test WHERE codename = ? AND id_daily_criteria <> ? LIMIT 1",
+        "SELECT 1 FROM tb_daily_criteria WHERE codename = ? AND id_daily_criteria <> ? LIMIT 1",
         [codename, exceptId]
       )
     )[0].length > 0;
@@ -91,7 +104,7 @@ const createDailyRepository = (pool) => {
   const insertCriterion = async (conn, c, actor) =>
     (
       await conn.query(
-        `INSERT INTO tb_daily_criteria_test
+        `INSERT INTO tb_daily_criteria
            (id_category, codename, name_criteria, description, phong_ban_ids, bo_phan_ids,
             created_by, updated_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -101,7 +114,7 @@ const createDailyRepository = (pool) => {
 
   const updateCriterion = (conn, id, c, actor) =>
     conn.query(
-      `UPDATE tb_daily_criteria_test
+      `UPDATE tb_daily_criteria
        SET id_category = ?, codename = ?, name_criteria = ?, description = ?,
            phong_ban_ids = ?, bo_phan_ids = ?, updated_by = ?
        WHERE id_daily_criteria = ?`,
@@ -111,14 +124,14 @@ const createDailyRepository = (pool) => {
   // Khoá tiêu chí để hai người lưu cùng lúc không trùng số phiên bản
   const lockCriterion = (conn, id) =>
     conn.query(
-      "SELECT id_daily_criteria FROM tb_daily_criteria_test WHERE id_daily_criteria = ? FOR UPDATE",
+      "SELECT id_daily_criteria FROM tb_daily_criteria WHERE id_daily_criteria = ? FOR UPDATE",
       [id]
     );
 
   const findLatestVersion = async (conn, id) =>
     (
       await conn.query(
-        `SELECT version_no, hash FROM tb_daily_criteria_version_test
+        `SELECT version_no, hash FROM tb_daily_criteria_version
          WHERE id_daily_criteria = ? ORDER BY version_no DESC LIMIT 1`,
         [id]
       )
@@ -126,7 +139,7 @@ const createDailyRepository = (pool) => {
 
   const insertVersion = (conn, id, versionNo, hash, snapshot, actor) =>
     conn.query(
-      `INSERT INTO tb_daily_criteria_version_test
+      `INSERT INTO tb_daily_criteria_version
          (id_daily_criteria, version_no, hash, data, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [id, versionNo, hash, JSON.stringify(snapshot), actor, actor]
@@ -137,7 +150,7 @@ const createDailyRepository = (pool) => {
       await db.query(
         `SELECT v.id_version, v.version_no, v.data, v.created_at, v.created_by,
                 COALESCE(nv.ten_nv, u.ten_nv) AS created_by_name
-         FROM tb_daily_criteria_version_test v
+         FROM tb_daily_criteria_version v
          LEFT JOIN tb_user u ON u.user_type = 'CT' AND CONCAT('CT-', u.ma_nv) = v.created_by
          LEFT JOIN ${HR}.sync_nhan_vien nv ON nv.ma_nv = v.created_by
          WHERE v.id_daily_criteria = ?
@@ -152,9 +165,9 @@ const createDailyRepository = (pool) => {
     (
       await db.query(
         `SELECT v.id_daily_criteria, v.version_no, v.data
-         FROM tb_daily_criteria_version_test v
+         FROM tb_daily_criteria_version v
          JOIN (SELECT id_daily_criteria, MAX(version_no) AS version_no
-               FROM tb_daily_criteria_version_test
+               FROM tb_daily_criteria_version
                WHERE created_at < DATE_ADD(?, INTERVAL 1 DAY)
                GROUP BY id_daily_criteria) latest USING (id_daily_criteria, version_no)`,
         [date]
@@ -163,7 +176,7 @@ const createDailyRepository = (pool) => {
 
   const setCriterionActive = (id, isActive, actor) =>
     db.query(
-      "UPDATE tb_daily_criteria_test SET is_active = ?, updated_by = ? WHERE id_daily_criteria = ?",
+      "UPDATE tb_daily_criteria SET is_active = ?, updated_by = ? WHERE id_daily_criteria = ?",
       [isActive ? 1 : 0, actor, id]
     );
 
@@ -215,23 +228,23 @@ const createDailyRepository = (pool) => {
       cancel: async (date, actor) => (await softDelete(db, date, actor))[0].affectedRows,
     };
   };
-  const categoryPoints = createRateStore("tb_daily_category_point_test", [
+  const categoryPoints = createRateStore("tb_daily_category_point", [
     "id_category", "deduct_points",
   ]);
-  const bonusBands = createRateStore("tb_daily_bonus_band_test", ["min_score", "amount"]);
+  const bonusBands = createRateStore("tb_daily_bonus_band", ["min_score", "amount"]);
 
   // ---- phiếu ----
   // Admin đã mở khoá SAU ngày chấm. Lần mở trong chính ngày chấm không tính: qua ngày là khoá lại.
   const unlockedLater = (sheet) => `EXISTS (
-    SELECT 1 FROM tb_daily_sheet_unlock_test k
+    SELECT 1 FROM tb_daily_sheet_unlock k
     WHERE k.id_sheet = ${sheet}.id_sheet
       AND k.created_at >= DATE_ADD(${sheet}.score_date, INTERVAL 1 DAY)) AS unlocked_later`;
 
   const SHEET_SELECT = `
     SELECT id_sheet, ${day("score_date")} AS score_date, id_bo_phan, id_phong_ban,
            ten_bo_phan, ten_phong_ban, criteria, bonus_bands, confirmed_at, confirmed_by,
-           ${unlockedLater("tb_daily_sheet_test")}
-    FROM tb_daily_sheet_test WHERE deleted_at IS NULL`;
+           ${unlockedLater("tb_daily_sheet")}
+    FROM tb_daily_sheet WHERE deleted_at IS NULL`;
 
   const findSheet = async (conn, date, idBoPhan) =>
     (
@@ -246,9 +259,9 @@ const createDailyRepository = (pool) => {
     (
       await db.query(
         `SELECT w.id_sheet, w.ma_nv, w.ten_nv, w.status, COUNT(v.id_violation) AS violations
-         FROM tb_daily_sheet_test s
-         JOIN tb_daily_sheet_worker_test w ON w.id_sheet = s.id_sheet
-         LEFT JOIN tb_daily_violation_test v
+         FROM tb_daily_sheet s
+         JOIN tb_daily_sheet_worker w ON w.id_sheet = s.id_sheet
+         LEFT JOIN tb_daily_violation v
            ON v.id_sheet = w.id_sheet AND v.ma_nv = w.ma_nv AND v.deleted_at IS NULL
          WHERE s.deleted_at IS NULL AND s.score_date = ?
          GROUP BY w.id_sheet, w.ma_nv, w.ten_nv, w.status`,
@@ -273,21 +286,21 @@ const createDailyRepository = (pool) => {
 
   const countPresent = (sheetIds) =>
     findBySheets(
-      `SELECT id_sheet, COUNT(*) AS present FROM tb_daily_sheet_worker_test
+      `SELECT id_sheet, COUNT(*) AS present FROM tb_daily_sheet_worker
        WHERE status = 'present' AND id_sheet IN (?) GROUP BY id_sheet`,
       sheetIds
     );
 
   const findWorkersOfSheets = (sheetIds) =>
     findBySheets(
-      `SELECT id_sheet, ma_nv, ten_nv, status, leave_label FROM tb_daily_sheet_worker_test
+      `SELECT id_sheet, ma_nv, ten_nv, status, leave_label FROM tb_daily_sheet_worker
        WHERE id_sheet IN (?)`,
       sheetIds
     );
 
   const findFailures = (sheetIds) =>
     findBySheets(
-      `SELECT id_sheet, ma_nv, id_daily_criteria FROM tb_daily_violation_test
+      `SELECT id_sheet, ma_nv, id_daily_criteria FROM tb_daily_violation
        WHERE deleted_at IS NULL AND id_sheet IN (?)`,
       sheetIds
     );
@@ -295,7 +308,7 @@ const createDailyRepository = (pool) => {
   // Hai người mở cùng lúc: người sau dùng lại phiếu của người trước
   const ensureSheet = async (conn, sheet, actor) => {
     const [result] = await conn.query(
-      `INSERT INTO tb_daily_sheet_test
+      `INSERT INTO tb_daily_sheet
          (score_date, id_bo_phan, id_phong_ban, ten_bo_phan, ten_phong_ban, criteria,
           bonus_bands, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -311,7 +324,7 @@ const createDailyRepository = (pool) => {
 
   const confirmSheet = (conn, idSheet, actor) =>
     conn.query(
-      `UPDATE tb_daily_sheet_test SET confirmed_at = NOW(), confirmed_by = ?, updated_by = ?
+      `UPDATE tb_daily_sheet SET confirmed_at = NOW(), confirmed_by = ?, updated_by = ?
        WHERE id_sheet = ?`,
       [actor, actor, idSheet]
     );
@@ -321,15 +334,15 @@ const createDailyRepository = (pool) => {
     inTransaction(async (conn) => {
       await lockSheet(conn, idSheet);
       const [log] = await conn.query(
-        `INSERT INTO tb_daily_sheet_unlock_test
+        `INSERT INTO tb_daily_sheet_unlock
            (id_sheet, confirmed_at, confirmed_by, created_by, updated_by)
-         SELECT id_sheet, confirmed_at, confirmed_by, ?, ? FROM tb_daily_sheet_test
+         SELECT id_sheet, confirmed_at, confirmed_by, ?, ? FROM tb_daily_sheet
          WHERE id_sheet = ? AND confirmed_at IS NOT NULL`,
         [actor, actor, idSheet]
       );
       if (!log.affectedRows) return false;
       await conn.query(
-        `UPDATE tb_daily_sheet_test SET confirmed_at = NULL, confirmed_by = NULL, updated_by = ?
+        `UPDATE tb_daily_sheet SET confirmed_at = NULL, confirmed_by = NULL, updated_by = ?
          WHERE id_sheet = ?`,
         [actor, idSheet]
       );
@@ -339,7 +352,7 @@ const createDailyRepository = (pool) => {
   // Mở khoá phiếu ngày cũ chưa xác nhận: chỉ ghi lại ai mở
   const logUnlock = (conn, idSheet, actor) =>
     conn.query(
-      "INSERT INTO tb_daily_sheet_unlock_test (id_sheet, created_by, updated_by) VALUES (?, ?, ?)",
+      "INSERT INTO tb_daily_sheet_unlock (id_sheet, created_by, updated_by) VALUES (?, ?, ?)",
       [idSheet, actor, actor]
     );
 
@@ -349,7 +362,7 @@ const createDailyRepository = (pool) => {
       await db.query(
         `SELECT k.created_at AS at, k.created_by AS \`by\`,
                 COALESCE(nv.ten_nv, u.ten_nv) AS by_name
-         FROM tb_daily_sheet_unlock_test k
+         FROM tb_daily_sheet_unlock k
          LEFT JOIN tb_user u ON u.user_type = 'CT' AND CONCAT('CT-', u.ma_nv) = k.created_by
          LEFT JOIN ${HR}.sync_nhan_vien nv ON nv.ma_nv = k.created_by
          WHERE k.id_sheet = ? ORDER BY k.id_unlock DESC LIMIT 1`,
@@ -359,22 +372,22 @@ const createDailyRepository = (pool) => {
 
   // Khoá phiếu để các thao tác ghi trên cùng một phiếu chạy lần lượt
   const lockSheet = (conn, idSheet) =>
-    conn.query("SELECT id_sheet FROM tb_daily_sheet_test WHERE id_sheet = ? FOR UPDATE", [idSheet]);
+    conn.query("SELECT id_sheet FROM tb_daily_sheet WHERE id_sheet = ? FOR UPDATE", [idSheet]);
 
   const findSheetWorkers = async (conn, idSheet) =>
     (
       await conn.query(
         `SELECT ma_nv, ten_nv, status, leave_label
-         FROM tb_daily_sheet_worker_test WHERE id_sheet = ? ORDER BY ma_nv`,
+         FROM tb_daily_sheet_worker WHERE id_sheet = ? ORDER BY ma_nv`,
         [idSheet]
       )
     )[0];
 
   const replaceSheetWorkers = async (conn, idSheet, workers, actor) => {
-    await conn.query("DELETE FROM tb_daily_sheet_worker_test WHERE id_sheet = ?", [idSheet]);
+    await conn.query("DELETE FROM tb_daily_sheet_worker WHERE id_sheet = ?", [idSheet]);
     if (!workers.length) return;
     await conn.query(
-      `INSERT INTO tb_daily_sheet_worker_test
+      `INSERT INTO tb_daily_sheet_worker
          (id_sheet, ma_nv, ten_nv, status, leave_label, created_by, updated_by)
        VALUES ?`,
       [
@@ -391,9 +404,9 @@ const createDailyRepository = (pool) => {
            v.remediated_by, v.created_at, ${day("s.score_date")} AS score_date, s.id_bo_phan,
            s.id_phong_ban, s.ten_bo_phan, s.ten_phong_ban, s.criteria, s.confirmed_at, w.ten_nv,
            ${unlockedLater("s")}
-    FROM tb_daily_violation_test v
-    JOIN tb_daily_sheet_test s ON s.id_sheet = v.id_sheet AND s.deleted_at IS NULL
-    LEFT JOIN tb_daily_sheet_worker_test w ON w.id_sheet = v.id_sheet AND w.ma_nv = v.ma_nv
+    FROM tb_daily_violation v
+    JOIN tb_daily_sheet s ON s.id_sheet = v.id_sheet AND s.deleted_at IS NULL
+    LEFT JOIN tb_daily_sheet_worker w ON w.id_sheet = v.id_sheet AND w.ma_nv = v.ma_nv
     WHERE v.deleted_at IS NULL`;
 
   const findSheetViolations = async (conn, idSheet) =>
@@ -414,7 +427,7 @@ const createDailyRepository = (pool) => {
   // Lỗi đã bỏ rồi chấm lại: dùng lại dòng cũ, bắt đầu như lỗi mới
   const saveViolation = async (conn, { idSheet, maNv, idCriteria, note }, actor) => {
     const [result] = await conn.query(
-      `INSERT INTO tb_daily_violation_test
+      `INSERT INTO tb_daily_violation
          (id_sheet, ma_nv, id_daily_criteria, note, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
@@ -431,18 +444,18 @@ const createDailyRepository = (pool) => {
   const deleteViolation = async (id, actor) =>
     inTransaction(async (conn) => {
       const [[sheet]] = await conn.query(
-        `SELECT s.confirmed_at FROM tb_daily_sheet_test s
-         JOIN tb_daily_violation_test v ON v.id_sheet = s.id_sheet
+        `SELECT s.confirmed_at FROM tb_daily_sheet s
+         JOIN tb_daily_violation v ON v.id_sheet = s.id_sheet
          WHERE v.id_violation = ? FOR UPDATE`,
         [id]
       );
       if (sheet.confirmed_at) return false;
       await conn.query(
-        "UPDATE tb_daily_image_test SET deleted_at = NOW(), deleted_by = ? WHERE id_violation = ? AND deleted_at IS NULL",
+        "UPDATE tb_daily_image SET deleted_at = NOW(), deleted_by = ? WHERE id_violation = ? AND deleted_at IS NULL",
         [actor, id]
       );
       await conn.query(
-        "UPDATE tb_daily_violation_test SET deleted_at = NOW(), deleted_by = ? WHERE id_violation = ?",
+        "UPDATE tb_daily_violation SET deleted_at = NOW(), deleted_by = ? WHERE id_violation = ?",
         [actor, id]
       );
       return true;
@@ -453,7 +466,7 @@ const createDailyRepository = (pool) => {
     if (!violationIds.length) return [];
     return (
       await db.query(
-        `SELECT id_image, id_violation, kind, file_id FROM tb_daily_image_test
+        `SELECT id_image, id_violation, kind, file_id FROM tb_daily_image
          WHERE deleted_at IS NULL AND id_violation IN (?) ORDER BY id_image`,
         [violationIds]
       )
@@ -463,7 +476,7 @@ const createDailyRepository = (pool) => {
   const findImage = async (id) =>
     (
       await db.query(
-        `SELECT id_image, id_violation, kind, file_id FROM tb_daily_image_test
+        `SELECT id_image, id_violation, kind, file_id FROM tb_daily_image
          WHERE deleted_at IS NULL AND id_image = ?`,
         [id]
       )
@@ -471,21 +484,21 @@ const createDailyRepository = (pool) => {
 
   const insertImages = (idViolation, kind, fileIds, actor) =>
     db.query(
-      "INSERT INTO tb_daily_image_test (id_violation, kind, file_id, created_by, updated_by) VALUES ?",
+      "INSERT INTO tb_daily_image (id_violation, kind, file_id, created_by, updated_by) VALUES ?",
       [fileIds.map((fileId) => [idViolation, kind, fileId, actor, actor])]
     );
 
   const deleteImage = (id, actor) =>
     db.query(
-      "UPDATE tb_daily_image_test SET deleted_at = NOW(), deleted_by = ? WHERE id_image = ?",
+      "UPDATE tb_daily_image SET deleted_at = NOW(), deleted_by = ? WHERE id_image = ?",
       [actor, id]
     );
 
   // Đã khắc phục = còn ít nhất một ảnh khắc phục
   const refreshRemediated = (idViolation, actor) =>
     db.query(
-      `UPDATE tb_daily_violation_test v
-       SET v.remediated_by = IF(EXISTS (SELECT 1 FROM tb_daily_image_test i
+      `UPDATE tb_daily_violation v
+       SET v.remediated_by = IF(EXISTS (SELECT 1 FROM tb_daily_image i
              WHERE i.id_violation = v.id_violation AND i.kind = 'after' AND i.deleted_at IS NULL), ?, NULL),
            v.remediated_at = IF(v.remediated_by IS NULL, NULL, COALESCE(v.remediated_at, NOW())),
            v.updated_by = ?
@@ -499,6 +512,7 @@ const createDailyRepository = (pool) => {
     findSourceIds,
     findWorkers,
     findQuit,
+    findHoliday,
     findCriteria,
     findCriterion,
     codenameTaken,

@@ -42,26 +42,17 @@ const toRoleName = (roleIds) => {
   return Object.keys(ROLE_IDS).find((name) => ROLE_IDS[name] === id);
 };
 
-// options.testMode: phạm vi khắc phục theo phòng ban/bộ phận Hi-TimeSheet = TỰ ĐỘNG (người
-// phụ trách trên Hi-TimeSheet) + PHÂN CÔNG TAY theo mã NV (tb_user_unit_test). Phân công tay
-// được cho bất kỳ nhân viên nào (chỉ ghi bảng test). Thêm tài khoản / đổi vai trò / thu hồi ghi
-// vào bảng quyền thật nên bị chặn khi đang test.
+// options.htsMode (cấu trúc mới): phạm vi khắc phục theo phòng ban/bộ phận Hi-TimeSheet = TỰ ĐỘNG
+// (người phụ trách trên Hi-TimeSheet) + PHÂN CÔNG TAY theo mã NV (tb_user_unit).
 const createPermissionsService = (repository, options = {}) => {
   const {
-    testMode = false,
+    htsMode = false,
     userUnits = null,
     loadUnits = null,
     criteriaRepository = null,
     dailyRepository = null,
   } = options;
   const personKey = (userType, maNv) => `${userType}-${maNv}`;
-  const assertNotTest = () => {
-    if (testMode) {
-      throw ApiError.conflict(
-        "Đang ở chế độ test: chỉ sửa được phạm vi khắc phục. Thêm người, đổi vai trò, thu hồi quyền hãy làm trên hệ thống chính thức."
-      );
-    }
-  };
   const listUsers = async () => {
     const [users, roles, categories, workshops] = await Promise.all([
       repository.findUsers(),
@@ -94,10 +85,10 @@ const createPermissionsService = (repository, options = {}) => {
         has_account: true,
       };
     });
-    return testMode ? withRemediators(base) : base;
+    return htsMode ? withRemediators(base) : base;
   };
 
-  // Chế độ test: gắn phạm vi khắc phục (tự động + phân công) và thêm người chỉ có phạm vi
+  // Cấu trúc mới: gắn phạm vi khắc phục (tự động + phân công) và thêm người chỉ có phạm vi
   // (người phụ trách trên Hi-TimeSheet, người được phân công) chưa có tài khoản KSNB
   const withRemediators = async (base) => {
     const [manualRows, autoRows, units] = await Promise.all([
@@ -161,12 +152,13 @@ const createPermissionsService = (repository, options = {}) => {
     );
 
     return [...rows.values()].map((row) => {
-      // Admin / Kiểm soát viên không kiêm Bộ phận khắc phục: không gắn phạm vi khắc phục
-      if (row.role === "admin" || row.role === "supervisor") {
-        return { ...row, unit: null, autoUnit: null };
-      }
       const auto = row.user_type === USER_TYPE.VLH ? autoByMa.get(row.ma_nv) : null;
       const autoUnit = auto ? userUnits.toAutoScope(auto) : null;
+      // Admin / Kiểm soát viên không kiêm Bộ phận khắc phục. autoUnit vẫn trả về để biết người
+      // này còn phạm vi nào nếu bị hạ vai trò hoặc thu hồi quyền.
+      if (row.role === "admin" || row.role === "supervisor") {
+        return { ...row, unit: null, has_manual_unit: false, autoUnit };
+      }
       const stored = manual.get(personKey(row.user_type, row.ma_nv));
       // Phân công tay chỉ hiện phần Hi-TimeSheet chưa có (bản lưu cũ có thể trùng)
       const unit = stored
@@ -195,11 +187,11 @@ const createPermissionsService = (repository, options = {}) => {
     return workers.map((worker) => worker.id_bo_phan);
   };
 
-  // Chế độ test: bộ phận đang có tiêu chí (bộ phận hoặc cá nhân) áp dụng nhưng chưa có người phụ
+  // Cấu trúc mới: bộ phận đang có tiêu chí (bộ phận hoặc cá nhân) áp dụng nhưng chưa có người phụ
   // trách còn làm việc.
   // → [{ id, name, boPhan: [tên] | null (cả phòng ban) }]
   const coverage = async () => {
-    if (!testMode) throw ApiError.notFound("Không có chức năng này.");
+    if (!htsMode) throw ApiError.notFound("Không có chức năng này.");
     const [units, criteria, allManual, allAuto, managers] = await Promise.all([
       loadUnits(),
       criteriaRepository.findAll(),
@@ -267,55 +259,27 @@ const createPermissionsService = (repository, options = {}) => {
       repository.findCategories(),
       repository.findWorkshops(),
     ]);
-    const result = { categories, workshops, testMode };
-    if (testMode) result.units = (await loadUnits()).companies;
+    const result = { categories, workshops, htsMode };
+    if (htsMode) result.units = (await loadUnits()).companies;
     return result;
   };
 
-  // Chế độ test: phân công khắc phục (tay) cho một nhân viên, không cần tài khoản KSNB.
-  // Người VLH phải đang làm việc trên Hi-TimeSheet; người CT phải có tài khoản CT.
-  const saveUnit = async (currentUser, rawType, maNv, body) => {
-    if (!testMode) throw ApiError.notFound("Không có chức năng này.");
-    const userType = toUserType(rawType);
-    if (!/^\d+$/.test(maNv) || maNv.length > MAX_MA_NV) {
-      throw ApiError.badRequest("Mã nhân viên không hợp lệ.");
-    }
-    if (userType === USER_TYPE.VLH) {
-      if (!(await repository.findActiveEmployee(maNv))) {
-        throw ApiError.badRequest("Không tìm thấy nhân viên đang hoạt động với mã này.");
-      }
-    } else if (!(await repository.findCtUsers([maNv])).length) {
-      throw ApiError.badRequest("Không tìm thấy tài khoản Công Tiến với mã này.");
-    }
-    const idUser = await repository.findUserIdByType(userType, maNv);
-    const roles = idUser === null ? [] : await repository.findUserRoleIds(idUser);
-    if (roles.some((id) => id === ROLE_IDS.admin || id === ROLE_IDS.supervisor)) {
-      throw ApiError.badRequest("Admin và Kiểm soát viên đã xem được mọi bộ phận, không cần phân công.");
-    }
-    const units = await loadUnits();
-    // Không lưu lại phần người này đã phụ trách trên Hi-TimeSheet
-    const auto =
-      userType === USER_TYPE.VLH ? await userUnits.findAllAuto(maNv) : [];
+  // Phần phân công tay cần lưu: phạm vi được chọn trừ phần người này đã phụ trách trên
+  // Hi-TimeSheet. Rỗng chỉ khi phần tự động đã đủ.
+  const buildUnit = async (userType, maNv, unit) => {
+    const [units, auto] = await Promise.all([
+      loadUnits(),
+      userType === USER_TYPE.VLH ? userUnits.findAllAuto(maNv) : [],
+    ]);
     const scope = subtractScope(
-      normalizeScope(body || {}, units.phongBan),
+      normalizeScope(unit || {}, units.phongBan),
       auto.length ? userUnits.toAutoScope(auto) : null,
       units.phongBan
     );
-    if (!scope.phong_ban_ids.length) {
-      throw ApiError.badRequest(
-        "Vui lòng chọn ít nhất một phòng ban / bộ phận ngoài phần đang phụ trách trên Hi-TimeSheet."
-      );
+    if (!scope.phong_ban_ids.length && !auto.length) {
+      throw ApiError.badRequest("Vui lòng chọn ít nhất một phòng ban / bộ phận.");
     }
-    await userUnits.saveManual(userType, maNv, scope, actorCode(currentUser));
     return scope;
-  };
-
-  // Chế độ test: bỏ phân công tay (phần tự động từ Hi-TimeSheet không bị ảnh hưởng)
-  const deleteUnit = async (rawType, maNv) => {
-    if (!testMode) throw ApiError.notFound("Không có chức năng này.");
-    if (!(await userUnits.deleteManual(toUserType(rawType), maNv))) {
-      throw ApiError.badRequest("Người này không có phân công nào để bỏ.");
-    }
   };
 
   const searchEmployees = async (keyword) => {
@@ -367,9 +331,8 @@ const createPermissionsService = (repository, options = {}) => {
   };
 
   const saveUser = async (currentUser, rawType, maNv, body) => {
-    assertNotTest();
     const userType = toUserType(rawType);
-    const { role, categoryIds, workshopIds } = body || {};
+    const { role, categoryIds, workshopIds, unit } = body || {};
     if (!Object.hasOwn(ROLE_IDS, role)) {
       throw ApiError.badRequest("Vui lòng chọn vai trò.");
     }
@@ -386,6 +349,7 @@ const createPermissionsService = (repository, options = {}) => {
 
     const { categories, workshops } = await getOptions();
     const access = { roleId: ROLE_IDS[role], categoryIds: [], workshopIds: [] };
+    let manualUnit = null;
     if (role === "admin") {
       // Các trang chấm điểm đọc hạng mục từ tb_user_supervisor kể cả với admin
       access.categoryIds = categories.map((category) => category.id);
@@ -395,6 +359,8 @@ const createPermissionsService = (repository, options = {}) => {
         categories,
         "Vui lòng chọn ít nhất một hạng mục."
       );
+    } else if (htsMode) {
+      manualUnit = await buildUnit(userType, maNv, unit);
     } else {
       access.workshopIds = pickIds(
         workshopIds,
@@ -402,16 +368,23 @@ const createPermissionsService = (repository, options = {}) => {
         "Vui lòng chọn ít nhất một xưởng/phòng."
       );
     }
-    await repository.saveAccess(account, access, actorCode(currentUser));
+    const actor = actorCode(currentUser);
+    // Ghi đè cả phân công tay: Admin / Kiểm soát viên thì bỏ, vì không kiêm Bộ phận khắc phục
+    const saveManualUnit = (conn) =>
+      manualUnit?.phong_ban_ids.length
+        ? userUnits.saveManual(userType, maNv, manualUnit, actor, conn)
+        : userUnits.deleteManual(userType, maNv, conn);
+    await repository.saveAccess(account, access, actor, htsMode ? saveManualUnit : undefined);
   };
 
   const revokeUser = async (currentUser, rawType, maNv) => {
-    assertNotTest();
     const userType = toUserType(rawType);
     if (isSelf(currentUser, userType, maNv)) {
       throw ApiError.badRequest("Bạn không thể tự thu hồi quyền của mình.");
     }
-    if (!(await repository.revokeAccess(userType, maNv))) {
+    // Người được phân công khắc phục có thể chưa có tài khoản KSNB: bỏ phân công cũng là thu hồi
+    const removeManualUnit = (conn) => userUnits.deleteManual(userType, maNv, conn);
+    if (!(await repository.revokeAccess(userType, maNv, htsMode ? removeManualUnit : undefined))) {
       throw ApiError.badRequest("Nhân viên này chưa được phân quyền.");
     }
   };
@@ -422,8 +395,6 @@ const createPermissionsService = (repository, options = {}) => {
     searchEmployees,
     saveUser,
     revokeUser,
-    saveUnit,
-    deleteUnit,
     coverage,
   };
 };

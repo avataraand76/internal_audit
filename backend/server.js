@@ -15,8 +15,6 @@ const util = require("util");
 const { JWT } = require("google-auth-library");
 const createAuth = require("./src/modules/auth");
 const createPermissionsRouter = require("./src/modules/permissions");
-const env = require("./src/config/env");
-const { applyDepartmentSource } = require("./src/database/departmentSource");
 const createCriteriaRouter = require("./src/modules/criteria");
 const createPhasesRouter = require("./src/modules/phases");
 const createReportsRouter = require("./src/modules/reports");
@@ -59,9 +57,9 @@ const pool = mysql.createPool({
   multipleStatements: true, // Cho phép nhiều câu lệnh SQL
 });
 
-// KSNB_DEPARTMENT_SOURCE=hts_test: dùng các bảng *_test, bộ phận theo Hi-TimeSheet.
-// Phải gọi trước mọi chỗ dùng pool.
-const { testMode } = applyDepartmentSource(pool, env.ksnb.departmentSource);
+// Luôn chạy cấu trúc mới. Các nhánh htsMode = false là code của web cũ, không còn chạy; dọn sau khi
+// web mới ổn định.
+const htsMode = true;
 
 // Log mỗi khi có connection mới
 // pool.on("connection", (connection) => {
@@ -83,7 +81,7 @@ process.on("SIGINT", () => {
 });
 
 // Đăng nhập bằng tài khoản Hi-TimeSheet
-const auth = createAuth(pool, { testMode });
+const auth = createAuth(pool, { htsMode });
 app.use(auth.router);
 
 // Mọi API khai báo bên dưới đều bắt buộc có token
@@ -91,11 +89,11 @@ app.use(auth.authenticate);
 app.param("userId", auth.requireOwnUserId);
 
 // Khai báo phân quyền: chỉ admin
-app.use("/permissions", auth.requireAdmin, createPermissionsRouter(pool, { testMode }));
+app.use("/permissions", auth.requireAdmin, createPermissionsRouter(pool, { htsMode }));
 
-// Frontend dựa vào đây để biết đang chạy bảng thật hay bảng test
+// Frontend dựa vào đây để biết đang chạy cấu trúc mới (Hi-TimeSheet) hay cấu trúc cũ
 app.get("/app-info", (req, res) =>
-  res.json({ success: true, message: "", data: { testMode } })
+  res.json({ success: true, message: "", data: { htsMode } })
 );
 
 // Đợt / bộ phận / tiêu chí mà request muốn ghi, dùng cho các chốt quyền.
@@ -118,20 +116,20 @@ const targetFromParams = ({ params }) => ({
   isRemediation: params.type !== "before",
 });
 
-if (testMode) {
-  // Giai đoạn 1: tiêu chí có phạm vi + phiên bản, chỉ trên bảng test
+if (htsMode) {
+  // Giai đoạn 1: tiêu chí có phạm vi + phiên bản, chỉ có ở cấu trúc mới
   app.use(
     "/v2/criteria",
     createCriteriaRouter(pool, { requireSupervisor: auth.requireSupervisor })
   );
 
-  // Sửa tiêu chí bằng các API cũ sẽ bỏ qua phiên bản -> chặn khi đang test
+  // Sửa tiêu chí bằng các API cũ sẽ bỏ qua phiên bản -> chặn
   const blockLegacyCriteriaWrites = (req, res, next) =>
     req.method === "GET"
       ? next()
       : res.status(409).json({
           success: false,
-          message: "Đang ở chế độ test: hãy sửa tiêu chí ở trang Cấu hình tiêu chí mới.",
+          message: "Hãy tải lại trang rồi sửa tiêu chí ở trang Cấu hình tiêu chí.",
           data: null,
         });
   app.use(["/criteria", "/criteria-config"], blockLegacyCriteriaWrites);
@@ -4737,24 +4735,17 @@ async function updateGoogleSheetDetails() {
   }
 }
 
-// Chế độ test KHÔNG đồng bộ Google Sheet: hai hàm này xoá rồi ghi lại sheet Power BI
-// thật, mà ở chế độ test chúng đọc các bảng *_test -> sẽ đè dữ liệu thật bằng dữ liệu test.
-if (testMode) {
-  console.warn("[KSNB TEST] Bỏ qua đồng bộ Google Sheet (Power BI) khi đang ở chế độ test.");
-} else {
-  // Thiết lập interval để chạy cập nhật mỗi 30 phút cho cả hai sheet
-  setInterval(
-    () => {
-      updateGoogleSheetData();
-      updateGoogleSheetDetails();
-    },
-    30 * 60 * 1000
-  );
-
-  // Chạy lần đầu khi khởi động server cho cả hai sheet
-  updateGoogleSheetData();
-  updateGoogleSheetDetails();
-}
+// TẠM TẮT đồng bộ Google Sheet (Power BI): hai hàm trên còn đọc cấu trúc bảng cũ, mà mỗi lần chạy
+// lại xoá rồi ghi đè sheet thật. Viết lại theo bản chốt của đợt rồi mới bỏ comment.
+// setInterval(
+//   () => {
+//     updateGoogleSheetData();
+//     updateGoogleSheetDetails();
+//   },
+//   30 * 60 * 1000
+// );
+// updateGoogleSheetData();
+// updateGoogleSheetDetails();
 //////////upload to gg sheet to power bi//////////
 
 const PORT = process.env.PORT;

@@ -1,8 +1,8 @@
 // frontend/src/pages/DailyScorePage.js
-// Chấm điểm cá nhân NLĐ hằng ngày (chỉ khi backend chạy bảng test).
+// Chấm điểm cá nhân NLĐ hằng ngày (chỉ có ở cấu trúc mới).
 // Trạng thái nằm trên URL (?tab=&date=&month=&bp=&nv=) để nút Back và tải lại trang giữ đúng chỗ.
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, DatePicker, Spin, Tabs, Tag } from "antd";
+import { Alert, DatePicker, Spin, Tabs } from "antd";
 import { useSearchParams } from "react-router-dom";
 import axios from "axios";
 import dayjs from "dayjs";
@@ -108,7 +108,7 @@ const DailyScorePage = () => {
       {/* min-h: ẩn ô ngày thì các thẻ bên dưới không bị xê dịch */}
       <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-3 tw-mb-1 tw-min-h-[32px]">
         <h2 className="tw-text-xl tw-font-bold tw-m-0">
-          Chấm điểm hằng ngày <Tag color="volcano">TEST</Tag>
+          Chấm điểm hằng ngày
         </h2>
         {tab === "score" && (
           <DatePicker

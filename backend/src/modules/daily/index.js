@@ -1,5 +1,5 @@
 // backend/src/modules/daily/index.js
-// Chấm điểm cá nhân NLĐ hằng ngày (BẢNG TEST, chỉ gắn khi KSNB_DEPARTMENT_SOURCE=hts_test).
+// Chấm điểm cá nhân NLĐ hằng ngày.
 // options: { requireSupervisor, findRolesFor } từ module auth;
 //          drive { upload(buffer, fileName) → fileId, remove(fileId) } từ server.js
 const express = require("express");

@@ -17,7 +17,7 @@ import useAppInfo from "../hooks/useAppInfo";
 
 function HomePage() {
   const navigate = useNavigate();
-  const { testMode } = useAppInfo();
+  const { htsMode } = useAppInfo();
   const [displayName, setDisplayName] = useState("");
   const [isSupervisor, setIsSupervisor] = useState(false);
   const [departmentsWithoutRemediation, setDepartmentsWithoutRemediation] =
@@ -406,7 +406,7 @@ function HomePage() {
       color: "#1677ff",
       background: "#e6f4ff",
     },
-    ...(testMode
+    ...(htsMode
       ? [
           {
             label: "Chấm điểm hằng ngày",

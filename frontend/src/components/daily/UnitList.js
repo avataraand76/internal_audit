@@ -13,7 +13,9 @@ const StatusTag = ({ confirmed }) => (
 const UnitList = ({ data, onSelect }) => {
   if (!data.units.length) {
     let text = "Ngày này không có bộ phận nào cần chấm";
-    if (data.is_today) {
+    if (data.day_off) {
+      text = data.day_off;
+    } else if (data.is_today) {
       text = data.has_criteria
         ? "Không có bộ phận nào bạn phụ trách đang được chấm hằng ngày"
         : "Chưa có tiêu chí cá nhân nào đang dùng. Admin hoặc kiểm soát viên thêm ở thẻ Tiêu chí cá nhân.";

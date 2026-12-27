@@ -1,7 +1,14 @@
 # KSNB: chuyển bộ phận / tiêu chí sang Hi-TimeSheet
 
-Đang chạy ở **chế độ test**: `KSNB_DEPARTMENT_SOURCE=hts_test` trong `backend/.env`.
-Bảng thật không bị sửa. Mọi dữ liệu mới nằm trong các bảng `*_test`.
+Backend luôn chạy cấu trúc mới theo Hi-TimeSheet. Ngày 27/12/2026 các bảng của cấu trúc mới được bỏ đuôi
+`_test` bằng `scripts/renameTables.js`. Các file migration, script và ghi chú bên dưới viết trước ngày đó nên vẫn
+dùng tên cũ: `tb_phase_test` nay là `tb_phase`, `tb_daily_sheet_test` nay là `tb_daily_sheet`...
+
+- `_old_tb_...` (7 bảng): bảng của web cũ trùng tên, backend không đọc tới.
+- `_backup_tb_...`: bản sao lưu bảng web cũ trước khi chuyển.
+
+**Không chạy lại** các script khởi tạo (`seedCriteriaScopeTest.js`, `assignSigpScopeTest.js`,
+`seedDailyCriteriaVersionTest.js`, `backfillDailyDeductTest.js`): chúng chỉ dùng một lần, viết cho tên bảng cũ.
 
 ## Thứ tự migration
 
@@ -24,10 +31,9 @@ Bảng thật không bị sửa. Mọi dữ liệu mới nằm trong các bảng
 | `2026_12_26_ksnb_daily_effective_from_test.sql` | Ngày áp dụng của điểm trừ và mức thưởng: thêm cột `effective_from` vào 2 bảng cấu hình trên |
 | `2026_12_26b_ksnb_daily_sheet_unlock_test.sql` | Lịch sử admin mở khoá phiếu đã xác nhận: bảng mới `tb_daily_sheet_unlock_test` |
 
-## Chế độ test làm gì
+## Cấu trúc mới làm gì
 
-- Đổi tên bảng ngay tại pool (`src/database/departmentSource.js`): tiêu chí, bộ phận, đợt, kết quả chấm,
-  tổng điểm, bộ phận tạm ngưng → bản `_test`.
+- Bộ phận (`tb_department`) là view đọc thẳng Hi-TimeSheet, không phải bảng.
 - Người phụ trách phòng ban / bộ phận trên Hi-TimeSheet (`phu_trach`) tự động có quyền khắc phục phần mình
   phụ trách và đăng nhập được dù chưa có tài khoản KSNB (mã tạm `1000000000 + mã NV`). Trang Phân quyền
   phân công thêm cho người khác theo mã NV và cảnh báo bộ phận có tiêu chí (bộ phận hoặc cá nhân) nhưng chưa có người còn làm.
@@ -45,49 +51,28 @@ Bảng thật không bị sửa. Mọi dữ liệu mới nằm trong các bảng
   thì điểm mới được ghi nhận và phiếu bị khoá với mọi người. Chỉ admin mở khoá được (có lưu lịch sử), mở rồi phải
   xác nhận lại. Ngày cũ vẫn hiện đủ bộ phận; phiếu ngày cũ khoá với mọi người, admin mở khoá
   thì admin và người phụ trách mới chấm bù và xác nhận được. NLĐ lấy theo
-  bảng chấm công của đúng ngày đó. Bảng điểm tháng chỉ tính phiếu đã xác nhận. Ảnh lưu cùng thư mục Drive thật.
-- **Không đồng bộ Google Sheet (Power BI)** và **không cho sửa vai trò / thêm / thu hồi người** trên trang
-  Phân quyền, vì hai việc này ghi ra dữ liệu thật.
+  bảng chấm công của đúng ngày đó. Ngày không làm việc thì không tạo phiếu: Chủ nhật và các ngày trong
+  `dang_ky_nghi_phep.leave_holidays` (ngày lễ, phép tập trung, nghỉ bù, Nhân sự tải lên ở Tiện ích nội bộ, chỉ
+  đọc). Bảng điểm tháng chỉ tính phiếu đã xác nhận. Ảnh lưu cùng thư mục Drive thật.
+- Trang Phân quyền: Admin và Kiểm soát viên ghi vào các bảng quyền chung (`tb_user`, `tb_role`,
+  `tb_user_supervisor`); phạm vi của Bộ phận khắc phục ghi vào `tb_user_unit`.
+- **Tạm tắt đồng bộ Google Sheet (Power BI)** ở cả hai cấu trúc.
 
-## Còn phải làm trước khi bỏ chế độ test
+## Còn phải làm
 
 1. **Đồng bộ Google Sheet / Power BI** (`updateGoogleSheetData`, `updateGoogleSheetDetails` trong
    `server.js`) vẫn đọc bảng cũ (`tb_department`, `tb_workshop`, `tb_criteria`...). Phải viết lại theo bản
    chốt theo đợt, nếu không sheet sẽ sai sau khi chuyển.
-2. **Tách "cấu trúc mới" khỏi "chế độ test"**: hiện một công tắc làm cả hai. Khi chạy chính thức cần cấu trúc
-   mới nhưng vẫn cho sửa vai trò, và trang Phân quyền phải ghi phạm vi khắc phục vào bảng mới khi thêm người.
+2. **Dọn code của web cũ**: các nhánh `htsMode = false` và API cũ trong `server.js` đã có module mới thay.
 3. **Thử những phần chưa thử**: tải ảnh thật lên Drive, camera điện thoại, xuất Excel tháng / năm, xuất PDF,
    chế độ SIGP (cần gán phạm vi cho 115 tiêu chí SIGP), thao tác khắc phục và lưu phạm vi trên giao diện.
 4. **Gán phạm vi còn thiếu**: 3 tiêu chí của "Phòng kế hoạch" (CT-PAT43, CT-PAT54, TTNV185) chưa có phạm vi;
    2 tiêu chí thử còn sót trong bảng thật (id 307, 308, trùng mã ATLĐ1); SIGP chưa có người khắc phục;
    các phòng ban chưa có người khắc phục (trang Phân quyền có cảnh báo).
 
-## Trình tự chuyển chính thức (khi các mục trên xong)
+## Đã chuyển chính thức ngày 27/12/2026
 
-**Quyết định (18/12/2026): chỉ chuyển vào ĐẦU MỘT THÁNG, trước đợt 1 của tháng đó.** Không tạo đợt
-theo cấu trúc mới giữa tháng đang có đợt cũ: lịch sử chép sang đổi mã bộ phận cũ sang mã Hi-TimeSheet
-theo liên kết cũ, mà nhiều liên kết trỏ sai (Chuyền 2 → CHUYỀN 10.2, Chuyền 5 → CHUYỀN 10.3,
-Chuyền 9 → KIỂM HÓA X1, Ngoài chuyền X1 → QUẢN LÝ XƯỞNG 1...), nên báo cáo một tháng trộn hai kiểu
-sẽ ghép nhầm điểm. Tháng chuyển đổi: biểu đồ so sánh với tháng trước có thể ghép nhầm các chuyền trên.
-
-1. Báo người dùng tạm ngưng chấm điểm, dừng backend production.
-2. Sao lưu DB `kiemsoatnoibo`.
-3. Lấy lại dữ liệu mới nhất từ bảng thật (lịch sử đã chép ngày 18/12/2026 sẽ thiếu những gì chấm sau đó):
-   - xoá TOÀN BỘ đợt trong bảng test (cả đợt chép từ lịch sử lẫn đợt tạo thử), rồi chạy lại `2026_12_18d`.
-     Đợt tạo thử có mã từ 100000 trở lên (`tb_phase_test` AUTO_INCREMENT = 100000, đặt ngày 18/12/2026) để
-     không trùng mã đợt thật; đợt thật vẫn đánh số tiếp từ 107. Không xoá tay riêng dòng trong
-     `tb_phase_test`: phần chốt của đợt sẽ thành dòng mồ côi và làm `2026_12_18d` lỗi trùng khoá.
-     ```sql
-     DELETE FROM tb_phase_department_criteria_test;
-     DELETE FROM tb_phase_department_test;
-     DELETE FROM tb_phase_criteria_test;
-     DELETE FROM tb_phase_details_test;
-     DELETE FROM tb_total_point_test;
-     DELETE FROM tb_inactive_department_test;
-     DELETE FROM tb_phase_test;
-     ALTER TABLE tb_phase_test AUTO_INCREMENT = 1; -- sau khi chạy lại 18d, MySQL tự đặt theo mã lớn nhất
-     ```
-   - so `tb_criteria` với `tb_criteria_test` (tiêu chí sửa trên hệ thống cũ sau 17/12 cần cập nhật tay);
-   - kiểm tra người khắc phục mới gán theo xưởng sau 18/12 (`2026_12_18c` không ghi đè người đã có).
-4. Triển khai backend + frontend mới, đặt công tắc, khởi động lại.
-5. Giữ nguyên các bảng cũ một thời gian để đối chiếu; không xoá ngay.
+Không tạo đợt theo cấu trúc mới trong tháng 12/2026: lịch sử chép sang đổi mã bộ phận cũ sang mã Hi-TimeSheet theo
+liên kết cũ, mà nhiều liên kết trỏ sai (Chuyền 2 → CHUYỀN 10.2, Chuyền 5 → CHUYỀN 10.3, Chuyền 9 → KIỂM HÓA X1,
+Ngoài chuyền X1 → QUẢN LÝ XƯỞNG 1...), nên báo cáo một tháng trộn hai kiểu sẽ ghép nhầm điểm. Biểu đồ so sánh tháng
+1/2027 với tháng 12/2026 có thể ghép nhầm các chuyền trên.

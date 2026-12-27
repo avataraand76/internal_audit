@@ -27,7 +27,6 @@ import {
 import axios from "axios";
 import API_URL from "../data/api";
 import PermissionModal from "../components/permissions/PermissionModal";
-import UnitScopeModal from "../components/permissions/UnitScopeModal";
 import ScopeSummary from "../components/criteriaV2/ScopeSummary";
 import { indexUnits } from "../components/criteriaV2/scope";
 import {
@@ -60,11 +59,9 @@ const PermissionsPage = () => {
   const [roleFilter, setRoleFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [modal, setModal] = useState({ open: false, editing: null });
-  // Chế độ test: phân công khắc phục (user = null: phân công cho nhân viên mới)
-  const [unitModal, setUnitModal] = useState({ open: false, user: null });
-  // Chế độ test: bộ phận có tiêu chí áp dụng nhưng chưa có người khắc phục
+  // Cấu trúc mới: bộ phận có tiêu chí áp dụng nhưng chưa có người khắc phục
   const [uncovered, setUncovered] = useState([]);
-  const testMode = Boolean(options.testMode);
+  const htsMode = Boolean(options.htsMode);
   const units = useMemo(
     () =>
       options.units
@@ -82,7 +79,7 @@ const PermissionsPage = () => {
       ]);
       setUsers(usersResponse.data.data);
       setOptions(optionsResponse.data.data);
-      if (optionsResponse.data.data.testMode) {
+      if (optionsResponse.data.data.htsMode) {
         const coverageResponse = await axios.get(
           `${API_URL}/permissions/coverage`
         );
@@ -116,7 +113,7 @@ const PermissionsPage = () => {
 
   // Xưởng/phòng chưa có ai đăng nhập được để tải ảnh khắc phục
   const uncoveredWorkshops = useMemo(() => {
-    if (testMode) {
+    if (htsMode) {
       return uncovered.map((item) => ({
         id: item.id,
         name: item.boPhan
@@ -130,12 +127,16 @@ const PermissionsPage = () => {
         .flatMap((user) => user.workshopIds)
     );
     return options.workshops.filter((workshop) => !covered.has(workshop.id));
-  }, [users, options, testMode, uncovered]);
+  }, [users, options, htsMode, uncovered]);
 
   const handleRevoke = (user) => {
     Modal.confirm({
       title: "Thu hồi quyền",
-      content: `${user.ma_nv} - ${user.ten_nv} sẽ không đăng nhập được KSNB nữa. Lịch sử chấm điểm vẫn được giữ.`,
+      content: `${user.ma_nv} - ${user.ten_nv} ${
+        user.autoUnit
+          ? "chỉ còn quyền khắc phục phần đang phụ trách trên Hi-TimeSheet."
+          : "sẽ không đăng nhập được KSNB nữa."
+      } Lịch sử chấm điểm vẫn được giữ.`,
       okText: "Thu hồi",
       cancelText: "Hủy",
       okButtonProps: { danger: true },
@@ -143,29 +144,6 @@ const PermissionsPage = () => {
         try {
           await axios.delete(`${API_URL}${userPath(user)}`);
           message.success("Đã thu hồi quyền");
-          await load();
-        } catch (error) {
-          message.error(apiErrorMessage(error));
-        }
-      },
-    });
-  };
-
-  const handleRemoveUnit = (user) => {
-    Modal.confirm({
-      title: "Bỏ phân công khắc phục",
-      content: `${user.ma_nv} - ${user.ten_nv} sẽ không còn phạm vi được phân công.${
-        user.autoUnit ? " Phần đang phụ trách trên Hi-TimeSheet vẫn giữ." : ""
-      }`,
-      okText: "Bỏ phân công",
-      cancelText: "Hủy",
-      okButtonProps: { danger: true },
-      onOk: async () => {
-        try {
-          await axios.delete(
-            `${API_URL}/permissions/units/${user.user_type}/${encodeURIComponent(user.ma_nv)}`
-          );
-          message.success("Đã bỏ phân công khắc phục");
           await load();
         } catch (error) {
           message.error(apiErrorMessage(error));
@@ -190,7 +168,7 @@ const PermissionsPage = () => {
 
   const renderScope = (user) => {
     if (user.role === "admin") return "Toàn bộ";
-    if (testMode && user.role === "supervised" && units) {
+    if (htsMode && user.role === "supervised" && units) {
       if (!user.autoUnit && !user.unit) {
         return <span className="text-danger">Chưa có phạm vi</span>;
       }
@@ -263,39 +241,11 @@ const PermissionsPage = () => {
 
   const renderActions = (user) => {
     const isSelf = isSameUser(user, currentUser);
-    if (testMode) {
-      const canEditUnit = user.role === "supervised" && user.is_working;
-      return (
-        <Space>
-          <Tooltip
-            title={
-              canEditUnit
-                ? "Phân công khắc phục"
-                : user.is_working
-                  ? "Admin và Kiểm soát viên đã xem được mọi bộ phận"
-                  : "Nhân viên đã nghỉ việc"
-            }
-          >
-            <Button
-              icon={<EditOutlined />}
-              aria-label={`Phân công khắc phục ${user.ten_nv}`}
-              disabled={!canEditUnit}
-              onClick={() => setUnitModal({ open: true, user })}
-            />
-          </Tooltip>
-          {(user.unit || user.has_manual_unit) && (
-            <Tooltip title="Bỏ phân công (giữ phần tự động từ Hi-TimeSheet)">
-              <Button
-                danger
-                icon={<DeleteOutlined />}
-                aria-label={`Bỏ phân công ${user.ten_nv}`}
-                onClick={() => handleRemoveUnit(user)}
-              />
-            </Tooltip>
-          )}
-        </Space>
-      );
-    }
+    // Chỉ có phần tự động: không có gì để thu hồi ở KSNB
+    const onlyAuto = user.has_account === false && !user.has_manual_unit;
+    let revokeHint = "Thu hồi quyền";
+    if (isSelf) revokeHint = "Không thể tự thu hồi quyền của mình";
+    else if (onlyAuto) revokeHint = "Quyền lấy từ người phụ trách trên Hi-TimeSheet, đổi ở Hi-TimeSheet";
     return (
       <Space>
         <Tooltip title={user.is_working ? "Sửa" : "Nhân viên đã nghỉ việc"}>
@@ -306,16 +256,12 @@ const PermissionsPage = () => {
             onClick={() => setModal({ open: true, editing: user })}
           />
         </Tooltip>
-        <Tooltip
-          title={
-            isSelf ? "Không thể tự thu hồi quyền của mình" : "Thu hồi quyền"
-          }
-        >
+        <Tooltip title={revokeHint}>
           <Button
             danger
             icon={<DeleteOutlined />}
             aria-label={`Thu hồi quyền ${user.ten_nv}`}
-            disabled={isSelf}
+            disabled={isSelf || onlyAuto}
             onClick={() => handleRevoke(user)}
           />
         </Tooltip>
@@ -409,32 +355,22 @@ const PermissionsPage = () => {
               })),
             ]}
           />
-          {testMode ? (
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => setUnitModal({ open: true, user: null })}
-            >
-              Phân công khắc phục
-            </Button>
-          ) : (
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => setModal({ open: true, editing: null })}
-            >
-              Thêm phân quyền
-            </Button>
-          )}
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setModal({ open: true, editing: null })}
+          >
+            Thêm phân quyền
+          </Button>
         </div>
       </div>
 
-      {testMode && (
+      {htsMode && (
         <Alert
           type="info"
           showIcon
           className="tw-mb-4"
-          message="Chế độ test: người phụ trách phòng ban / bộ phận trên Hi-TimeSheet tự động được quyền khắc phục phần mình phụ trách. Có thể phân công thêm cho người khác. Thêm tài khoản, đổi vai trò, thu hồi quyền làm trên hệ thống chính thức."
+          message="Người phụ trách phòng ban / bộ phận trên Hi-TimeSheet tự động có quyền khắc phục phần mình phụ trách, không cần thêm ở đây."
         />
       )}
 
@@ -491,22 +427,12 @@ const PermissionsPage = () => {
         />
       )}
 
-      <UnitScopeModal
-        open={unitModal.open}
-        user={unitModal.user}
-        users={users}
-        units={units}
-        onClose={() => setUnitModal({ open: false, user: null })}
-        onSaved={() => {
-          setUnitModal({ open: false, user: null });
-          load();
-        }}
-      />
       <PermissionModal
         open={modal.open}
         editing={modal.editing}
         users={users}
         options={options}
+        units={units}
         currentUser={currentUser}
         onClose={() => setModal((prev) => ({ ...prev, open: false }))}
         onSaved={() => {

@@ -13,18 +13,18 @@ import CriteriaV2Page from "./pages/CriteriaV2Page.js";
 import DailyScorePage from "./pages/DailyScorePage.js";
 import useAppInfo from "./hooks/useAppInfo.js";
 
-// Chế độ test dùng trang tiêu chí mới (phạm vi Hi-TimeSheet + phiên bản)
+// Cấu trúc mới dùng trang tiêu chí mới (phạm vi Hi-TimeSheet + phiên bản)
 const CriteriaConfigRoute = () => {
-  const { loading, testMode } = useAppInfo();
+  const { loading, htsMode } = useAppInfo();
   if (loading) return null;
-  return testMode ? <CriteriaV2Page /> : <CriteriaConfigPage />;
+  return htsMode ? <CriteriaV2Page /> : <CriteriaConfigPage />;
 };
 
-// Chấm điểm hằng ngày hiện chỉ có trên bảng test
+// Chấm điểm hằng ngày chỉ có ở cấu trúc mới
 const DailyScoreRoute = () => {
-  const { loading, testMode } = useAppInfo();
+  const { loading, htsMode } = useAppInfo();
   if (loading) return null;
-  return testMode ? <DailyScorePage /> : <Navigate to="/" replace />;
+  return htsMode ? <DailyScorePage /> : <Navigate to="/" replace />;
 };
 
 const AppRoutes = () => {

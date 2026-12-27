@@ -3,6 +3,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { Button, Input, Modal, Radio, Select, Spin, message } from "antd";
 import axios from "axios";
 import API_URL from "../../data/api";
+import ScopeTree from "../criteriaV2/ScopeTree";
+import ScopeSummary from "../criteriaV2/ScopeSummary";
+import { pruneScope } from "../criteriaV2/scope";
 import {
   ROLES,
   USER_TYPES,
@@ -14,14 +17,15 @@ import {
 const SEARCH_DELAY = 300;
 const MIN_PASSWORD = 6;
 const EMPTY_CT = { ma_nv: "", ten_nv: "", password: "" };
+const EMPTY_UNIT = { phong_ban_ids: [], bo_phan_ids: [] };
 
-export const employeeText = (employee) =>
+const employeeText = (employee) =>
   [employee.ma_nv, employee.ten_nv, employee.ten_bo_phan]
     .filter(Boolean)
     .join(" - ");
 
 // Ô chọn nhân viên, tìm trực tiếp trong dữ liệu Hi-TimeSheet
-export const EmployeeSelect = ({ value, onChange }) => {
+const EmployeeSelect = ({ value, onChange }) => {
   const [employees, setEmployees] = useState([]);
   const [keyword, setKeyword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -171,12 +175,45 @@ const CongTienFields = ({ value, onChange, isEditing, passwordOptional }) => {
   );
 };
 
-// editing = null: thêm mới; ngược lại là dòng đang sửa
+// Phạm vi khắc phục theo phòng ban / bộ phận Hi-TimeSheet: phần tự động (người phụ trách trên
+// Hi-TimeSheet) chỉ hiển thị, phần phân công thêm thì chọn trên cây.
+const UnitFields = ({ units, autoUnit, value, onChange }) => (
+  <div className="tw-flex tw-flex-col tw-gap-2">
+    {autoUnit && (
+      <div>
+        <div className="tw-text-sm tw-text-gray-500 tw-mb-1">
+          Đang phụ trách trên Hi-TimeSheet (tự động):
+        </div>
+        <ScopeSummary scope={autoUnit} index={units.index} max={10} />
+      </div>
+    )}
+    <div>
+      {autoUnit ? (
+        "Phân công thêm"
+      ) : (
+        <>
+          Phòng ban / bộ phận phụ trách <span className="text-danger">*</span>
+        </>
+      )}
+    </div>
+    <ScopeTree
+      companies={units.companies}
+      index={units.index}
+      value={value}
+      onChange={onChange}
+      locked={autoUnit}
+    />
+  </div>
+);
+
+// editing = null: thêm mới; ngược lại là dòng đang sửa.
+// units: cây phòng ban / bộ phận Hi-TimeSheet; null (cấu trúc cũ) thì chọn theo xưởng/phòng.
 const PermissionModal = ({
   open,
   editing,
   users,
   options,
+  units,
   currentUser,
   onClose,
   onSaved,
@@ -187,14 +224,22 @@ const PermissionModal = ({
   const [role, setRole] = useState("supervised");
   const [categoryIds, setCategoryIds] = useState([]);
   const [workshopIds, setWorkshopIds] = useState([]);
+  const [unit, setUnit] = useState(EMPTY_UNIT);
   const [saving, setSaving] = useState(false);
   const usersRef = useRef(users);
   usersRef.current = users;
+  const unitsRef = useRef(units);
+  unitsRef.current = units;
 
   const fillAccess = (user) => {
     setRole(user?.role || "supervised");
     setCategoryIds(user?.categoryIds || []);
     setWorkshopIds(user?.workshopIds || []);
+    setUnit(
+      user?.unit && unitsRef.current
+        ? pruneScope(user.unit, unitsRef.current.index)
+        : EMPTY_UNIT
+    );
   };
 
   useEffect(() => {
@@ -240,16 +285,21 @@ const PermissionModal = ({
         (ctAccount.password
           ? ctAccount.password.length >= MIN_PASSWORD
           : isEditingCt);
+  const byUnit = role === "supervised" && Boolean(units);
+  const autoUnit = userType === "VLH" ? employee?.autoUnit : null;
+  const hasRemediationScope = byUnit
+    ? unit.phong_ban_ids.length > 0 || Boolean(autoUnit)
+    : workshopIds.length > 0;
   const isValid =
     isAccountValid &&
     (role === "admin" ||
       (role === "supervisor" && categoryIds.length > 0) ||
-      (role === "supervised" && workshopIds.length > 0));
+      (role === "supervised" && hasRemediationScope));
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      const body = { role, categoryIds, workshopIds };
+      const body = { role, categoryIds, workshopIds, unit };
       if (userType === "CT") {
         body.ten_nv = ctAccount.ten_nv.trim();
         if (ctAccount.password) body.password = ctAccount.password;
@@ -270,7 +320,7 @@ const PermissionModal = ({
       title={editing ? "Sửa phân quyền" : "Thêm phân quyền"}
       okText="Lưu"
       cancelText="Hủy"
-      width={560}
+      width={byUnit ? 680 : 560}
       destroyOnClose
       confirmLoading={saving}
       okButtonProps={{ disabled: !isValid }}
@@ -363,7 +413,15 @@ const PermissionModal = ({
             onChange={setCategoryIds}
           />
         )}
-        {role === "supervised" && (
+        {byUnit && (
+          <UnitFields
+            units={units}
+            autoUnit={autoUnit}
+            value={unit}
+            onChange={setUnit}
+          />
+        )}
+        {role === "supervised" && !byUnit && (
           <ScopeSelect
             id="permission-workshops"
             label="Xưởng/phòng phụ trách"

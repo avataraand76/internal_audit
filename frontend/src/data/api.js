@@ -1,20 +1,13 @@
 // frontend/src/data/api.js
-//////local host//////
-let API_URL = "";
+// Địa chỉ backend lấy từ REACT_APP_API_URL trong file frontend/.env, không sửa ở đây.
+// Create React App chỉ đọc biến bắt đầu bằng REACT_APP_, và chỉ đọc lúc start / build:
+// đổi .env xong phải chạy lại lệnh.
+const API_URL = (process.env.REACT_APP_API_URL || "")
+  .trim()
+  .replace(/\/+$/, "");
 
-if (window.location.hostname === "localhost") {
-  API_URL = "http://localhost:8081"; // localhost
-} else if (window.location.hostname === "192.168.1.149") {
-  API_URL = "http://192.168.1.149:8081"; // for mobile test
+if (!API_URL) {
+  console.error("Thiếu REACT_APP_API_URL trong file frontend/.env");
 }
-//////local host//////
-
-//////VLH//////
-// let API_URL = "https://sveffmachine.vietlonghung.com.vn/api/ksnb";
-//////VLH//////
-
-//////CT//////
-// let API_URL = "https://serverksnb.congtien.com.vn";
-//////CT//////
 
 export default API_URL;

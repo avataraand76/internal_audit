@@ -1,8 +1,8 @@
 // frontend/src/pages/CriteriaV2Page.js
-// Cấu hình tiêu chí - giai đoạn 1 (chỉ khi backend chạy bảng test).
+// Cấu hình tiêu chí - giai đoạn 1 (chỉ có ở cấu trúc mới).
 // Tiêu chí áp dụng theo phòng ban / bộ phận Hi-TimeSheet, mỗi lần sửa lưu một phiên bản.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Modal, Tag, message } from "antd";
+import { Button, Modal, message } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import axios from "axios";
 import API_URL from "../data/api";
@@ -84,7 +84,7 @@ const CriteriaV2Page = () => {
       <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-3 tw-mb-4">
         <div>
           <h2 className="tw-text-xl tw-font-bold tw-m-0">
-            Cấu hình tiêu chí <Tag color="volcano">TEST</Tag>
+            Cấu hình tiêu chí
           </h2>
           <div className="tw-text-gray-500">
             Áp dụng theo phòng ban / bộ phận Hi-TimeSheet. Mỗi lần sửa lưu một phiên bản.

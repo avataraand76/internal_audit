@@ -16,14 +16,14 @@ import useAppInfo from "../../hooks/useAppInfo";
 export const GUIDE_URL =
   "https://drive.google.com/drive/folders/1x0alWVPg_Iapu9nZF0Q42SA-GhM8Ppw7";
 
-const getMenuItems = ({ isSupervisor, isSupervised, isAdmin }, testMode) => [
+const getMenuItems = ({ isSupervisor, isSupervised, isAdmin }, htsMode) => [
   { key: "/", label: "Trang chủ", icon: <HomeOutlined /> },
   (isSupervisor || isSupervised) && {
     key: "/create-phase",
     label: isSupervisor ? "Quản lý đợt chấm điểm" : "Xem đợt chấm điểm",
     icon: <FileDoneOutlined />,
   },
-  testMode && {
+  htsMode && {
     key: "/daily-score",
     label: "Chấm điểm hằng ngày",
     icon: <CalendarOutlined />,
@@ -65,7 +65,7 @@ const getSelectedKey = (pathname) => {
 const Sidebar = ({ roles, onNavigate }) => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { testMode } = useAppInfo();
+  const { htsMode } = useAppInfo();
 
   return (
     <div className="tw-flex tw-flex-col tw-h-full">
@@ -77,7 +77,7 @@ const Sidebar = ({ roles, onNavigate }) => {
           className="tw-border-r-0 custom-menu"
           style={{ background: "transparent", color: "#ffffff" }}
           selectedKeys={[getSelectedKey(pathname)]}
-          items={getMenuItems(roles, testMode).filter(Boolean)}
+          items={getMenuItems(roles, htsMode).filter(Boolean)}
           onClick={({ key }) => {
             if (key !== "guide") navigate(key);
             onNavigate();

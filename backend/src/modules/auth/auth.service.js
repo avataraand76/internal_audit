@@ -15,7 +15,7 @@ const WRONG_CREDENTIALS = "Mã nhân viên hoặc mật khẩu không đúng.";
 const NO_ACCESS =
   "Tài khoản của bạn chưa được cấp quyền sử dụng trang Kiểm soát nội bộ.";
 
-// Người phụ trách lấy từ Hi-TimeSheet (chế độ test) có thể chưa có dòng trong tb_user:
+// Người phụ trách lấy từ Hi-TimeSheet (cấu trúc mới) có thể chưa có dòng trong tb_user:
 // dùng mã tạm (không trùng id thật) để token và các API theo id_user vẫn chạy.
 const VIRTUAL_ID_BASE = 1000000000;
 const virtualUserId = (maNv) => VIRTUAL_ID_BASE + Number(maNv);
@@ -25,7 +25,7 @@ const matches = async (password, hash) =>
 
 const createAuthService = (repository) => {
   // Thu hồi quyền chỉ xoá vai trò, dòng tb_user vẫn còn để giữ lịch sử.
-  // Chế độ test: người có phạm vi khắc phục (tự động / phân công) được vào dù chưa có vai trò.
+  // Cấu trúc mới: người có phạm vi khắc phục (tự động / phân công) được vào dù chưa có vai trò.
   const assertHasRoles = async (user) => {
     const roles = user.id_user ? await repository.findRoles(user.id_user) : [];
     if (roles.length) return;

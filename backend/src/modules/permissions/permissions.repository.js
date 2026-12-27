@@ -113,11 +113,6 @@ const createPermissionsRepository = (pool) => {
     return rows[0] || null;
   };
 
-  const findUserRoleIds = async (idUser) =>
-    (await db.query("SELECT id_permission FROM tb_role WHERE id_user = ?", [idUser]))[0].map(
-      (row) => row.id_permission
-    );
-
   const findUserId = async (conn, userType, maNv) => {
     const [rows] = await conn.query(
       `SELECT u.id_user FROM tb_user u
@@ -160,7 +155,8 @@ const createPermissionsRepository = (pool) => {
   // Ghi đè toàn bộ quyền của một người; chưa có tài khoản KSNB thì tạo mới.
   // account: { user_type, ma_nv, ten_nv, passwordHash } - passwordHash chỉ có với CT,
   // null nghĩa là giữ mật khẩu cũ. actor: mã người thao tác (created_by/updated_by).
-  const saveAccess = (account, { roleId, categoryIds, workshopIds }, actor) =>
+  // alsoSave(conn): việc ghi thêm trong cùng transaction.
+  const saveAccess = (account, { roleId, categoryIds, workshopIds }, actor, alsoSave) =>
     inTransaction(async (conn) => {
       let idUser = await findUserId(conn, account.user_type, account.ma_nv);
       if (idUser === null) {
@@ -207,13 +203,16 @@ const createPermissionsRepository = (pool) => {
           [workshopIds.map((id) => [id, idUser, actor, actor])]
         );
       }
+      await alsoSave?.(conn);
     });
 
-  // Giữ lại dòng tb_user vì lịch sử chấm điểm còn tham chiếu tới
-  const revokeAccess = (userType, maNv) =>
+  // Giữ lại dòng tb_user vì lịch sử chấm điểm còn tham chiếu tới. alsoRemove(conn): xoá thêm
+  // trong cùng transaction, trả về true nếu có gì để xoá. → false nếu không có quyền nào.
+  const revokeAccess = (userType, maNv, alsoRemove) =>
     inTransaction(async (conn) => {
+      const removed = Boolean(await alsoRemove?.(conn));
       const idUser = await findUserId(conn, userType, maNv);
-      if (idUser === null) return false;
+      if (idUser === null) return removed;
       await clearAccess(conn, idUser);
       return true;
     });
@@ -231,8 +230,6 @@ const createPermissionsRepository = (pool) => {
     findManagerKeys,
     findCtUsers,
     ctUserExists,
-    findUserIdByType: (userType, maNv) => findUserId(db, userType, maNv),
-    findUserRoleIds,
     saveAccess,
     revokeAccess,
   };

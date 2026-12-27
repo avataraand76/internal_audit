@@ -1,6 +1,6 @@
 // backend/src/modules/reports/index.js
-// GIAI ĐOẠN 3 (chỉ BẢNG TEST): báo cáo đọc bản chốt theo đợt. server.js gắn router này
-// TRƯỚC các API cũ khi KSNB_DEPARTMENT_SOURCE=hts_test; trả đúng định dạng API cũ để
+// GIAI ĐOẠN 3 (cấu trúc mới): báo cáo đọc bản chốt theo đợt. server.js gắn router này
+// TRƯỚC các API cũ; trả đúng định dạng API cũ để
 // trang Báo cáo, biểu đồ, Excel, PDF dùng nguyên.
 const express = require("express");
 const ApiError = require("../../utils/ApiError");

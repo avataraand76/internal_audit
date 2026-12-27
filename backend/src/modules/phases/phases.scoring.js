@@ -1,6 +1,6 @@
 // backend/src/modules/phases/phases.scoring.js
 // Tính điểm một bộ phận trong một đợt. Giữ nguyên luật của GET /total-point cũ, chỉ đổi
-// nguồn: tiêu chí ĐÃ CHỐT của đợt (tb_phase_department_criteria_test + tb_phase_criteria_test)
+// nguồn: tiêu chí ĐÃ CHỐT của đợt (tb_phase_department_criteria + tb_phase_criteria)
 // thay cho tiêu chí đang áp dụng hôm nay.
 //
 // applicable: tiêu chí áp dụng cho bộ phận trong đợt [{ id_criteria, id_category,

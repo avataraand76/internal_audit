@@ -1,6 +1,6 @@
 // frontend/src/hooks/useAppInfo.js
-// Thông tin máy chủ (GET /app-info), hiện có testMode: true khi backend đang chạy
-// các bảng *_test (KSNB_DEPARTMENT_SOURCE=hts_test). Gọi một lần, dùng chung.
+// Thông tin máy chủ (GET /app-info): htsMode = true khi backend chạy cấu trúc mới theo
+// Hi-TimeSheet. Gọi một lần, dùng chung.
 import { useEffect, useState } from "react";
 import axios from "axios";
 import API_URL from "../data/api";
@@ -13,18 +13,18 @@ const loadAppInfo = () => {
     pending = axios
       .get(`${API_URL}/app-info`)
       .then((response) => {
-        cached = response.data?.data || { testMode: false };
+        cached = response.data?.data || { htsMode: false };
         return cached;
       })
       .catch(() => {
         pending = null; // thử lại lần sau
-        return { testMode: false };
+        return { htsMode: false };
       });
   }
   return pending;
 };
 
-// → { loading, testMode }
+// → { loading, htsMode }
 const useAppInfo = () => {
   const [info, setInfo] = useState(cached);
 
@@ -37,7 +37,7 @@ const useAppInfo = () => {
     };
   }, []);
 
-  return { loading: !info, testMode: Boolean(info?.testMode) };
+  return { loading: !info, htsMode: Boolean(info?.htsMode) };
 };
 
 export default useAppInfo;

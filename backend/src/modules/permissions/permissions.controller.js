@@ -27,19 +27,6 @@ const createPermissionsController = (service) => ({
     ok(res, null, "Đã lưu phân quyền");
   }),
 
-  saveUnit: handleErrors(async (req, res) => {
-    ok(
-      res,
-      await service.saveUnit(req.user, req.params.userType, req.params.maNv, req.body),
-      "Đã lưu phạm vi khắc phục"
-    );
-  }),
-
-  deleteUnit: handleErrors(async (req, res) => {
-    await service.deleteUnit(req.params.userType, req.params.maNv);
-    ok(res, null, "Đã bỏ phân công khắc phục");
-  }),
-
   coverage: handleErrors(async (req, res) => {
     ok(res, await service.coverage());
   }),

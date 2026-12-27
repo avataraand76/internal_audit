@@ -7,11 +7,6 @@ const required = (name) => {
 };
 
 module.exports = {
-  ksnb: {
-    // "hts_test": dùng các bảng *_test với bộ phận lấy theo Hi-TimeSheet
-    // (xem migrations/2026_12_17b_ksnb_hts_department_test.sql). Trống = bảng thật.
-    departmentSource: process.env.KSNB_DEPARTMENT_SOURCE?.trim() || "",
-  },
   // SQL Server Hi-TimeSheet, CHỈ ĐỌC: giờ vào và mã nghỉ cho chấm điểm hằng ngày
   hiTimeSheet: {
     servers: (process.env.MSSQL_SERVER || "")

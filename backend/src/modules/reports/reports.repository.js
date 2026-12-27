@@ -1,7 +1,7 @@
 // backend/src/modules/reports/reports.repository.js
 // Chỉ chứa SQL. GIAI ĐOẠN 3 (BẢNG TEST): báo cáo đọc bản chốt theo đợt
-// (tb_phase_department_test, tb_phase_criteria_test, tb_phase_department_criteria_test)
-// và kết quả chấm tb_phase_details_test. Không đọc bảng tiêu chí / bộ phận hiện tại,
+// (tb_phase_department, tb_phase_criteria, tb_phase_department_criteria)
+// và kết quả chấm tb_phase_details. Không đọc bảng tiêu chí / bộ phận hiện tại,
 // nên sửa tiêu chí hay Hi-TimeSheet đổi tên không làm đổi báo cáo các đợt cũ.
 
 const createReportsRepository = (pool) => {
@@ -10,7 +10,7 @@ const createReportsRepository = (pool) => {
   const findPhasesInMonth = async (month, year) =>
     (
       await db.query(
-        `SELECT id_phase, name_phase FROM tb_phase_test
+        `SELECT id_phase, name_phase FROM tb_phase
          WHERE MONTH(date_recorded) = ? AND YEAR(date_recorded) = ?
          ORDER BY date_recorded ASC, id_phase ASC`,
         [month, year]
@@ -22,7 +22,7 @@ const createReportsRepository = (pool) => {
       await db.query(
         `SELECT id_phase, id_department, id_phong_ban, name_department, name_phong_ban,
                 name_company, is_inactive
-         FROM tb_phase_department_test WHERE id_phase IN (?)`,
+         FROM tb_phase_department WHERE id_phase IN (?)`,
         [phaseIds]
       )
     )[0];
@@ -33,8 +33,8 @@ const createReportsRepository = (pool) => {
       await db.query(
         `SELECT pdc.id_phase, pdc.id_department, pc.id_criteria, pc.id_category,
                 pc.failing_point_type, pc.red_star
-         FROM tb_phase_department_criteria_test pdc
-         JOIN tb_phase_criteria_test pc
+         FROM tb_phase_department_criteria pdc
+         JOIN tb_phase_criteria pc
            ON pc.id_phase = pdc.id_phase AND pc.id_criteria = pdc.id_criteria
          WHERE pdc.id_phase IN (?)`,
         [phaseIds]
@@ -46,8 +46,8 @@ const createReportsRepository = (pool) => {
       await db.query(
         `SELECT d.id_phase, d.id_department, d.id_criteria, pc.id_category, cat.name_category,
                 pc.failing_point_type
-         FROM tb_phase_details_test d
-         LEFT JOIN tb_phase_criteria_test pc
+         FROM tb_phase_details d
+         LEFT JOIN tb_phase_criteria pc
            ON pc.id_phase = d.id_phase AND pc.id_criteria = d.id_criteria
          LEFT JOIN tb_category cat ON cat.id_category = pc.id_category
          WHERE d.id_phase IN (?) AND d.is_fail = 1`,
@@ -58,7 +58,7 @@ const createReportsRepository = (pool) => {
   const findStoredPoints = async (phaseIds) =>
     (
       await db.query(
-        "SELECT id_phase, id_department, total_point FROM tb_total_point_test WHERE id_phase IN (?)",
+        "SELECT id_phase, id_department, total_point FROM tb_total_point WHERE id_phase IN (?)",
         [phaseIds]
       )
     )[0];
@@ -70,11 +70,11 @@ const createReportsRepository = (pool) => {
                 pd.name_phong_ban, pd.name_company, d.id_criteria,
                 d.imgURL_before, d.imgURL_after, d.note_before, d.note_after,
                 pc.name_criteria, pc.codename
-         FROM tb_phase_details_test d
-         JOIN tb_phase_test p ON p.id_phase = d.id_phase
-         JOIN tb_phase_department_test pd
+         FROM tb_phase_details d
+         JOIN tb_phase p ON p.id_phase = d.id_phase
+         JOIN tb_phase_department pd
            ON pd.id_phase = d.id_phase AND pd.id_department = d.id_department
-         LEFT JOIN tb_phase_criteria_test pc
+         LEFT JOIN tb_phase_criteria pc
            ON pc.id_phase = d.id_phase AND pc.id_criteria = d.id_criteria
          WHERE MONTH(p.date_recorded) = ? AND YEAR(p.date_recorded) = ?
            AND (d.imgURL_before IS NOT NULL OR d.imgURL_after IS NOT NULL)
@@ -94,8 +94,8 @@ const createReportsRepository = (pool) => {
     (
       await db.query(
         `SELECT pc.id_category, COUNT(*) AS error_count
-         FROM tb_phase_details_test d
-         JOIN tb_phase_criteria_test pc ON pc.id_phase = d.id_phase AND pc.id_criteria = d.id_criteria
+         FROM tb_phase_details d
+         JOIN tb_phase_criteria pc ON pc.id_phase = d.id_phase AND pc.id_criteria = d.id_criteria
          WHERE d.id_phase = ? AND d.id_department = ? AND d.is_fail = 1
          GROUP BY pc.id_category`,
         [idPhase, idDepartment]
@@ -116,11 +116,11 @@ const createReportsRepository = (pool) => {
       await db.query(
         `SELECT d.id_criteria, pc.codename, pc.name_criteria, cat.name_category,
                 pd.name_department, p.date_recorded
-         FROM tb_phase_details_test d
-         JOIN tb_phase_test p ON p.id_phase = d.id_phase
-         JOIN tb_phase_department_test pd
+         FROM tb_phase_details d
+         JOIN tb_phase p ON p.id_phase = d.id_phase
+         JOIN tb_phase_department pd
            ON pd.id_phase = d.id_phase AND pd.id_department = d.id_department
-         JOIN tb_phase_criteria_test pc ON pc.id_phase = d.id_phase AND pc.id_criteria = d.id_criteria
+         JOIN tb_phase_criteria pc ON pc.id_phase = d.id_phase AND pc.id_criteria = d.id_criteria
          JOIN tb_category cat ON cat.id_category = pc.id_category
          WHERE ${where.join(" AND ")}
          ORDER BY p.date_recorded DESC`,

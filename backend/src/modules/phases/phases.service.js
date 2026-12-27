@@ -1,5 +1,5 @@
 // backend/src/modules/phases/phases.service.js
-// Đợt chấm điểm trên bản chốt (giai đoạn 2, bảng test).
+// Đợt chấm điểm trên bản chốt (giai đoạn 2, cấu trúc mới).
 const moment = require("moment");
 const ApiError = require("../../utils/ApiError");
 const { computeTotalPoint } = require("./phases.scoring");

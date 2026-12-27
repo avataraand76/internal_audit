@@ -1,6 +1,6 @@
 // backend/src/modules/criteria/criteria.repository.js
-// Chỉ chứa SQL. Giai đoạn 1 làm việc trên BẢNG TEST: tb_criteria_test,
-// tb_criteria_version_test (và cầu nối tb_department_criteria_test cho trang chấm
+// Chỉ chứa SQL. Giai đoạn 1 làm việc trên BẢNG TEST: tb_criteria,
+// tb_criteria_version (và cầu nối tb_department_criteria cho trang chấm
 // điểm cũ). Bảng thật không bị đụng tới. Đơn vị đọc thẳng Hi-TimeSheet (CHỈ ĐỌC).
 const HR = "sync_data_hi_time_sheet";
 
@@ -13,9 +13,9 @@ const CRITERIA_SELECT = `
          c.description, c.failing_point_type, CAST(c.red_star AS UNSIGNED) AS red_star,
          c.phong_ban_ids, c.bo_phan_ids, c.is_active, c.id_version,
          v.version_no, c.updated_at, c.updated_by
-  FROM tb_criteria_test c
+  FROM tb_criteria c
   LEFT JOIN tb_category cat ON cat.id_category = c.id_category
-  LEFT JOIN tb_criteria_version_test v ON v.id_version = c.id_version`;
+  LEFT JOIN tb_criteria_version v ON v.id_version = c.id_version`;
 
 const createCriteriaRepository = (pool) => {
   const db = pool.promise();
@@ -75,7 +75,7 @@ const createCriteriaRepository = (pool) => {
 
   const codenameTaken = async (conn, codename, exceptId) => {
     const [rows] = await conn.query(
-      "SELECT 1 FROM tb_criteria_test WHERE codename = ? AND id_criteria <> ? LIMIT 1",
+      "SELECT 1 FROM tb_criteria WHERE codename = ? AND id_criteria <> ? LIMIT 1",
       [codename, exceptId || 0]
     );
     return rows.length > 0;
@@ -86,7 +86,7 @@ const createCriteriaRepository = (pool) => {
       await db.query(
         `SELECT v.id_version, v.version_no, v.data, v.created_at, v.created_by,
                 COALESCE(nv.ten_nv, u.ten_nv) AS created_by_name
-         FROM tb_criteria_version_test v
+         FROM tb_criteria_version v
          LEFT JOIN tb_user u ON u.user_type = 'CT' AND CONCAT('CT-', u.ma_nv) = v.created_by
          LEFT JOIN ${HR}.sync_nhan_vien nv ON nv.ma_nv = v.created_by
          WHERE v.id_criteria = ?
@@ -97,7 +97,7 @@ const createCriteriaRepository = (pool) => {
 
   const findLatestVersion = async (conn, id) => {
     const [rows] = await conn.query(
-      `SELECT id_version, version_no, hash, data FROM tb_criteria_version_test
+      `SELECT id_version, version_no, hash, data FROM tb_criteria_version
        WHERE id_criteria = ? ORDER BY version_no DESC LIMIT 1`,
       [id]
     );
@@ -121,7 +121,7 @@ const createCriteriaRepository = (pool) => {
 
   const insertCriteria = async (conn, snapshot, actor) => {
     const [result] = await conn.query(
-      `INSERT INTO tb_criteria_test
+      `INSERT INTO tb_criteria
          (id_category, codename, name_criteria, description, failing_point_type, red_star,
           phong_ban_ids, bo_phan_ids, is_active, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
@@ -143,7 +143,7 @@ const createCriteriaRepository = (pool) => {
 
   const updateCriteria = async (conn, id, snapshot, actor) => {
     await conn.query(
-      `UPDATE tb_criteria_test
+      `UPDATE tb_criteria
        SET id_category = ?, codename = ?, name_criteria = ?, description = ?,
            failing_point_type = ?, red_star = ?, phong_ban_ids = ?, bo_phan_ids = ?,
            updated_by = ?
@@ -165,13 +165,13 @@ const createCriteriaRepository = (pool) => {
 
   const insertVersion = async (conn, id, versionNo, hash, snapshot, actor) => {
     const [result] = await conn.query(
-      `INSERT INTO tb_criteria_version_test
+      `INSERT INTO tb_criteria_version
          (id_criteria, version_no, hash, data, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [id, versionNo, hash, JSON.stringify(snapshot), actor, actor]
     );
     await conn.query(
-      "UPDATE tb_criteria_test SET id_version = ? WHERE id_criteria = ?",
+      "UPDATE tb_criteria SET id_version = ? WHERE id_criteria = ?",
       [result.insertId, id]
     );
     return result.insertId;
@@ -179,18 +179,18 @@ const createCriteriaRepository = (pool) => {
 
   const setActive = async (conn, id, isActive, actor) => {
     await conn.query(
-      "UPDATE tb_criteria_test SET is_active = ?, updated_by = ? WHERE id_criteria = ?",
+      "UPDATE tb_criteria SET is_active = ?, updated_by = ? WHERE id_criteria = ?",
       [isActive ? 1 : 0, actor, id]
     );
   };
 
-  // CẦU NỐI tạm cho trang chấm điểm cũ (đọc tb_department_criteria_test) đến khi
+  // CẦU NỐI tạm cho trang chấm điểm cũ (đọc tb_department_criteria) đến khi
   // giai đoạn 2 thay bằng phiên bản gắn theo đợt. Ghi lại danh sách bộ phận áp dụng.
   const replaceDepartmentLinks = async (conn, id, boPhanIds, actor) => {
-    await conn.query("DELETE FROM tb_department_criteria_test WHERE id_criteria = ?", [id]);
+    await conn.query("DELETE FROM tb_department_criteria WHERE id_criteria = ?", [id]);
     if (!boPhanIds.length) return;
     await conn.query(
-      `INSERT INTO tb_department_criteria_test
+      `INSERT INTO tb_department_criteria
          (id_department, id_criteria, start_date, stop_date, created_by, updated_by)
        VALUES ?`,
       [boPhanIds.map((bp) => [bp, id, "2000-01-01", null, actor, actor])]

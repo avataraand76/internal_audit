@@ -150,7 +150,7 @@ const CompareMonthsChart = ({
   };
 
   // Bộ phận của một nhóm, chọn theo tên xưởng (XƯỞNG 1..4, SIGP) thay cho danh sách
-  // mã bộ phận cũ, để dùng được cả với báo cáo theo bộ phận Hi-TimeSheet (chế độ test)
+  // mã bộ phận cũ, để dùng được cả với báo cáo theo bộ phận Hi-TimeSheet (cấu trúc mới)
   const getDepartmentsOfGroup = (group, data) =>
     data.workshops
       .filter((w) => w.workshopName === group.title)

@@ -1,8 +1,8 @@
 // backend/src/modules/phases/index.js
-// GIAI ĐOẠN 2 (chỉ BẢNG TEST): đợt chấm điểm dùng bản chốt tiêu chí/bộ phận theo đợt.
-// server.js gắn router này TRƯỚC các API cũ khi KSNB_DEPARTMENT_SOURCE=hts_test, nên
+// GIAI ĐOẠN 2 (cấu trúc mới): đợt chấm điểm dùng bản chốt tiêu chí/bộ phận theo đợt.
+// server.js gắn router này TRƯỚC các API cũ, nên
 // cùng đường dẫn thì router này xử lý; các API còn lại (ảnh, ghi chú, trạng thái khắc
-// phục...) vẫn do code cũ chạy trên bảng test.
+// phục...) vẫn do code cũ chạy trên bảng của cấu trúc mới.
 // guards: { requireSupervisor, requireAdmin, requireScorer } lấy từ module auth.
 const express = require("express");
 const createPhasesRepository = require("./phases.repository");

@@ -1,8 +1,8 @@
 // backend/src/modules/phases/phases.repository.js
-// Chỉ chứa SQL. Giai đoạn 2, chỉ BẢNG TEST: đợt (tb_phase_test), bản chốt theo đợt
-// (tb_phase_criteria_test, tb_phase_department_test, tb_phase_department_criteria_test),
-// kết quả chấm (tb_phase_details_test, tb_total_point_test).
-// tb_inactive_department_test được ghi song song để các trang báo cáo cũ (giai đoạn 3)
+// Chỉ chứa SQL. Giai đoạn 2, cấu trúc mới: đợt (tb_phase), bản chốt theo đợt
+// (tb_phase_criteria, tb_phase_department, tb_phase_department_criteria),
+// kết quả chấm (tb_phase_details, tb_total_point).
+// tb_inactive_department được ghi song song để các trang báo cáo cũ (giai đoạn 3)
 // vẫn đọc được bộ phận tạm ngưng.
 
 const createPhasesRepository = (pool) => {
@@ -25,7 +25,7 @@ const createPhasesRepository = (pool) => {
 
   const insertPhase = async (conn, phase) => {
     const [result] = await conn.query(
-      `INSERT INTO tb_phase_test
+      `INSERT INTO tb_phase
          (name_phase, date_recorded, time_limit_start, time_limit_end, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
@@ -45,8 +45,8 @@ const createPhasesRepository = (pool) => {
     (
       await conn.query(
         `SELECT c.id_criteria, v.id_version, v.version_no, v.data
-         FROM tb_criteria_test c
-         JOIN tb_criteria_version_test v ON v.id_version = c.id_version
+         FROM tb_criteria c
+         JOIN tb_criteria_version v ON v.id_version = c.id_version
          WHERE c.is_active = 1`
       )
     )[0];
@@ -61,7 +61,7 @@ const createPhasesRepository = (pool) => {
   const insertSnapshot = async (conn, { criteria, departments, links }) => {
     await bulkInsert(
       conn,
-      `INSERT INTO tb_phase_criteria_test
+      `INSERT INTO tb_phase_criteria
          (id_phase, id_criteria, id_version, version_no, id_category, codename, name_criteria,
           description, failing_point_type, red_star, created_by, updated_by)
        VALUES ?`,
@@ -69,7 +69,7 @@ const createPhasesRepository = (pool) => {
     );
     await bulkInsert(
       conn,
-      `INSERT INTO tb_phase_department_test
+      `INSERT INTO tb_phase_department
          (id_phase, id_department, id_phong_ban, name_department, name_phong_ban, name_company,
           is_inactive, created_by, updated_by)
        VALUES ?`,
@@ -77,7 +77,7 @@ const createPhasesRepository = (pool) => {
     );
     await bulkInsert(
       conn,
-      `INSERT INTO tb_phase_department_criteria_test
+      `INSERT INTO tb_phase_department_criteria
          (id_phase, id_department, id_criteria, created_by, updated_by)
        VALUES ?`,
       links
@@ -86,16 +86,16 @@ const createPhasesRepository = (pool) => {
 
   const deletePhase = async (conn, idPhase) => {
     for (const table of [
-      "tb_phase_department_criteria_test",
-      "tb_phase_department_test",
-      "tb_phase_criteria_test",
-      "tb_inactive_department_test",
-      "tb_phase_details_test",
-      "tb_total_point_test",
+      "tb_phase_department_criteria",
+      "tb_phase_department",
+      "tb_phase_criteria",
+      "tb_inactive_department",
+      "tb_phase_details",
+      "tb_total_point",
     ]) {
       await conn.query(`DELETE FROM ${table} WHERE id_phase = ?`, [idPhase]);
     }
-    const [result] = await conn.query("DELETE FROM tb_phase_test WHERE id_phase = ?", [
+    const [result] = await conn.query("DELETE FROM tb_phase WHERE id_phase = ?", [
       idPhase,
     ]);
     return result.affectedRows;
@@ -125,7 +125,7 @@ const createPhasesRepository = (pool) => {
       await db.query(
         `SELECT pd.id_department, pd.name_department, pd.id_phong_ban, pd.name_phong_ban,
                 pd.name_company, pd.is_inactive
-         FROM tb_phase_department_test pd
+         FROM tb_phase_department pd
          WHERE ${where.join(" AND ")}
          ORDER BY pd.name_company = 'VLH' DESC, pd.name_company, pd.name_phong_ban, pd.name_department`,
         params
@@ -137,24 +137,24 @@ const createPhasesRepository = (pool) => {
     (
       await db.query(
         `SELECT id_department, id_phong_ban, name_department, name_phong_ban, is_inactive
-         FROM tb_phase_department_test WHERE id_phase = ? AND id_department = ?`,
+         FROM tb_phase_department WHERE id_phase = ? AND id_department = ?`,
         [idPhase, idDepartment]
       )
     )[0][0] || null;
 
   const setInactiveDepartments = async (conn, idPhase, ids, actor) => {
     await conn.query(
-      "UPDATE tb_phase_department_test SET is_inactive = 0, updated_by = ? WHERE id_phase = ? AND is_inactive = 1",
+      "UPDATE tb_phase_department SET is_inactive = 0, updated_by = ? WHERE id_phase = ? AND is_inactive = 1",
       [actor, idPhase]
     );
-    await conn.query("DELETE FROM tb_inactive_department_test WHERE id_phase = ?", [idPhase]);
+    await conn.query("DELETE FROM tb_inactive_department WHERE id_phase = ?", [idPhase]);
     if (!ids.length) return;
     await conn.query(
-      "UPDATE tb_phase_department_test SET is_inactive = 1, updated_by = ? WHERE id_phase = ? AND id_department IN (?)",
+      "UPDATE tb_phase_department SET is_inactive = 1, updated_by = ? WHERE id_phase = ? AND id_department IN (?)",
       [actor, idPhase, ids]
     );
     await conn.query(
-      `INSERT INTO tb_inactive_department_test
+      `INSERT INTO tb_inactive_department
          (id_phase, id_department, is_inactive, created_by, updated_by) VALUES ?`,
       [ids.map((id) => [idPhase, id, 1, actor, actor])]
     );
@@ -174,8 +174,8 @@ const createPhasesRepository = (pool) => {
         `SELECT pc.id_criteria, pc.id_category, cat.name_category, pc.codename,
                 pc.name_criteria, pc.description, pc.failing_point_type, pc.red_star,
                 pc.version_no
-         FROM tb_phase_department_criteria_test pdc
-         JOIN tb_phase_criteria_test pc
+         FROM tb_phase_department_criteria pdc
+         JOIN tb_phase_criteria pc
            ON pc.id_phase = pdc.id_phase AND pc.id_criteria = pdc.id_criteria
          JOIN tb_category cat ON cat.id_category = pc.id_category
          ${categoryJoin}
@@ -189,7 +189,7 @@ const createPhasesRepository = (pool) => {
   const isApplicable = async (idPhase, idDepartment, idCriteria) =>
     (
       await db.query(
-        `SELECT 1 FROM tb_phase_department_criteria_test
+        `SELECT 1 FROM tb_phase_department_criteria
          WHERE id_phase = ? AND id_department = ? AND id_criteria = ? LIMIT 1`,
         [idPhase, idDepartment, idCriteria]
       )
@@ -198,7 +198,7 @@ const createPhasesRepository = (pool) => {
   const findFailedCriteriaIds = async (idPhase, idDepartment) =>
     (
       await db.query(
-        "SELECT id_criteria FROM tb_phase_details_test WHERE id_phase = ? AND id_department = ? AND is_fail = 1",
+        "SELECT id_criteria FROM tb_phase_details WHERE id_phase = ? AND id_department = ? AND is_fail = 1",
         [idPhase, idDepartment]
       )
     )[0].map((row) => row.id_criteria);
@@ -207,7 +207,7 @@ const createPhasesRepository = (pool) => {
   const isMigratedPhase = async (idPhase) =>
     (
       await db.query(
-        "SELECT 1 FROM tb_phase_test WHERE id_phase = ? AND created_by = 'MIGRATE' LIMIT 1",
+        "SELECT 1 FROM tb_phase WHERE id_phase = ? AND created_by = 'MIGRATE' LIMIT 1",
         [idPhase]
       )
     )[0].length > 0;
@@ -215,14 +215,14 @@ const createPhasesRepository = (pool) => {
   const findStoredPoint = async (idPhase, idDepartment) =>
     (
       await db.query(
-        "SELECT total_point FROM tb_total_point_test WHERE id_phase = ? AND id_department = ?",
+        "SELECT total_point FROM tb_total_point WHERE id_phase = ? AND id_department = ?",
         [idPhase, idDepartment]
       )
     )[0][0]?.total_point ?? null;
 
   const saveTotalPoint = (idPhase, idDepartment, totalPoint, actor) =>
     db.query(
-      `INSERT INTO tb_total_point_test (id_department, id_phase, total_point, created_by, updated_by)
+      `INSERT INTO tb_total_point (id_department, id_phase, total_point, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE total_point = VALUES(total_point), updated_by = VALUES(updated_by)`,
       [idDepartment, idPhase, totalPoint, actor, actor]
@@ -233,7 +233,7 @@ const createPhasesRepository = (pool) => {
     const base = [d.id_department, d.id_criteria, d.id_phase, d.id_user, d.is_fail, d.date_updated, d.status_phase_details];
     if (d.clearBefore) {
       return db.query(
-        `INSERT INTO tb_phase_details_test
+        `INSERT INTO tb_phase_details
            (id_department, id_criteria, id_phase, id_user, is_fail, date_updated, status_phase_details,
             imgURL_before, description_before, note_before, created_by, updated_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)
@@ -247,7 +247,7 @@ const createPhasesRepository = (pool) => {
     }
     if (d.imgURL_after) {
       return db.query(
-        `INSERT INTO tb_phase_details_test
+        `INSERT INTO tb_phase_details
            (id_department, id_criteria, id_phase, id_user, is_fail, date_updated, status_phase_details,
             imgURL_after, note_before, created_by, updated_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -259,7 +259,7 @@ const createPhasesRepository = (pool) => {
       );
     }
     return db.query(
-      `INSERT INTO tb_phase_details_test
+      `INSERT INTO tb_phase_details
          (id_department, id_criteria, id_phase, id_user, is_fail, date_updated, status_phase_details,
           note_before, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -275,8 +275,8 @@ const createPhasesRepository = (pool) => {
     (
       await db.query(
         `SELECT pc.id_criteria, pc.codename, pc.name_criteria, pc.failing_point_type, pc.id_category
-         FROM tb_phase_details_test d
-         JOIN tb_phase_criteria_test pc ON pc.id_phase = d.id_phase AND pc.id_criteria = d.id_criteria
+         FROM tb_phase_details d
+         JOIN tb_phase_criteria pc ON pc.id_phase = d.id_phase AND pc.id_criteria = d.id_criteria
          WHERE d.id_phase = ? AND d.id_department = ? AND d.is_fail = 1
            AND pc.failing_point_type IN (1, 2, 3)
          ORDER BY pc.failing_point_type, pc.id_criteria`,
@@ -290,10 +290,10 @@ const createPhasesRepository = (pool) => {
         `SELECT p.name_phase AS phase_name, pd.name_department AS department_name,
                 pc.codename AS criterion_codename, pc.name_criteria AS criterion_name,
                 u.name_user AS user_name, CAST(d.is_fail AS UNSIGNED) AS is_fail, d.date_updated
-         FROM tb_phase_details_test d
-         JOIN tb_phase_test p ON p.id_phase = d.id_phase
-         JOIN tb_phase_department_test pd ON pd.id_phase = d.id_phase AND pd.id_department = d.id_department
-         JOIN tb_phase_criteria_test pc ON pc.id_phase = d.id_phase AND pc.id_criteria = d.id_criteria
+         FROM tb_phase_details d
+         JOIN tb_phase p ON p.id_phase = d.id_phase
+         JOIN tb_phase_department pd ON pd.id_phase = d.id_phase AND pd.id_department = d.id_department
+         JOIN tb_phase_criteria pc ON pc.id_phase = d.id_phase AND pc.id_criteria = d.id_criteria
          JOIN tb_user u ON u.id_user = d.id_user
          WHERE d.id_phase = ?
          ORDER BY d.date_updated DESC`,
@@ -313,20 +313,20 @@ const createPhasesRepository = (pool) => {
            pd.id_phong_ban AS id_workshop, pd.name_phong_ban AS name_workshop,
            pd.id_department, pd.name_department, pc.codename, pc.name_criteria,
            d.status_phase_details, d.date_updated,
-           (SELECT COUNT(*) FROM tb_phase_details_test x
+           (SELECT COUNT(*) FROM tb_phase_details x
              WHERE x.id_phase = p.id_phase AND x.id_department = d.id_department AND x.is_fail = 1
            ) AS total_failed_criteria_for_department,
-           (SELECT COUNT(*) FROM tb_phase_details_test x
-             JOIN tb_phase_department_test y ON y.id_phase = x.id_phase AND y.id_department = x.id_department
+           (SELECT COUNT(*) FROM tb_phase_details x
+             JOIN tb_phase_department y ON y.id_phase = x.id_phase AND y.id_department = x.id_department
              WHERE x.id_phase = p.id_phase AND y.id_phong_ban = pd.id_phong_ban AND x.is_fail = 1
            ) AS total_failed_criteria_for_workshop,
-           (SELECT COUNT(*) FROM tb_phase_details_test x
+           (SELECT COUNT(*) FROM tb_phase_details x
              WHERE x.id_phase = p.id_phase AND x.is_fail = 1
            ) AS total_failed_criteria_for_phase
-         FROM tb_phase_details_test d
-         JOIN tb_phase_test p ON p.id_phase = d.id_phase
-         JOIN tb_phase_department_test pd ON pd.id_phase = d.id_phase AND pd.id_department = d.id_department
-         JOIN tb_phase_criteria_test pc ON pc.id_phase = d.id_phase AND pc.id_criteria = d.id_criteria
+         FROM tb_phase_details d
+         JOIN tb_phase p ON p.id_phase = d.id_phase
+         JOIN tb_phase_department pd ON pd.id_phase = d.id_phase AND pd.id_department = d.id_department
+         JOIN tb_phase_criteria pc ON pc.id_phase = d.id_phase AND pc.id_criteria = d.id_criteria
          WHERE d.is_fail = 1 AND d.imgURL_after IS NULL
            AND d.status_phase_details = 'CHƯA KHẮC PHỤC'
            AND pd.is_inactive = 0

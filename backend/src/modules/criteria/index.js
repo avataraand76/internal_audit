@@ -1,6 +1,5 @@
 // backend/src/modules/criteria/index.js
-// Tiêu chí có phạm vi + phiên bản (giai đoạn 1, chỉ BẢNG TEST).
-// server.js chỉ gắn router này khi KSNB_DEPARTMENT_SOURCE=hts_test.
+// Tiêu chí có phạm vi + phiên bản (giai đoạn 1, cấu trúc mới).
 // Đọc: mọi người đã đăng nhập. Ghi: kiểm soát viên / admin (requireSupervisor).
 const express = require("express");
 const createCriteriaRepository = require("./criteria.repository");

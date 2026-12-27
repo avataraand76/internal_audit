@@ -1,8 +1,8 @@
 // backend/src/modules/userUnits/index.js
-// Phạm vi khắc phục (chế độ test) theo phòng ban / bộ phận Hi-TimeSheet. Của một người gồm:
+// Phạm vi khắc phục (cấu trúc mới) theo phòng ban / bộ phận Hi-TimeSheet. Của một người gồm:
 //   - TỰ ĐỘNG: người phụ trách trên Hi-TimeSheet (sync_phong_ban.phu_trach -> cả phòng ban,
 //     sync_bo_phan.phu_trach -> bộ phận đó). Chỉ người VLH (nhân viên Hi-TimeSheet).
-//   - PHÂN CÔNG TAY: tb_user_unit_test theo (user_type, ma_nv); quy ước giống tiêu chí:
+//   - PHÂN CÔNG TAY: tb_user_unit theo (user_type, ma_nv); quy ước giống tiêu chí:
 //     phòng ban có bộ phận trong bo_phan_ids thì chỉ các bộ phận đó, không có thì cả phòng ban.
 // Phạm vi hiệu lực = hợp của hai phần.
 const { idList } = require("../criteria/criteria.scope");
@@ -26,7 +26,7 @@ const createUserUnits = (pool) => {
   // ---- phân công tay ----
   const findManual = async (userType, maNv) => {
     const [[row]] = await db.query(
-      `SELECT phong_ban_ids, bo_phan_ids FROM tb_user_unit_test
+      `SELECT phong_ban_ids, bo_phan_ids FROM tb_user_unit
        WHERE user_type = ? AND ma_nv = ? AND deleted_at IS NULL`,
       [userType, maNv]
     );
@@ -38,7 +38,7 @@ const createUserUnits = (pool) => {
     (
       await db.query(
         `SELECT user_type, ma_nv, phong_ban_ids, bo_phan_ids, updated_by, updated_at
-         FROM tb_user_unit_test WHERE deleted_at IS NULL`
+         FROM tb_user_unit WHERE deleted_at IS NULL`
       )
     )[0].map((row) => ({
       ...row,
@@ -46,9 +46,10 @@ const createUserUnits = (pool) => {
       bo_phan_ids: idList(row.bo_phan_ids),
     }));
 
-  const saveManual = (userType, maNv, scope, actor) =>
-    db.query(
-      `INSERT INTO tb_user_unit_test (user_type, ma_nv, phong_ban_ids, bo_phan_ids, created_by, updated_by)
+  // conn: kết nối đang mở transaction
+  const saveManual = (userType, maNv, scope, actor, conn) =>
+    conn.query(
+      `INSERT INTO tb_user_unit (user_type, ma_nv, phong_ban_ids, bo_phan_ids, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE phong_ban_ids = VALUES(phong_ban_ids),
          bo_phan_ids = VALUES(bo_phan_ids), updated_by = VALUES(updated_by),
@@ -56,9 +57,9 @@ const createUserUnits = (pool) => {
       [userType, maNv, JSON.stringify(scope.phong_ban_ids), JSON.stringify(scope.bo_phan_ids), actor, actor]
     );
 
-  const deleteManual = async (userType, maNv) =>
+  const deleteManual = async (userType, maNv, conn) =>
     (
-      await db.query("DELETE FROM tb_user_unit_test WHERE user_type = ? AND ma_nv = ?", [
+      await conn.query("DELETE FROM tb_user_unit WHERE user_type = ? AND ma_nv = ?", [
         userType,
         maNv,
       ])

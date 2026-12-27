@@ -271,7 +271,7 @@ const CreatePhasePage = () => {
     initializePage();
   }, [navigate]);
 
-  // Fetch departments. Có phaseId: bộ phận của đợt đó (máy chủ chế độ test chốt bộ
+  // Fetch departments. Có phaseId: bộ phận của đợt đó (máy chủ cấu trúc mới chốt bộ
   // phận theo đợt; máy chủ cũ bỏ qua tham số này)
   const fetchDepartments = async (phaseId) => {
     try {

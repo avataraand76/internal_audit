@@ -2,7 +2,7 @@
 // Chia bộ phận trong báo cáo thành các nhóm biểu đồ (XUONG_1..4, SUPPORT, OFFICE, SIGP).
 //
 // Báo cáo từ bảng thật: dùng danh sách mã bộ phận KSNB cũ gắn trong từng biểu đồ.
-// Báo cáo theo Hi-TimeSheet (máy chủ chế độ test, mỗi nhóm có trường `company`): mã bộ
+// Báo cáo theo Hi-TimeSheet (máy chủ cấu trúc mới, mỗi nhóm có trường `company`): mã bộ
 // phận là id Hi-TimeSheet nên chọn theo tên nhóm (phòng ban) và tên bộ phận.
 
 export const isHtsReport = (data) =>

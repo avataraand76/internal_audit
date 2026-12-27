@@ -1,5 +1,5 @@
 // backend/src/modules/reports/reports.service.js
-// Báo cáo trên bản chốt theo đợt (giai đoạn 3, bảng test). Trả đúng định dạng API cũ.
+// Báo cáo trên bản chốt theo đợt (giai đoạn 3, cấu trúc mới). Trả đúng định dạng API cũ.
 //
 // "Xưởng" trong báo cáo = phòng ban Hi-TimeSheet; riêng mọi phòng ban của công ty SIGP
 // gom thành một nhóm "SIGP" như xưởng SIGP cũ, để các chỗ lọc SIGP ở giao diện, Excel,

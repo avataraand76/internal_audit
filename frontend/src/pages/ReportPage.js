@@ -395,57 +395,39 @@ export default function MonthlyReportPage() {
     }
   };
 
-  // Thêm state để lưu error counts
+  // Số lỗi của từng bộ phận trong từng đợt, khoá "id_phase-id_department"
   const [errorCountsData, setErrorCountsData] = useState({});
+  // Khoá đã gọi API. Để ở ref vì mỗi kết quả trả về đều đổi state: nếu effect phụ thuộc state đó
+  // thì nó chạy lại và gọi lặp mọi khoá chưa có kết quả.
+  const requestedErrorCounts = useRef(new Set());
 
-  // Sửa lại hàm calculateErrorCounts để cache kết quả
-  const calculateErrorCounts = useCallback(
-    async (department, phase) => {
-      const cacheKey = `${phase.id_phase}-${department.id_department}`;
+  useEffect(() => {
+    if (!reportData) return;
+    const requested = requestedErrorCounts.current;
 
-      if (errorCountsData[cacheKey]) {
-        return errorCountsData[cacheKey];
-      }
-
+    const fetchErrorCounts = async (cacheKey, department, phase) => {
       try {
         const response = await axios.get(
           `${API_URL}/error-counts/${phase.id_phase}/${department.id_department}`,
         );
-        const data = response.data;
-        setErrorCountsData((prev) => ({
-          ...prev,
-          [cacheKey]: data,
-        }));
-        return data;
+        setErrorCountsData((prev) => ({ ...prev, [cacheKey]: response.data }));
       } catch (error) {
+        requested.delete(cacheKey); // lỗi thì lần sau được gọi lại
         console.error("Error fetching error counts:", error);
-        return {};
-      }
-    },
-    [errorCountsData],
-  );
-
-  useEffect(() => {
-    const fetchAllErrorCounts = async () => {
-      try {
-        const promises = [];
-        filteredWorkshops.forEach((workshop) => {
-          workshop.departments.forEach((dept) => {
-            reportData.phases.forEach((phase) => {
-              promises.push(calculateErrorCounts(dept, phase));
-            });
-          });
-        });
-        await Promise.all(promises);
-      } catch (error) {
-        console.error("Error fetching all error counts:", error);
       }
     };
 
-    if (reportData && filteredWorkshops) {
-      fetchAllErrorCounts();
-    }
-  }, [reportData, filteredWorkshops, calculateErrorCounts]);
+    filteredWorkshops.forEach((workshop) => {
+      workshop.departments.forEach((department) => {
+        reportData.phases.forEach((phase) => {
+          const cacheKey = `${phase.id_phase}-${department.id_department}`;
+          if (requested.has(cacheKey)) return;
+          requested.add(cacheKey);
+          fetchErrorCounts(cacheKey, department, phase);
+        });
+      });
+    });
+  }, [reportData, filteredWorkshops]);
 
   // Add function to fetch previous month data
   const fetchPreviousMonthData = useCallback(async () => {
