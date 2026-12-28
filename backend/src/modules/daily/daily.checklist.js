@@ -1,10 +1,11 @@
 // backend/src/modules/daily/daily.checklist.js
 // Hàm thuần (không SQL) cho checklist chấm điểm cá nhân:
-//   checklist (phạm vi áp dụng) > nhóm tiêu chí (điểm trừ) > tiêu chí.
+//   checklist (phạm vi áp dụng) > nhóm tiêu chí (đối tượng áp dụng, điểm trừ) > tiêu chí.
 // Không đạt một tiêu chí bất kỳ trong nhóm thì bị trừ điểm của cả nhóm, một lần.
 const crypto = require("crypto");
 const { idList, resolveBoPhan } = require("../criteria/criteria.scope");
 const { DEFAULT_DEDUCT } = require("./daily.score");
+const { appliesTo } = require("./daily.roles");
 
 // Ảnh chụp một phiên bản. Bật / tắt và điểm trừ (có ngày áp dụng riêng) không nằm trong phiên bản.
 const toSnapshot = (checklist) => ({
@@ -15,6 +16,8 @@ const toSnapshot = (checklist) => ({
   groups: checklist.groups.map((group) => ({
     id_group: group.id_group,
     name_group: group.name_group,
+    // Bỏ hẳn khi là mọi người, để nhóm lưu trước khi có đối tượng không bị tính là đã sửa
+    ...(group.roles?.length ? { roles: group.roles } : {}),
     criteria: group.criteria.map((c) => ({
       id_daily_criteria: c.id_daily_criteria,
       codename: c.codename,
@@ -55,91 +58,39 @@ const criteriaFor = (checklists, units, idBoPhan, pointOf) =>
           id_group: group.id_group,
           group_no: i + 1,
           name_group: group.name_group,
+          roles: group.roles || [],
           deduct_points: pointOf.get(group.id_group) ?? DEFAULT_DEDUCT,
         }))
       )
     );
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-// Thứ tự của các phần tử có mặt ở cả hai danh sách có đổi không
-const reordered = (before, after) => {
-  const [inBefore, inAfter] = [new Set(before), new Set(after)];
-  return !same(
-    before.filter((id) => inAfter.has(id)),
-    after.filter((id) => inBefore.has(id))
-  );
-};
-
-// Mô tả thay đổi giữa hai ảnh chụp: ["Thêm nhóm "5S"", "Bỏ tiêu chí "Che kim""...]
-const describeChanges = (before, after) => {
-  const changes = [];
-  if (before.name_checklist !== after.name_checklist) changes.push("Đổi tên checklist");
-  if (before.description !== after.description) changes.push("Sửa mô tả");
-  if (
-    !same(before.phong_ban_ids, after.phong_ban_ids) ||
-    !same(before.bo_phan_ids, after.bo_phan_ids)
-  ) {
-    changes.push("Đổi phạm vi áp dụng");
-  }
-
-  const groupsBefore = new Map(before.groups.map((g) => [g.id_group, g]));
-  const groupsAfter = new Map(after.groups.map((g) => [g.id_group, g]));
-  after.groups.forEach((g) => {
-    const old = groupsBefore.get(g.id_group);
-    if (!old) changes.push(`Thêm nhóm "${g.name_group}"`);
-    else if (old.name_group !== g.name_group) {
-      changes.push(`Đổi tên nhóm "${old.name_group}" thành "${g.name_group}"`);
-    }
+// Các checklist cần chấm ở một bộ phận, để chọn theo khu vực. Bỏ checklist mà bộ phận không có ai
+// thuộc đối tượng áp dụng (trừ khi đã có lỗi).
+// criteria: tiêu chí của phiếu; workers: [{ role }]; failures: [{ id_daily_criteria }]
+// → [{ id_checklist, name_checklist, failures }]
+const summarizeChecklists = (criteria, workers, failures) => {
+  const failed = new Map();
+  failures.forEach(({ id_daily_criteria: id }) => failed.set(id, (failed.get(id) || 0) + 1));
+  const result = new Map();
+  criteria.forEach((c) => {
+    const count = failed.get(c.id) || 0;
+    // Phiếu trước khi có checklist: id_checklist = null
+    if (!c.id_checklist || (!count && !workers.some((w) => appliesTo(c.roles, w.role)))) return;
+    const item = result.get(c.id_checklist) || {
+      id_checklist: c.id_checklist,
+      name_checklist: c.name_checklist,
+      failures: 0,
+    };
+    item.failures += count;
+    result.set(c.id_checklist, item);
   });
-  before.groups
-    .filter((g) => !groupsAfter.has(g.id_group))
-    .forEach((g) => changes.push(`Bỏ nhóm "${g.name_group}"`));
-
-  const flatten = (snapshot) =>
-    new Map(
-      snapshot.groups.flatMap((g) =>
-        g.criteria.map((c) => [c.id_daily_criteria, { ...c, id_group: g.id_group }])
-      )
-    );
-  const [criteriaBefore, criteriaAfter] = [flatten(before), flatten(after)];
-  criteriaAfter.forEach((c, id) => {
-    const old = criteriaBefore.get(id);
-    if (!old) {
-      changes.push(`Thêm tiêu chí "${c.name_criteria}"`);
-      return;
-    }
-    // codename là số thứ tự, đổi theo vị trí nên không tính là sửa tiêu chí
-    if (["name_criteria", "description", "items"].some((key) => !same(old[key], c[key]))) {
-      changes.push(`Sửa tiêu chí "${c.name_criteria}"`);
-    }
-    if (old.id_group !== c.id_group) {
-      changes.push(
-        `Chuyển tiêu chí "${c.name_criteria}" sang nhóm "${groupsAfter.get(c.id_group).name_group}"`
-      );
-    }
-  });
-  criteriaBefore.forEach((c, id) => {
-    if (!criteriaAfter.has(id)) changes.push(`Bỏ tiêu chí "${c.name_criteria}"`);
-  });
-
-  const criteriaIds = (group) => group.criteria.map((c) => c.id_daily_criteria);
-  if (
-    reordered([...groupsBefore.keys()], [...groupsAfter.keys()]) ||
-    after.groups.some((g) => {
-      const old = groupsBefore.get(g.id_group);
-      return old && reordered(criteriaIds(old), criteriaIds(g));
-    })
-  ) {
-    changes.push("Đổi thứ tự");
-  }
-  return changes;
+  return [...result.values()];
 };
 
 module.exports = {
+  summarizeChecklists,
   toSnapshot,
   hashOf,
   appliedBoPhan,
   criteriaFor,
-  describeChanges,
 };

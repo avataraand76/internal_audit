@@ -23,7 +23,7 @@ const createChecklistRepository = ({ db, inTransaction }) => {
       params
     );
     const [groups] = await conn.query(
-      `SELECT c.id_checklist, c.id_group, c.name_group FROM tb_daily_group c
+      `SELECT c.id_checklist, c.id_group, c.name_group, c.roles FROM tb_daily_group c
        WHERE c.deleted_at IS NULL ${only} ORDER BY c.sort_order, c.id_group`,
       params
     );
@@ -45,7 +45,11 @@ const createChecklistRepository = ({ db, inTransaction }) => {
     );
     const groupsOf = new Map(checklists.map((checklist) => [checklist.id_checklist, []]));
     groups.forEach(({ id_checklist, ...group }) =>
-      groupsOf.get(id_checklist)?.push({ ...group, criteria: criteriaOf.get(group.id_group) })
+      groupsOf.get(id_checklist)?.push({
+        ...group,
+        roles: parseJson(group.roles) || [],
+        criteria: criteriaOf.get(group.id_group),
+      })
     );
     return checklists.map((checklist) => ({
       ...checklist,
@@ -100,19 +104,26 @@ const createChecklistRepository = ({ db, inTransaction }) => {
     const saved = [];
     for (const [order, group] of groups.entries()) {
       const old = oldGroups.get(group.id_group);
+      const roles = group.roles.length ? JSON.stringify(group.roles) : null;
       let idGroup = group.id_group;
       if (!old) {
         const [result] = await conn.query(
-          `INSERT INTO tb_daily_group (id_checklist, sort_order, name_group, created_by, updated_by)
-           VALUES (?, ?, ?, ?, ?)`,
-          [idChecklist, order, group.name_group, actor, actor]
+          `INSERT INTO tb_daily_group
+             (id_checklist, sort_order, name_group, roles, created_by, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [idChecklist, order, group.name_group, roles, actor, actor]
         );
         idGroup = result.insertId;
         await insertPoint(conn, idGroup, date, group.deduct_points, actor);
-      } else if (old.name_group !== group.name_group || old.order !== order) {
+      } else if (
+        old.name_group !== group.name_group ||
+        old.order !== order ||
+        JSON.stringify(old.roles) !== JSON.stringify(group.roles)
+      ) {
         await conn.query(
-          "UPDATE tb_daily_group SET sort_order = ?, name_group = ?, updated_by = ? WHERE id_group = ?",
-          [order, group.name_group, actor, idGroup]
+          `UPDATE tb_daily_group SET sort_order = ?, name_group = ?, roles = ?, updated_by = ?
+           WHERE id_group = ?`,
+          [order, group.name_group, roles, actor, idGroup]
         );
       }
       oldGroups.delete(group.id_group);

@@ -93,9 +93,15 @@ const createDailyController = (service) => ({
       )
     )
   ),
-  saveViolation: handleErrors(async (req, res) =>
-    ok(res, await service.saveViolation(req.user, req.body, actorCode(req.user)), "Đã lưu")
+  addViolations: handleErrors(async (req, res) =>
+    ok(res, await service.addViolations(req.user, req.body, actorCode(req.user)), "Đã lưu")
   ),
+  updateViolation: handleErrors(async (req, res) => {
+    await service.updateViolation(
+      req.user, toId(req.params.id, "Mã lỗi"), req.body, actorCode(req.user)
+    );
+    ok(res, null, "Đã lưu");
+  }),
   confirm: handleErrors(async (req, res) => {
     await service.confirm(req.user, req.body, actorCode(req.user));
     ok(res, null, "Đã xác nhận chấm xong");

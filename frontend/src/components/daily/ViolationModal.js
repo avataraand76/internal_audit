@@ -1,10 +1,10 @@
 // frontend/src/components/daily/ViolationModal.js
-// Cửa sổ một tiêu chí của một NLĐ, bố cục giống cửa sổ tiêu chí của trang chấm điểm bộ phận
-// (DetailedPhasePage): ghi chú + ảnh vi phạm (người chấm, trong ngày) và ảnh
+// Xem, sửa hoặc bỏ một lỗi đã ghi của một NLĐ, bố cục giống cửa sổ tiêu chí của trang chấm điểm bộ
+// phận (DetailedPhasePage). Lỗi mới ghi ở CriterionModal: ghi chú + ảnh vi phạm (người chấm, trong ngày) và ảnh
 // khắc phục (người phụ trách, không giới hạn ngày).
 // Hiện chưa cần khắc phục: các đoạn "TẠM ẨN KHẮC PHỤC" trong components/daily và DailyScorePage
 // được comment lại, bỏ comment là dùng lại được.
-// target: { worker: { ma_nv, ten_nv }, criterion, violation | null, id_bo_phan, date }
+// target: { worker: { ma_nv, ten_nv }, criterion, violation }
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Input, Modal, Popconfirm, Tag, message } from "antd";
 import {
@@ -16,11 +16,12 @@ import axios from "axios";
 import API_URL from "../../data/api";
 import ImageHandler from "../ImageHandler";
 import { apiErrorMessage } from "../criteriaV2/labels";
-import { useIsMobile } from "../../hooks/useMediaQuery";
 import { itemLetter } from "./format";
+import PersonName from "./PersonName";
+import useModalLayout from "./useModalLayout";
 import { driveThumb, driveView, toPhotoForm } from "../../utils/images";
 
-const MAX_IMAGES = 5;
+export const MAX_IMAGES = 5;
 
 const SavedImages = ({ images, canDelete, onDelete }) => (
   <div className="tw-grid tw-grid-cols-3 sm:tw-grid-cols-5 tw-gap-2 tw-mb-2">
@@ -75,12 +76,11 @@ const ViolationModal = ({
   const [before, setBefore] = useState([]);
   const [after, setAfter] = useState([]);
   const [saving, setSaving] = useState(false);
-  const isMobile = useIsMobile();
+  const layout = useModalLayout();
   // Giữ nội dung cũ trong lúc cửa sổ chạy hiệu ứng đóng
   const lastTarget = useRef(null);
   if (openTarget) lastTarget.current = openTarget;
   const target = openTarget || lastTarget.current;
-  // Lỗi vừa lưu mà ảnh tải hỏng: bấm lưu lại không tạo lỗi thứ hai (server gộp theo tiêu chí)
   const violation = target?.violation || null;
   const targetKey =
     openTarget && `${openTarget.worker.ma_nv}-${openTarget.criterion?.id}`;
@@ -140,17 +140,12 @@ const ViolationModal = ({
   const save = () =>
     run(
       async () => {
-        let id = violation?.id_violation;
+        const id = violation.id_violation;
         if (canEdit) {
-          const response = await axios.post(`${API_URL}/daily/violations`, {
-            id_bo_phan: target.id_bo_phan,
-            date: target.date,
-            ma_nv: target.worker.ma_nv,
-            id_daily_criteria: target.criterion.id,
+          await axios.put(`${API_URL}/daily/violations/${id}`, {
             failed_items: failedItems,
             note,
           });
-          id = response.data.data.id_violation;
           await uploadImages(id, "before", before);
           setBefore([]);
         }
@@ -199,17 +194,6 @@ const ViolationModal = ({
           {/* TẠM ẨN KHẮC PHỤC: canEdit || canAddAfter */}
           {canEdit ? "Hủy" : "Đóng"}
         </Button>
-        {canEdit && !violation && (
-          <Button
-            type="primary"
-            danger
-            loading={saving}
-            disabled={tooMany || missingItems}
-            onClick={save}
-          >
-            Không đạt
-          </Button>
-        )}
         {canEdit && violation && (
           <Popconfirm
             title="Chấm tiêu chí này là đạt?"
@@ -243,27 +227,9 @@ const ViolationModal = ({
     <Modal
       open={Boolean(openTarget)}
       destroyOnClose
-      width={640}
+      {...layout}
       closable={!saving}
       onCancel={saving ? undefined : onClose}
-      style={isMobile ? { top: 0, paddingBottom: 0 } : { top: 40 }}
-      styles={{
-        // Phần thân tự cuộn để các nút ở chân luôn trong tầm bấm
-        content: {
-          display: "flex",
-          flexDirection: "column",
-          ...(isMobile
-            ? { height: "calc(100dvh - 16px)", padding: 16 }
-            : { maxHeight: "calc(100dvh - 80px)" }),
-        },
-        body: {
-          flex: "1 1 auto",
-          minHeight: 0,
-          overflowY: "auto",
-          margin: "0 -8px",
-          padding: "0 8px",
-        },
-      }}
       title={
         <div className="tw-pr-8">
           <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-mb-1">
@@ -284,6 +250,9 @@ const ViolationModal = ({
             )}
           </div>
           <div className="tw-break-words">{target.criterion?.name}</div>
+          <div className="tw-font-normal tw-text-[#1677ff] tw-break-words">
+            <PersonName person={target.worker} />
+          </div>
         </div>
       }
       footer={footer}
@@ -371,7 +340,7 @@ const ViolationModal = ({
               onChange={(e) => setNote(e.target.value)}
             />
             <div className="tw-text-xs tw-text-gray-500 tw-mt-1">
-              Ghi chú này sẽ được lưu khi chấm không đạt/lưu bổ sung
+              Ghi chú này sẽ được lưu khi bấm Lưu bổ sung
             </div>
           </div>
         ) : (

@@ -3,7 +3,7 @@
 // bấm Lưu, trừ điểm trừ của nhóm đã lưu (lưu riêng vì có ngày áp dụng). Kéo thả để sắp xếp nhóm; số
 // của tiêu chí theo vị trí (nhóm 2: 2.1, 2.2...) nên tự đổi theo.
 import React, { useState } from "react";
-import { Button, Card, Empty, Popconfirm, Tooltip } from "antd";
+import { Button, Card, Empty, Popconfirm, Tag, Tooltip } from "antd";
 import {
   DeleteOutlined,
   EditOutlined,
@@ -17,6 +17,7 @@ import GroupPointsModal from "./GroupPointsModal";
 import SortableList from "./SortableList";
 import { newKey, putCriterion } from "./checklistDraft";
 import { formatPoints } from "./format";
+import { describeRoles } from "./roles";
 
 // Nhóm đã lưu: mức đang dùng và mức sắp áp dụng gần nhất
 const describePoints = (sets) => {
@@ -115,6 +116,9 @@ const ChecklistGroups = ({
         <div className="tw-flex-1 tw-min-w-[160px] tw-font-semibold tw-text-base tw-break-words">
           {i + 1}. {group.name_group}
         </div>
+        <Tag color={group.roles.length ? "blue" : undefined} className="!tw-m-0">
+          {describeRoles(group.roles)}
+        </Tag>
         {renderPoints(group)}
         <div className="tw-shrink-0">
           <Button
@@ -171,7 +175,8 @@ const ChecklistGroups = ({
     >
       <div className="tw-text-gray-500 tw-mb-3">
         Không đạt một tiêu chí bất kỳ thì bị trừ điểm của cả nhóm. Không đạt nhiều tiêu chí trong
-        cùng nhóm cũng chỉ trừ một lần.
+        cùng nhóm cũng chỉ trừ một lần. Khi chấm, chỉ chọn được người thuộc đối tượng áp dụng của
+        nhóm.
       </div>
       {groups.length ? (
         <SortableList

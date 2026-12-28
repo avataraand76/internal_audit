@@ -7,14 +7,15 @@ const ApiError = require("../../utils/ApiError");
 const { normalizeScope } = require("../criteria/criteria.scope");
 const { attachStale } = require("../criteria/criteria.service");
 const { MAX_ITEMS, itemLetter, parseJson } = require("./daily.score");
+const { normalizeRoles } = require("./daily.roles");
 const { today, text, isPoints, POINTS_RULE, parseEffectiveFrom } = require("./daily.common");
 const {
   toSnapshot,
   hashOf,
   appliedBoPhan,
   criteriaFor,
-  describeChanges,
 } = require("./daily.checklist");
+const { diffVersion } = require("./daily.checklist.diff");
 
 const MAX_NAME = 255;
 
@@ -101,6 +102,7 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
       return {
         id_group: id,
         name_group: nameGroup,
+        roles: normalizeRoles(group.roles),
         ...(id === null ? { deduct_points: group.deduct_points } : {}),
         criteria: listOf(group.criteria).map((c, k) => {
           const number = `${i + 1}.${k + 1}`;
@@ -169,7 +171,8 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
     await repository.setActive(id, isActive, actor);
   };
 
-  // Lịch sử phiên bản, mới nhất trước, kèm mô tả thay đổi so với bản liền trước
+  // Lịch sử phiên bản, mới nhất trước, kèm nội dung đánh dấu thêm / bỏ so với bản liền
+  // trước
   const listVersions = async (id) => {
     await getOrThrow(db, id);
     const versions = (await repository.findVersions(id)).map((row) => ({
@@ -180,12 +183,14 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
       [...new Set(versions.flatMap((v) => v.data.phong_ban_ids))],
       [...new Set(versions.flatMap((v) => v.data.bo_phan_ids))]
     );
+    const byId = (rows) => new Map(rows.map((item) => [item.id, item]));
+    const unitsById = { phongBan: byId(names.phongBan), boPhan: byId(names.boPhan) };
     const nameOf = (rows) => Object.fromEntries(rows.map((item) => [item.id, item.name]));
     return {
       unitNames: { phongBan: nameOf(names.phongBan), boPhan: nameOf(names.boPhan) },
       versions: versions.map((version, i) => ({
         ...version,
-        changes: versions[i + 1] ? describeChanges(versions[i + 1].data, version.data) : [],
+        ...diffVersion(versions[i + 1]?.data || null, version.data, unitsById),
       })),
     };
   };
@@ -233,8 +238,8 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
   // Bộ phận được chấm trong ngày: Set id
   const appliedOn = async (date, units) => appliedBoPhan(await checklistsOn(date), units);
 
-  // Tiêu chí của bộ phận trong ngày, dạng chốt vào phiếu
-  const criteriaOn = async (date, units, idBoPhan) => {
+  // → hàm lấy tiêu chí của một bộ phận trong ngày, dạng chốt vào phiếu. Đọc DB một lần cho mọi bộ phận
+  const loadCriteria = async (date, units) => {
     const [checklists, points] = await Promise.all([checklistsOn(date), repository.findPoints()]);
     const pointOf = new Map(
       [...points].flatMap(([idGroup, rows]) => {
@@ -242,8 +247,9 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
         return row ? [[idGroup, row.deduct_points]] : [];
       })
     );
-    return criteriaFor(checklists, units, idBoPhan, pointOf);
+    return (idBoPhan) => criteriaFor(checklists, units, idBoPhan, pointOf);
   };
+  const criteriaOn = async (date, units, idBoPhan) => (await loadCriteria(date, units))(idBoPhan);
 
   return {
     list,
@@ -254,6 +260,7 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
     savePoints,
     cancelPoints,
     appliedOn,
+    loadCriteria,
     criteriaOn,
   };
 };

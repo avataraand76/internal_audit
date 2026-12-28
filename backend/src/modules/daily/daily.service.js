@@ -1,8 +1,10 @@
 // backend/src/modules/daily/daily.service.js
 // Chấm điểm cá nhân NLĐ hằng ngày (cấu trúc mới).
 // - Người chấm: người phụ trách bộ phận / phòng ban (Hi-TimeSheet hoặc được phân công) chấm
-//   phần mình; kiểm soát viên và admin chấm được mọi bộ phận.
-// - Mặc định mọi tiêu chí đều đạt, chỉ lưu tiêu chí KHÔNG đạt.
+//   phần mình; kiểm soát viên và admin chấm được mọi bộ phận. Nhóm tiêu chí chỉ dành cho quản
+//   đốc, tổ trưởng thì chỉ kiểm soát viên và admin chấm.
+// - Mặc định mọi tiêu chí đều đạt, chỉ lưu tiêu chí KHÔNG đạt: mở tiêu chí rồi chọn NLĐ không đạt.
+// - Nhóm tiêu chí có thể chỉ áp dụng cho một số chức vụ (daily.roles.js); chức vụ chốt vào phiếu.
 // - Tiêu chí lấy từ các checklist áp dụng cho bộ phận (daily.checklist.service.js).
 // - Điểm mỗi người tối đa 10, trừ theo nhóm tiêu chí (daily.score.js). Mức trừ chốt vào phiếu lúc mở.
 // - Điểm quy đổi ra tiền thưởng của ngày theo mức thưởng, cũng chốt vào phiếu lúc mở.
@@ -19,6 +21,7 @@ const moment = require("moment");
 const ApiError = require("../../utils/ApiError");
 const { toUnitTree } = require("../criteria/criteria.service");
 const { indexAbsences, applyAbsences, buildRoster } = require("./daily.roster");
+const { roleOf, appliesTo, describeRoles, isManagerOnly } = require("./daily.roles");
 const {
   MAX_SCORE,
   DEFAULT_DEDUCT,
@@ -36,6 +39,7 @@ const {
   POINTS_RULE,
   parseEffectiveFrom,
 } = require("./daily.common");
+const { summarizeChecklists } = require("./daily.checklist");
 const createChecklistService = require("./daily.checklist.service");
 const createScoreTable = require("./daily.scoreTable");
 
@@ -96,6 +100,16 @@ const createDailyService = ({
   const assertCanSee = (access, idPhongBan, idBoPhan) => {
     if (!access.canSee(idPhongBan, idBoPhan)) {
       throw ApiError.forbidden("Bạn không phụ trách bộ phận này.");
+    }
+  };
+
+  const canScore = (access, criterion) =>
+    access.isManager || !isManagerOnly(criterion?.roles);
+  const assertCanScore = (access, criterion) => {
+    if (!canScore(access, criterion)) {
+      throw ApiError.forbidden(
+        "Nhóm tiêu chí dành cho quản đốc, tổ trưởng chỉ kiểm soát viên và admin chấm được."
+      );
     }
   };
 
@@ -221,7 +235,7 @@ const createDailyService = ({
     );
   };
 
-  // NLĐ của các bộ phận trong ngày, theo Hi-TimeSheet: [{ ma_nv, ten_nv, id_bo_phan }]
+  // NLĐ của các bộ phận trong ngày, theo Hi-TimeSheet: [{ ma_nv, ten_nv, kh, id_bo_phan }]
   const findWorkers = async (boPhanIds, date) => {
     const sources = await repository.findSourceIds(boPhanIds);
     const idOf = new Map(sources.map((row) => [Number(row.id_sql), row.id]));
@@ -236,6 +250,22 @@ const createDailyService = ({
       id_bo_phan: idOf.get(Number(id_sql)),
     }));
   };
+
+  // Không đọc được thì vẫn chấm được mọi người khác, chỉ nhóm dành cho quản đốc không có ai
+  const loadForemen = async () => {
+    try {
+      return new Set(await repository.findForemen());
+    } catch (error) {
+      console.error("Lỗi đọc danh sách quản đốc:", error.message);
+      return new Set();
+    }
+  };
+
+  const withRoles = (workers, foremen) =>
+    workers.map((worker) => ({
+      ...worker,
+      role: roleOf(worker.kh, foremen.has(worker.ma_nv)),
+    }));
 
   const loadAbsences = async (date) => {
     const [leaveCodes, quit] = await Promise.all([
@@ -260,9 +290,17 @@ const createDailyService = ({
     const workersBySheet = groupBy(dayWorkers, (row) => row.id_sheet);
     const failedOf = (rows) => rows.filter((row) => row.violations > 0);
     const codesOf = (rows) => new Set(rows.map((row) => row.ma_nv));
+    const visibleSheets = sheets.filter((s) =>
+      access.canSee(s.id_phong_ban, s.id_bo_phan)
+    );
+    const failuresOf = groupBy(
+      await repository.findFailures(visibleSheets.map((s) => s.id_sheet)),
+      (row) => row.id_sheet
+    );
     const countLeave = (workers) =>
       workers.filter((w) => w.status === "leave").length;
-    const toRow = (sheet) => {
+    // roster: NLĐ mới nhất, bỏ trống thì theo danh sách đã lưu trong phiếu
+    const toRow = (sheet, roster) => {
       const workers = workersBySheet.get(sheet.id_sheet) || [];
       const failed = failedOf(workers);
       return {
@@ -280,26 +318,42 @@ const createDailyService = ({
         failed_workers: failed.length,
         started: true,
         confirmed: Boolean(sheet.confirmed_at),
+        checklists: summarizeChecklists(
+          readCriteria(sheet.criteria),
+          roster || workers,
+          failuresOf.get(sheet.id_sheet) || []
+        ),
       };
     };
-    const base = { date, is_today: date === today(), day_off: dayOff };
-    const visibleSheets = sheets.filter((s) =>
-      access.canSee(s.id_phong_ban, s.id_bo_phan)
-    );
+    const base = {
+      date,
+      is_today: date === today(),
+      day_off: dayOff,
+      is_manager: access.isManager,
+    };
     // Ngày không làm việc: chỉ còn phiếu đã có từ trước khi ngày này được khai là ngày nghỉ
-    if (dayOff) return { ...base, units: visibleSheets.map(toRow) };
+    if (dayOff) {
+      return { ...base, units: visibleSheets.map((sheet) => toRow(sheet)) };
+    }
 
     const units = await loadUnits();
-    const applied = await checklists.appliedOn(date, units);
+    const [applied, criteriaOf, foremen] = await Promise.all([
+      checklists.appliedOn(date, units),
+      checklists.loadCriteria(date, units),
+      loadForemen(),
+    ]);
     const visible = units.phongBan.flatMap((pb) =>
       pb.boPhan
         .filter((bp) => applied.has(bp.id) && access.canSee(pb.id, bp.id))
         .map((bp) => ({ pb, bp }))
     );
     const workersByUnit = groupBy(
-      await findWorkers(
-        visible.map(({ bp }) => bp.id),
-        date
+      withRoles(
+        await findWorkers(
+          visible.map(({ bp }) => bp.id),
+          date
+        ),
+        foremen
       ),
       (worker) => worker.id_bo_phan
     );
@@ -320,12 +374,13 @@ const createDailyService = ({
       );
       return {
         ...(sheet
-          ? toRow(sheet)
+          ? toRow(sheet, roster)
           : {
               violations: 0,
               failed_workers: 0,
               started: false,
               confirmed: false,
+              checklists: summarizeChecklists(criteriaOf(bp.id), roster, []),
             }),
         id_phong_ban: pb.id,
         ten_phong_ban: pb.name,
@@ -344,7 +399,7 @@ const createDailyService = ({
         ...rows.filter(
           (row) => row.started || row.total > (base.is_today ? 0 : row.leave)
         ),
-        ...[...sheetByUnit.values()].map(toRow),
+        ...[...sheetByUnit.values()].map((sheet) => toRow(sheet)),
       ],
     };
   };
@@ -363,10 +418,13 @@ const createDailyService = ({
   // NLĐ của phiếu theo khai báo vắng trễ mới nhất. Phiếu ngày cũ: giữ danh sách đã lưu, chỉ cập
   // nhật ai nghỉ (có thể được khai báo sau khi chấm xong).
   const createRosterBuilder = async (idBoPhan, date, hasSheet) => {
-    const [absences, workers] = await Promise.all([
+    const fresh = date === today() || !hasSheet;
+    const [absences, found, foremen] = await Promise.all([
       loadAbsences(date),
-      date === today() || !hasSheet ? findWorkers([idBoPhan], date) : null,
+      fresh ? findWorkers([idBoPhan], date) : null,
+      fresh ? loadForemen() : null,
     ]);
+    const workers = found && withRoles(found, foremen);
     return (stored, violations) => {
       const failed = new Set(violations.map((v) => v.ma_nv));
       return workers
@@ -471,7 +529,8 @@ const createDailyService = ({
       id_bo_phan: idBoPhan,
       ten_bo_phan: unit.ten_bo_phan,
       ten_phong_ban: unit.ten_phong_ban,
-      criteria,
+      // can_score: người đang xem có được chấm tiêu chí này không
+      criteria: criteria.map((c) => ({ ...c, can_score: canScore(access, c) })),
       workers,
       violations: await withImages(violations),
       confirmed_at: sheet?.confirmed_at || null,
@@ -552,9 +611,11 @@ const createDailyService = ({
       const workers = rosterOf(stored, violations);
       await repository.replaceSheetWorkers(conn, idSheet, workers, actor);
       return work(conn, {
+        access,
         idSheet,
         criteria: readCriteria(sheet.criteria),
         workers,
+        violations,
       });
     });
   };
@@ -584,33 +645,75 @@ const createDailyService = ({
     return failed;
   };
 
-  const saveViolation = (user, body, actor) =>
+  const parseNote = (value) => {
+    const note = text(value);
+    if (note.length > MAX_NOTE)
+      throw ApiError.badRequest(`Ghi chú tối đa ${MAX_NOTE} ký tự.`);
+    return note || null;
+  };
+
+  // Ghi một tiêu chí không đạt cho một hoặc nhiều NLĐ, mỗi người có mục con không đạt riêng, chung
+  // ghi chú. body.workers: [{ ma_nv, failed_items }]
+  // → { violations: [{ ma_nv, id_violation }] }
+  const addViolations = (user, body, actor) =>
     editSheet(
       user,
       body,
       actor,
-      async (conn, { idSheet, criteria, workers }) => {
-        const worker = findWorkerOrThrow(workers, body.ma_nv);
+      async (conn, { access, idSheet, criteria, workers, violations }) => {
         const criterion = criteria.find(
           (c) => c.id === Number(body.id_daily_criteria)
         );
         if (!criterion)
           throw ApiError.badRequest("Tiêu chí không áp dụng cho bộ phận này.");
-        const note = text(body.note);
-        if (note.length > MAX_NOTE)
-          throw ApiError.badRequest(`Ghi chú tối đa ${MAX_NOTE} ký tự.`);
-        const id = await repository.saveViolation(
-          conn,
-          {
-            idSheet,
-            maNv: worker.ma_nv,
-            idCriteria: criterion.id,
-            failedItems: parseFailedItems(body.failed_items, criterion.items),
-            note: note || null,
-          },
-          actor
+        assertCanScore(access, criterion);
+        const itemsOf = new Map(
+          (Array.isArray(body.workers) ? body.workers : []).map((w) => [
+            text(w?.ma_nv),
+            w?.failed_items,
+          ])
         );
-        return { id_violation: id };
+        if (!itemsOf.size)
+          throw ApiError.badRequest("Vui lòng chọn NLĐ không đạt.");
+        const failed = new Set(
+          violations
+            .filter((v) => v.id_daily_criteria === criterion.id)
+            .map((v) => v.ma_nv)
+        );
+        const chosen = [...itemsOf].map(([code, items]) => {
+          const worker = findWorkerOrThrow(workers, code);
+          const name = `${worker.ma_nv} - ${worker.ten_nv}`;
+          if (!appliesTo(criterion.roles, worker.role)) {
+            throw ApiError.badRequest(
+              `Tiêu chí này chỉ áp dụng cho ${describeRoles(criterion.roles)}, không áp dụng cho ${name}.`
+            );
+          }
+          // Người khác vừa ghi: không ghi đè mục con và ghi chú của họ
+          if (failed.has(worker.ma_nv)) {
+            throw ApiError.conflict(`${name} đã được ghi không đạt tiêu chí này.`);
+          }
+          return {
+            maNv: worker.ma_nv,
+            failedItems: parseFailedItems(items, criterion.items),
+          };
+        });
+        const note = parseNote(body.note);
+        const saved = [];
+        for (const { maNv, failedItems } of chosen) {
+          const id = await repository.saveViolation(
+            conn,
+            {
+              idSheet,
+              maNv,
+              idCriteria: criterion.id,
+              failedItems,
+              note,
+            },
+            actor
+          );
+          saved.push({ ma_nv: maNv, id_violation: id });
+        }
+        return { violations: saved };
       }
     );
 
@@ -661,6 +764,12 @@ const createDailyService = ({
         );
       }
     } else {
+      assertCanScore(
+        access,
+        readCriteria(violation.criteria).find(
+          (c) => c.id === violation.id_daily_criteria
+        )
+      );
       assertCanEditDate(violation.score_date, violation);
       assertNotConfirmed(violation);
     }
@@ -673,6 +782,33 @@ const createDailyService = ({
 
   const removeFiles = (images) =>
     Promise.all(images.map((image) => drive.remove(image.file_id)));
+
+  // Sửa mục không đạt, ghi chú của một lỗi đã ghi
+  const updateViolation = async (user, id, body, actor) => {
+    const violation = await violationFor(user, id, "before");
+    await editSheet(
+      user,
+      { id_bo_phan: violation.id_bo_phan, date: violation.score_date },
+      actor,
+      async (conn, { idSheet, criteria, violations }) => {
+        if (!violations.some((v) => v.id_violation === violation.id_violation)) {
+          throw ApiError.notFound("Lỗi này vừa được bỏ.");
+        }
+        const criterion = criteria.find((c) => c.id === violation.id_daily_criteria);
+        await repository.saveViolation(
+          conn,
+          {
+            idSheet,
+            maNv: violation.ma_nv,
+            idCriteria: criterion.id,
+            failedItems: parseFailedItems(body?.failed_items, criterion.items),
+            note: parseNote(body?.note),
+          },
+          actor
+        );
+      }
+    );
+  };
 
   const deleteViolation = async (user, id, actor) => {
     const violation = await violationFor(user, id, "before");
@@ -764,7 +900,8 @@ const createDailyService = ({
     bonusBands,
     listUnits,
     getSheet,
-    saveViolation,
+    addViolations,
+    updateViolation,
     confirm,
     unlock,
     assertCanAddImage,

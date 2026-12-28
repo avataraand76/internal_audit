@@ -10,7 +10,7 @@ const StatusTag = ({ confirmed }) => (
   </Tag>
 );
 
-const UnitList = ({ data, onSelect }) => {
+const UnitList = ({ data, title, onSelect }) => {
   if (!data.units.length) {
     let text = "Ngày này không có bộ phận nào cần chấm";
     if (data.day_off) {
@@ -26,6 +26,7 @@ const UnitList = ({ data, onSelect }) => {
   return (
     <UnitCards
       units={data.units}
+      title={title}
       note={(units) =>
         `đã xác nhận ${units.filter((unit) => unit.confirmed).length}/${units.length} bộ phận`
       }

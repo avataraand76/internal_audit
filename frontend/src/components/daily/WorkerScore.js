@@ -1,10 +1,16 @@
 // frontend/src/components/daily/WorkerScore.js
-// Chấm một NLĐ: tiêu chí chia theo checklist và nhóm, bố cục giống trang chấm điểm bộ phận
-// (DetailedPhasePage). Bấm vào tiêu chí để ghi không đạt hoặc xem lỗi.
+// Điểm của một NLĐ trong ngày: các tiêu chí áp dụng cho người đó. Bấm vào tiêu chí không đạt để xem
+// hoặc sửa lỗi; ghi lỗi mới ở màn hình chấm theo tiêu chí (CriteriaBoard).
 import React, { useState } from "react";
-import { Alert, Button, Card, Collapse, Empty, Input, Select, Tag } from "antd";
+import { Alert, Button, Card, Empty, Input, Select, Tag } from "antd";
 import { ArrowLeftOutlined, SearchOutlined } from "@ant-design/icons";
 import moment from "moment";
+import CriteriaGroups, {
+  byChecklist,
+  filterGroups,
+  matchesKeyword,
+  toGroups,
+} from "./CriteriaGroups";
 import ViolationModal from "./ViolationModal";
 import {
   describeBands,
@@ -13,6 +19,8 @@ import {
   itemLetter,
   normalize,
 } from "./format";
+import PersonName from "./PersonName";
+import { appliesTo } from "./roles";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "Tất cả trạng thái" },
@@ -22,42 +30,6 @@ const STATUS_OPTIONS = [
   // { value: "notFixed", label: "Chưa khắc phục" },
 ];
 
-// [{ id, name, id_checklist, name_checklist, deduct_points, criteria }]
-const toGroups = (criteria) => {
-  const groups = new Map();
-  criteria.forEach((c) => {
-    if (!groups.has(c.id_group)) {
-      groups.set(c.id_group, {
-        id: c.id_group,
-        // Phiếu trước khi có checklist không có số nhóm
-        name: c.group_no ? `${c.group_no}. ${c.name_group}` : c.name_group,
-        id_checklist: c.id_checklist,
-        name_checklist: c.name_checklist,
-        deduct_points: c.deduct_points,
-        criteria: [],
-      });
-    }
-    groups.get(c.id_group).criteria.push(c);
-  });
-  return [...groups.values()];
-};
-
-// [{ id, name, groups }]. Phiếu trước khi có checklist: một phần tử có id, name = null
-const byChecklist = (groups) => {
-  const checklists = new Map();
-  groups.forEach((group) => {
-    if (!checklists.has(group.id_checklist)) {
-      checklists.set(group.id_checklist, {
-        id: group.id_checklist,
-        name: group.name_checklist,
-        groups: [],
-      });
-    }
-    checklists.get(group.id_checklist).groups.push(group);
-  });
-  return [...checklists.values()];
-};
-
 const matchesStatus = (status, violation) => {
   if (status === "passed") return !violation;
   if (status === "failed") return Boolean(violation);
@@ -66,16 +38,16 @@ const matchesStatus = (status, violation) => {
   return true;
 };
 
-const CriterionCard = ({ criterion, violation, disabled, onClick }) => (
+const CriterionCard = ({ criterion, violation, onClick }) => (
   <button
     type="button"
-    disabled={disabled}
+    disabled={!violation}
     onClick={onClick}
-    className={`tw-flex tw-flex-col tw-w-full tw-h-full tw-text-left tw-rounded-lg tw-p-3 tw-border-solid ${
+    className={`tw-flex tw-flex-col tw-w-full tw-h-full tw-text-left tw-text-gray-900 tw-rounded-lg tw-p-3 tw-border-solid ${
       violation
         ? "tw-border-2 tw-border-[#FF0000] tw-bg-[#FFEBEE]"
         : "tw-border tw-border-gray-200 tw-bg-white"
-    } ${disabled ? "tw-cursor-default" : "tw-cursor-pointer hover:tw-shadow-md"}`}
+    } ${violation ? "tw-cursor-pointer hover:tw-shadow-md" : "tw-cursor-default"}`}
   >
     <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-1 tw-mb-1 tw-w-full">
       <span className="tw-text-xs tw-text-gray-500">
@@ -117,8 +89,6 @@ const CriterionCard = ({ criterion, violation, disabled, onClick }) => (
 const WorkerScore = ({
   sheet,
   maNv,
-  idBoPhan,
-  date,
   onSwitch,
   onBack,
   onChanged,
@@ -126,10 +96,7 @@ const WorkerScore = ({
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("all");
   const [criterionId, setCriterionId] = useState(null);
-  const { criteria, workers, can_edit: canEdit, max_score: maxScore } = sheet;
-  const groups = toGroups(criteria);
-  // Ít tiêu chí nên mở sẵn mọi nhóm, chấm một người chỉ cần một lần bấm
-  const [collapsed, setCollapsed] = useState([]);
+  const { workers, can_edit: canEdit, max_score: maxScore } = sheet;
 
   const worker = workers.find((w) => w.ma_nv === maNv);
   const isPresent = worker?.status === "present";
@@ -185,20 +152,15 @@ const WorkerScore = ({
       .filter((v) => v.ma_nv === maNv)
       .map((v) => [v.id_daily_criteria, v])
   );
+  const criteria = sheet.criteria.filter(
+    (c) => appliesTo(c.roles, worker.role) || violationOf.has(c.id)
+  );
+  const groups = toGroups(criteria);
   const deductedIds = new Set(worker.deductions.map((d) => d.id_group));
-  const search = normalize(keyword.trim());
-  const shown = groups
-    .map((group) => ({
-      ...group,
-      criteria: group.criteria.filter(
-        (c) =>
-          normalize(`${c.codename} ${c.name} ${c.description} ${(c.items || []).join(" ")}`).includes(
-            search
-          ) && matchesStatus(status, violationOf.get(c.id))
-      ),
-    }))
-    .filter((group) => group.criteria.length);
-  const isFiltering = Boolean(search) || status !== "all";
+  const shown = filterGroups(
+    groups,
+    (c) => matchesKeyword(c, keyword) && matchesStatus(status, violationOf.get(c.id))
+  );
 
   const criterion = criteria.find((c) => c.id === criterionId);
   const target = criterion
@@ -206,8 +168,6 @@ const WorkerScore = ({
         worker,
         criterion,
         violation: violationOf.get(criterion.id) || null,
-        id_bo_phan: idBoPhan,
-        date,
       }
     : null;
   const isLow = worker.score !== null && worker.score < maxScore;
@@ -223,7 +183,7 @@ const WorkerScore = ({
               Thông tin chung
             </h3>
             <div className="tw-text-base tw-font-semibold tw-text-[#1677ff] tw-break-words">
-              {worker.ma_nv} - {worker.ten_nv}
+              <PersonName person={worker} />
             </div>
             {isPresent && (
               <div className="tw-text-sm tw-text-gray-500">
@@ -328,72 +288,40 @@ const WorkerScore = ({
             <h3 className="tw-text-lg tw-font-semibold tw-m-0">
               Nhóm và tiêu chí chấm điểm
             </h3>
+            {canEdit && (
+              <div className="tw-text-sm tw-text-gray-500">
+                Bấm vào tiêu chí không đạt để sửa hoặc bỏ lỗi. Ghi lỗi mới ở phần Theo tiêu chí của
+                bộ phận.
+              </div>
+            )}
           </div>
 
           {shown.length ? (
-            byChecklist(shown).map((checklist) => (
-              <div key={checklist.id}>
-                {checklist.name && (
-                  <div className="tw-font-semibold tw-text-[#1677ff] tw-mb-2 tw-break-words">
-                    {checklist.name}
-                  </div>
-                )}
-                <Collapse
-                  bordered={false}
-                  className="!tw-bg-transparent tw-flex tw-flex-col tw-gap-3"
-                  // Đang tìm hoặc lọc thì mở hết để thấy kết quả
-                  activeKey={checklist.groups
-                    .map((group) => group.id)
-                    .filter((id) => isFiltering || !collapsed.includes(id))}
-                  onChange={(keys) => {
-                    if (isFiltering) return;
-                    const open = new Set(keys.map(Number));
-                    const ids = checklist.groups.map((group) => group.id);
-                    setCollapsed((prev) => [
-                      ...prev.filter((id) => !ids.includes(id)),
-                      ...ids.filter((id) => !open.has(id)),
-                    ]);
-                  }}
-                  items={checklist.groups.map((group) => ({
-                    key: group.id,
-                    label: (
-                      <span className="tw-font-semibold">{group.name}</span>
-                    ),
-                    extra: (
-                      <span
-                        className={
-                          deductedIds.has(group.id)
-                            ? "tw-font-semibold tw-text-red-600"
-                            : "tw-text-gray-500"
-                        }
-                      >
-                        {deductedIds.has(group.id) ? "Đã trừ" : "Trừ"}{" "}
-                        {formatPoints(group.deduct_points)} điểm
-                        {deductedIds.has(group.id) ? "" : " nếu không đạt"}
-                      </span>
-                    ),
-                    style: {
-                      background: "#fff",
-                      border: "1px solid #f0f0f0",
-                      borderRadius: 8,
-                    },
-                    children: (
-                      <div className="tw-grid tw-grid-cols-1 md:tw-grid-cols-2 xl:tw-grid-cols-3 tw-gap-3 tw-pt-2">
-                        {group.criteria.map((c) => (
-                          <CriterionCard
-                            key={c.id}
-                            criterion={c}
-                            violation={violationOf.get(c.id)}
-                            disabled={!violationOf.has(c.id) && !canEdit}
-                            onClick={() => setCriterionId(c.id)}
-                          />
-                        ))}
-                      </div>
-                    ),
-                  }))}
+            <CriteriaGroups
+              groups={shown}
+              // Đang tìm hoặc lọc thì mở hết để thấy kết quả
+              expandAll={Boolean(keyword.trim()) || status !== "all"}
+              extraOf={(group) => (
+                <span
+                  className={
+                    deductedIds.has(group.id)
+                      ? "tw-font-semibold tw-text-red-600"
+                      : "tw-text-gray-500"
+                  }
+                >
+                  {deductedIds.has(group.id) ? "Đã trừ" : "Trừ"}{" "}
+                  {formatPoints(group.deduct_points)} điểm
+                  {deductedIds.has(group.id) ? "" : " nếu không đạt"}
+                </span>
+              )}
+              renderCriterion={(c) => (
+                <CriterionCard
+                  criterion={c}
+                  violation={violationOf.get(c.id)}
+                  onClick={() => setCriterionId(c.id)}
                 />
-              </div>
-            ))
+              )}
+            />
           ) : (
             <Empty description="Không có tiêu chí nào" />
           )}
@@ -402,7 +330,7 @@ const WorkerScore = ({
 
       <ViolationModal
         target={target}
-        canEdit={canEdit}
+        canEdit={canEdit && Boolean(criterion?.can_score)}
         canRemediate={sheet.can_remediate}
         onClose={() => setCriterionId(null)}
         onChanged={onChanged}

@@ -24,3 +24,6 @@ yarn-error.log*
 
 # backend env
 .env
+
+# sao lưu của scripts/importDailyChecklists.js
+backups

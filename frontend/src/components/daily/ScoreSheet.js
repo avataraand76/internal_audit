@@ -1,6 +1,7 @@
 // frontend/src/components/daily/ScoreSheet.js
-// Phiếu chấm của một bộ phận trong một ngày: danh sách NLĐ, bấm vào một người thì mở trang chấm
-// của người đó. Mặc định mọi tiêu chí đều đạt, mỗi thao tác lưu ngay.
+// Phiếu chấm của một bộ phận trong một ngày. Chấm theo tiêu chí: mở tiêu chí rồi chọn người không
+// đạt. Danh sách NLĐ để xem điểm và lỗi của từng người. Mặc định mọi tiêu chí đều đạt, mỗi thao tác
+// lưu ngay.
 import React, {
   useCallback,
   useEffect,
@@ -8,16 +9,30 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, Button, Modal, Spin, message } from "antd";
+import { Alert, Button, Modal, Segmented, Spin, message } from "antd";
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import axios from "axios";
 import API_URL from "../../data/api";
 import { apiErrorMessage } from "../criteriaV2/labels";
+import CriteriaBoard from "./CriteriaBoard";
+import SheetHeader from "./SheetHeader";
 import WorkerList from "./WorkerList";
 import WorkerScore from "./WorkerScore";
+import { appliesTo } from "./roles";
 
-// maNv: người đang mở, null = danh sách
-const ScoreSheet = ({ idBoPhan, date, maNv, onSelectWorker, onBack }) => {
+// view: "criteria" | "workers"; maNv: người đang mở, null = không mở ai; idChecklist: checklist của
+// khu vực đã chọn, null = mọi checklist
+const ScoreSheet = ({
+  idBoPhan,
+  date,
+  view,
+  maNv,
+  idChecklist,
+  onShowAll,
+  onView,
+  onSelectWorker,
+  onBack,
+}) => {
   const [sheet, setSheet] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,8 +89,6 @@ const ScoreSheet = ({ idBoPhan, date, maNv, onSelectWorker, onBack }) => {
         key={maNv}
         sheet={sheet}
         maNv={maNv}
-        idBoPhan={idBoPhan}
-        date={date}
         onSwitch={(next) => onSelectWorker(next, { replace: true })}
         onBack={() => onSelectWorker(null)}
         onChanged={load}
@@ -101,6 +114,9 @@ const ScoreSheet = ({ idBoPhan, date, maNv, onSelectWorker, onBack }) => {
   };
 
   const askConfirm = () => {
+    const hasSupervisorPart = sheet.criteria.some(
+      (c) => !c.can_score && sheet.workers.some((w) => appliesTo(c.roles, w.role))
+    );
     const present = sheet.workers.filter((w) => w.status === "present").length;
     Modal.confirm({
       title: "Xác nhận phiếu điểm?",
@@ -108,12 +124,19 @@ const ScoreSheet = ({ idBoPhan, date, maNv, onSelectWorker, onBack }) => {
         <>
           <div>
             {present} người lao động · {sheet.workers.length - present} vắng,
-            nghỉ · {sheet.violations.length} tiêu chí không đạt.
+            nghỉ · {sheet.violations.length} lượt không đạt.
           </div>
           <div className="tw-mt-2">
             Điểm và tiền thưởng được ghi nhận, phiếu bị khoá: không chấm thêm và
             không sửa được nữa.
           </div>
+          {/* Người phụ trách xác nhận sớm thì kiểm soát viên không ghi được nữa */}
+          {hasSupervisorPart && (
+            <div className="tw-mt-2 tw-text-red-600">
+              Phiếu có nhóm do kiểm soát viên chấm. Chỉ xác nhận khi kiểm soát viên đã chấm
+              xong.
+            </div>
+          )}
         </>
       ),
       okText: "Xác nhận",
@@ -135,21 +158,49 @@ const ScoreSheet = ({ idBoPhan, date, maNv, onSelectWorker, onBack }) => {
     });
 
   return (
-    <WorkerList
-      sheet={sheet}
-      busy={busy}
-      keyword={keyword}
-      onKeyword={setKeyword}
-      filter={filter}
-      onFilter={setFilter}
-      onSelect={(next) => {
-        listScroll.current = window.scrollY;
-        onSelectWorker(next);
-      }}
-      onConfirm={askConfirm}
-      onUnlock={askUnlock}
-      onBack={onBack}
-    />
+    <>
+      <SheetHeader
+        sheet={sheet}
+        busy={busy}
+        onConfirm={askConfirm}
+        onUnlock={askUnlock}
+        onBack={onBack}
+      />
+      <Segmented
+        aria-label="Cách xem phiếu"
+        className="tw-mb-3"
+        value={view}
+        onChange={onView}
+        options={[
+          { value: "criteria", label: "Theo tiêu chí" },
+          { value: "workers", label: "Theo người lao động" },
+        ]}
+      />
+      {view === "workers" ? (
+        <WorkerList
+          sheet={sheet}
+          keyword={keyword}
+          onKeyword={setKeyword}
+          filter={filter}
+          onFilter={setFilter}
+          onSelect={(next) => {
+            listScroll.current = window.scrollY;
+            onSelectWorker(next);
+          }}
+        />
+      ) : (
+        sheet.criteria.length > 0 && (
+          <CriteriaBoard
+            sheet={sheet}
+            idBoPhan={idBoPhan}
+            date={date}
+            idChecklist={idChecklist}
+            onShowAll={onShowAll}
+            onChanged={load}
+          />
+        )
+      )}
+    </>
   );
 };
 

@@ -33,6 +33,7 @@ dùng tên cũ: `tb_phase_test` nay là `tb_phase`, `tb_daily_sheet_test` nay l�
 | `2026_12_28_ksnb_daily_score_response.sql` | NLĐ đồng ý / không đồng ý điểm, gửi từ Tiện ích nội bộ: bảng mới `tb_daily_score_response` |
 | `2026_12_28b_ksnb_daily_checklist.sql` | Checklist chấm cá nhân 3 cấp: checklist (phạm vi) > nhóm (điểm trừ) > tiêu chí. Bảng mới `tb_daily_checklist`, `tb_daily_group`, `tb_daily_group_point`, `tb_daily_checklist_version`; thêm `id_group`, `sort_order` vào `tb_daily_criteria`. Tiêu chí mẫu cũ đã xoá, không chuyển sang. Đã chạy ngày 28/12/2026 |
 | `2026_12_28c_ksnb_daily_criteria_items.sql` | Mục con a, b, c của tiêu chí cá nhân: thêm cột `items` vào `tb_daily_criteria`, `failed_items` vào `tb_daily_violation`. Đã chạy ngày 28/12/2026 |
+| `2026_12_28d_ksnb_daily_group_roles.sql` | Đối tượng áp dụng của nhóm tiêu chí cá nhân: thêm cột `roles` vào `tb_daily_group`, `role` vào `tb_daily_sheet_worker`. Đã chạy ngày 28/12/2026 |
 
 ## Cấu trúc mới làm gì
 
@@ -44,7 +45,13 @@ dùng tên cũ: `tb_phase_test` nay là `tb_phase`, `tb_daily_sheet_test` nay l�
   báo cáo (GĐ3), phạm vi khắc phục (GĐ4).
 - Chấm điểm hằng ngày (`/daily`, trang `/daily-score`): bộ phận được chấm là
   bộ phận nằm trong phạm vi của checklist cá nhân đang dùng; bộ phận thuộc nhiều checklist thì phiếu gộp tiêu chí
-  của các checklist đó. NLĐ đang làm việc lấy thẳng từ SQL Server Hi-TimeSheet
+  của các checklist đó. Người chấm mở từng tiêu chí rồi chọn NLĐ không đạt. Nhóm tiêu chí có thể chỉ áp dụng cho
+  quản đốc, tổ trưởng (gồm tổ phó) hoặc công nhân: tổ trưởng và công nhân theo mã `KH` của `Hr_NhanVien`, quản đốc
+  theo `pm_xac_nhan_cong.pm_phan_quyen_cong_luong` của Tiện ích nội bộ (chỉ đọc), chốt vào phiếu; quy tắc ở
+  `src/modules/daily/daily.roles.js`. Nhóm chỉ dành cho quản đốc, tổ trưởng thì chỉ kiểm soát viên và admin chấm.
+  Kiểm soát viên và admin chọn chỗ chấm theo khu vực của xưởng (`frontend/src/components/daily/areas.js`): khu vực gắn
+  với checklist qua số trong tên checklist, vd "(Check list số 2)".
+  NLĐ đang làm việc lấy thẳng từ SQL Server Hi-TimeSheet
   (`Hr_NhanVien`, không qua `sync_nhan_vien` vì bản đồng bộ còn sót người đã xoá / nghỉ), bỏ người đã thôi việc
   (`staff_profile`). Vắng, nghỉ lấy từ SQL Server Hi-TimeSheet (biến `MSSQL_*` trong `.env`, chỉ đọc), cùng
   nguồn với trang Khai báo vắng trễ của Tiện ích nội bộ: không có giờ vào và có mã nghỉ thì không chấm, trừ

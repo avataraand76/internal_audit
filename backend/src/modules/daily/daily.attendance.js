@@ -26,7 +26,8 @@ const createDailyAttendance = (hiTimeSheet) => {
     );
   };
 
-  // NLĐ đang làm việc của các bộ phận (Hr_PhongBan.Id): [{ ma_nv, ten_nv, id_sql }]
+  // NLĐ đang làm việc của các bộ phận (Hr_PhongBan.Id): [{ ma_nv, ten_nv, id_sql, kh }]
+  // kh: mã công việc, dùng để biết chức vụ (daily.roles.js)
   // Không lấy từ sync_nhan_vien: người bị xoá hoặc đã chuyển sang "nghỉ việc" trên Hi-TimeSheet
   // có thể vẫn còn ở bộ phận cũ trong bản đồng bộ.
   const findWorkers = async (sqlIds) => {
@@ -34,7 +35,7 @@ const createDailyAttendance = (hiTimeSheet) => {
     if (!ids.length) return [];
     return hiTimeSheet.query(
       `SELECT LTRIM(RTRIM(nv.SoThe)) AS ma_nv, LTRIM(RTRIM(nv.HoTen)) AS ten_nv,
-              nv.PhongBanId AS id_sql
+              nv.PhongBanId AS id_sql, LTRIM(RTRIM(nv.KH)) AS kh
        FROM HiTimeSheet.dbo.Hr_NhanVien nv
        WHERE nv.PhongBanId IN (${ids.join(",")})
          AND nv.TrangThai = 'Active' AND nv.NgayNghiViec IS NULL AND ${NOT_EXCLUDED}
@@ -43,7 +44,8 @@ const createDailyAttendance = (hiTimeSheet) => {
   };
 
   // Như findWorkers nhưng của một ngày đã qua: bảng chấm công giữ bộ phận của từng người đúng
-  // ngày đó, nên vẫn đúng khi sau này họ chuyển bộ phận hoặc nghỉ việc.
+  // ngày đó, nên vẫn đúng khi sau này họ chuyển bộ phận hoặc nghỉ việc. Riêng mã KH chỉ có mã
+  // hiện tại.
   const findWorkersOn = async (date, sqlIds) => {
     const ids = sqlIds.map(Number).filter(Number.isInteger);
     if (!ids.length) return [];
@@ -51,7 +53,7 @@ const createDailyAttendance = (hiTimeSheet) => {
     return hiTimeSheet.query(
       `IF OBJECT_ID('${table}') IS NOT NULL
          SELECT DISTINCT LTRIM(RTRIM(nv.SoThe)) AS ma_nv, LTRIM(RTRIM(nv.HoTen)) AS ten_nv,
-                cc.PhongBanId AS id_sql
+                cc.PhongBanId AS id_sql, LTRIM(RTRIM(nv.KH)) AS kh
          FROM ${table} cc
          JOIN HiTimeSheet.dbo.Hr_NhanVien nv ON nv.SoThe = cc.SoThe
          WHERE cc.NgayThang = @date AND cc.PhongBanId IN (${ids.join(",")})
@@ -59,7 +61,7 @@ const createDailyAttendance = (hiTimeSheet) => {
            AND ${NOT_EXCLUDED}
          ORDER BY ma_nv
        ELSE
-         SELECT TOP 0 '' AS ma_nv, '' AS ten_nv, 0 AS id_sql`,
+         SELECT TOP 0 '' AS ma_nv, '' AS ten_nv, 0 AS id_sql, '' AS kh`,
       { date }
     );
   };

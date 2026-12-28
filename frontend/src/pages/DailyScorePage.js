@@ -1,8 +1,8 @@
 // frontend/src/pages/DailyScorePage.js
 // Chấm điểm cá nhân NLĐ hằng ngày (chỉ có ở cấu trúc mới).
-// Trạng thái nằm trên URL (?tab=&date=&month=&bp=&nv=) để nút Back và tải lại trang giữ đúng chỗ.
+// Trạng thái nằm trên URL (?tab=&date=&month=&by=&pb=&bp=&cl=&view=&nv=) để nút Back và tải lại trang giữ đúng chỗ.
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, DatePicker, Spin, Tabs } from "antd";
+import { Alert, DatePicker, Segmented, Spin, Tabs } from "antd";
 import { Navigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import dayjs from "dayjs";
@@ -10,6 +10,7 @@ import moment from "moment";
 import API_URL from "../data/api";
 // TẠM ẨN KHẮC PHỤC
 // import PendingList from "../components/daily/PendingList";
+import AreaView from "../components/daily/AreaView";
 import ScoreSheet from "../components/daily/ScoreSheet";
 import {
   MonthPicker,
@@ -19,7 +20,9 @@ import {
 import UnitList from "../components/daily/UnitList";
 import { apiErrorMessage } from "../components/criteriaV2/labels";
 
-const DailyUnits = ({ date, onSelect }) => {
+// Kiểm soát viên, admin: chọn theo khu vực (mặc định) hoặc theo bộ phận. Người phụ trách: chỉ có thẻ
+// bộ phận. onSelect(idBoPhan, idChecklist)
+const DailyUnits = ({ date, by, idPhongBan, onBy, onPhongBan, onSelect }) => {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
 
@@ -38,7 +41,33 @@ const DailyUnits = ({ date, onSelect }) => {
 
   if (error) return <Alert type="error" showIcon message={error} />;
   if (!data) return <Spin className="tw-block tw-my-10" />;
-  return <UnitList data={data} onSelect={onSelect} />;
+  const cards = <UnitList data={data} onSelect={(id) => onSelect(id, null)} />;
+  if (!data.is_manager || !data.units.length) return cards;
+  const isByUnit = by === "unit";
+  return (
+    <>
+      <Segmented
+        aria-label="Cách chọn chỗ chấm"
+        className="tw-mb-4"
+        value={isByUnit ? "unit" : "area"}
+        onChange={(value) => onBy(value === "unit" ? value : null)}
+        options={[
+          { value: "area", label: "Theo khu vực" },
+          { value: "unit", label: "Theo bộ phận" },
+        ]}
+      />
+      {isByUnit ? (
+        cards
+      ) : (
+        <AreaView
+          data={data}
+          idPhongBan={idPhongBan}
+          onPhongBan={onPhongBan}
+          onSelect={onSelect}
+        />
+      )}
+    </>
+  );
 };
 
 const DailyScorePage = () => {
@@ -47,6 +76,12 @@ const DailyScorePage = () => {
   const date = params.get("date") || today;
   const idBoPhan = Number(params.get("bp")) || null;
   const maNv = params.get("nv");
+  // Cách chọn chỗ chấm, xưởng và checklist đã chọn: giữ lại để quay về đúng chỗ
+  const by = params.get("by");
+  const idPhongBan = Number(params.get("pb")) || null;
+  const idChecklist = Number(params.get("cl")) || null;
+  // Đang mở một người thì quay lại danh sách NLĐ
+  const view = maNv || params.get("view") === "workers" ? "workers" : "criteria";
   // TẠM ẨN KHẮC PHỤC: link cũ ?tab=pending mở thẻ Chấm điểm
   // const tab = params.get("tab") || "score";
   const tab = params.get("tab") === "table" ? "table" : "score";
@@ -62,6 +97,10 @@ const DailyScorePage = () => {
     [setParams]
   );
   const dateParam = date === today ? null : date;
+  const goScore = (next, options) =>
+    go({ date: dateParam, by, pb: idPhongBan, ...next }, options);
+  const goSheet = (next, options) =>
+    goScore({ bp: idBoPhan, cl: idChecklist, ...next }, options);
   const goTable = (nextMonth, bp) =>
     go({ tab: "table", month: nextMonth === thisMonth ? null : nextMonth, bp });
 
@@ -76,11 +115,17 @@ const DailyScorePage = () => {
       <ScoreSheet
         idBoPhan={idBoPhan}
         date={date}
+        view={view}
         maNv={maNv}
-        onSelectWorker={(nv, options) =>
-          go({ date: dateParam, bp: idBoPhan, nv }, options)
+        idChecklist={idChecklist}
+        onShowAll={() => goSheet({ cl: null }, { replace: true })}
+        onView={(next) =>
+          goSheet({ view: next === "workers" && next }, { replace: true })
         }
-        onBack={() => go({ date: dateParam })}
+        onSelectWorker={(nv, options) =>
+          goSheet({ view: "workers", nv }, options)
+        }
+        onBack={() => goScore({})}
       />
     );
   }
@@ -113,7 +158,7 @@ const DailyScorePage = () => {
             value={dayjs(date)}
             onChange={(value) => {
               const next = value.format("YYYY-MM-DD");
-              go({ date: next === today ? null : next });
+              goScore({ date: next === today ? null : next });
             }}
           />
         )}
@@ -132,7 +177,11 @@ const DailyScorePage = () => {
             children: (
               <DailyUnits
                 date={date}
-                onSelect={(bp) => go({ date: dateParam, bp })}
+                by={by}
+                idPhongBan={idPhongBan}
+                onBy={(next) => goScore({ by: next }, { replace: true })}
+                onPhongBan={(pb) => goScore({ pb }, { replace: true })}
+                onSelect={(bp, cl) => goScore({ bp, cl })}
               />
             ),
           },

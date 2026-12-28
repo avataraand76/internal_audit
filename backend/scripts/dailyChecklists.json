@@ -1,0 +1,417 @@
+[
+  {
+    "name_checklist": "HÀNH LANG KHU VỰC BẢNG THÔNG TIN, CỬA RA VÀO (Checklist số 1)",
+    "description": "Áp dụng cho: hành lang khu vực bảng thông tin, cửa ra vào; hành lang đầu chuyền; hành lang cuối chuyền; hành lang ngoài xưởng.",
+    "units": [
+      "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
+      "XƯỞNG 2 / QUẢN LÝ XƯỞNG 2",
+      "XƯỞNG 3 / QUẢN LÝ XƯỞNG 3",
+      "XƯỞNG 4 / QUẢN LÝ XƯỞNG 4"
+    ],
+    "groups": [
+      {
+        "name_group": "Hành lang khu vực bảng thông tin, cửa ra vào",
+        "roles": [
+          "quan_doc"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Sàn xưởng có đảm bảo không có vết bẩn, sơ chỉ, rác rơi vãi không?"
+          },
+          {
+            "name_criteria": "Tường xưởng có đảm bảo không bám bụi, không có vết bẩn và không bị bong tróc sơn không?"
+          },
+          {
+            "name_criteria": "Có đảm bảo không để hàng hóa, xe đẩy, rác hoặc dây dẫn cản trở lối thoát nạn hoặc bình chữa cháy không?"
+          },
+          {
+            "name_criteria": "Rác sinh hoạt và rác tái chế có được bỏ đúng thùng theo trực quan trên thùng không?"
+          },
+          {
+            "name_criteria": "Tủ điện có được đóng kín và có trực quan cảnh báo không?"
+          },
+          {
+            "name_criteria": "Checklist tủ điện, quạt hút, đèn sạc chiếu sáng và bình chữa cháy có được cập nhật đầy đủ không?"
+          },
+          {
+            "name_criteria": "Đèn EXIT có sáng không?"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name_checklist": "ĐẦU CHUYỀN (Check list số 2)",
+    "units": [
+      "XƯỞNG 1",
+      "XƯỞNG 2",
+      "XƯỞNG 3",
+      "XƯỞNG 4"
+    ],
+    "groups": [
+      {
+        "name_group": "Đầu chuyền",
+        "roles": [
+          "to_truong"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Phụ liệu có được để vào thùng và không để cao hơn miệng thùng không?"
+          },
+          {
+            "name_criteria": "Thùng phụ liệu có được dán trực quan và không bám bụi không?"
+          },
+          {
+            "name_criteria": "BTP trong xe có được xếp ngay ngắn và phân riêng theo nhóm màu sáng, màu tối không?"
+          },
+          {
+            "name_criteria": "Bảng TCHCV có được cập nhật không?"
+          },
+          {
+            "name_criteria": "Lối đi có đảm bảo không bị hàng hóa hoặc xe đẩy lấn chiếm không?"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name_checklist": "KHU VỰC MÁY CHUẨN BỊ VÀO CHUYỀN (Check list số 3)",
+    "units": [
+      "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
+      "XƯỞNG 2 / QUẢN LÝ XƯỞNG 2",
+      "XƯỞNG 3 / QUẢN LÝ XƯỞNG 3",
+      "XƯỞNG 4 / QUẢN LÝ XƯỞNG 4"
+    ],
+    "groups": [
+      {
+        "name_group": "Khu vực máy chuẩn bị vào chuyền",
+        "roles": [
+          "quan_doc"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Máy chuẩn bị vào chuyền có được sắp xếp thẳng hàng, không có bụi bẩn, và gắn đầy đủ bảng trạm hay không?"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name_checklist": "TIÊU CHÍ CHẤP HÀNH HỆ THỐNG TUẤN THỦ TRONG CHUYỀN (Check list số 4)",
+    "units": [
+      "XƯỞNG 1",
+      "XƯỞNG 2",
+      "XƯỞNG 3",
+      "XƯỞNG 4"
+    ],
+    "groups": [
+      {
+        "name_group": "Nhóm tuân thủ trực quan",
+        "roles": [
+          "to_truong"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Bảng cọ vít có đầy đủ dụng cụ theo trực quan không?"
+          },
+          {
+            "name_criteria": "Các máy sử dụng hơi có trực quan và checklist kiểm tra không?"
+          },
+          {
+            "name_criteria": "Mockup và mẫu test công đoạn then chốt có đầy đủ hay không?"
+          },
+          {
+            "name_criteria": "Khu vực ép có mockup, báo cáo kiểm tra nhiệt độ hàng giờ, mẫu test F/M/L 1 lần/giờ hay không?"
+          },
+          {
+            "name_criteria": "Đèn trên chuyền không bị hư/chớp nháy?"
+          },
+          {
+            "name_criteria": "Hệ thống đèn Andon có hoạt động ở tất cả các trạm không?"
+          }
+        ]
+      },
+      {
+        "name_group": "Nhóm tuân thủ an toàn vệ sinh máy móc thiết bị, nhà xưởng",
+        "roles": [
+          "to_truong"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Trần nhà có sạch sẽ, không có mạng nhện và không bị thấm dột, đọng nước không?"
+          },
+          {
+            "name_criteria": "Sàn nhà có sạch sẽ, không có mạng nhện và không bị đọng nước không?"
+          },
+          {
+            "name_criteria": "Máy móc, dụng cụ có được giữ sạch sẽ, không bám bụi, dầu hoặc keo không?"
+          },
+          {
+            "name_criteria": "Máy móc trên chuyền, máy nhánh có được sắp xếp gọn gàng và không lấn lối thoát nạn không?"
+          },
+          {
+            "name_criteria": "Có trang bị đầy đủ càng chắn kim đối với máy 1 kim, 2 kim; kính chắn kim đối với máy vắt sổ, máy lập trình nhỏ, máy đính bọ, máy thùa khuy, máy kansai, máy đánh bông không?"
+          },
+          {
+            "name_criteria": "Máy dập nút có gạt gối an toàn, và đèn cảnh báo luôn sáng?"
+          },
+          {
+            "name_criteria": "Dây điện có được cố định gọn gàng dưới bàn máy, không để chạm sàn không?"
+          },
+          {
+            "name_criteria": "Ống hơi có đảm bảo kín, không bị rò rỉ hơi hay không?"
+          }
+        ]
+      },
+      {
+        "name_group": "Nhóm quản lý kim loại",
+        "roles": [
+          "to_truong"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Dụng cụ kim loại có được đăng ký hằng ngày theo đúng số lượng thực tế không?"
+          },
+          {
+            "name_criteria": "Kéo bấm, bút, nhíp và các dụng cụ kim loại có được dán tên, cột dây không?"
+          },
+          {
+            "name_criteria": "Công nhân có thực hiện việc không mang kim tay, kim bên ngoài vào xưởng không?"
+          }
+        ]
+      },
+      {
+        "name_group": "Nhóm tuân thủ công nhân",
+        "roles": [
+          "cong_nhan"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Công nhân có đi làm đúng giờ, chấm công đầy đủ, không về sớm và thực hiện vệ sinh chỗ ngồi, máy móc theo thời gian quy định không?"
+          },
+          {
+            "name_criteria": "Công nhân có thực hiện đúng yêu cầu không ăn uống trong giờ làm việc và không mang thức ăn, nước uống có màu vào xưởng không?"
+          },
+          {
+            "name_criteria": "Công nhân có giữ trật tự, không sử dụng thiết bị điện tử (điện thoại, tai nghe,...) trong giờ làm việc không?"
+          },
+          {
+            "name_criteria": "Công nhân có thực hiện đúng quy định về đồng phục, thẻ đeo và trang bị bảo hộ khi làm việc không?",
+            "items": [
+              "Đeo thẻ",
+              "Mặc đồng phục",
+              "Đội nón và thu gọn tóc trong nón",
+              "Đeo khẩu trang",
+              "Mang dép bảo hộ",
+              "Sử dụng găng tay khi may vải màu sáng, vải cotton và các loại vải khác theo yêu cầu",
+              "Sử dụng thảm chống mỏi tại vị trí làm việc",
+              "Sử dụng càng chắn kim tại các máy một kim, hai kim; kính chắn kim tại các máy vắt sổ, lập trình nhỏ, máy đính bọ, máy thùa khuy, máy kansai, máy đánh bông"
+            ]
+          },
+          {
+            "name_criteria": "Công nhân có tắt máy khi rời vị trí làm việc không?"
+          },
+          {
+            "name_criteria": "Công nhân có nhận và chuyển BTP đúng hướng dẫn trên SWIP, không để BTP chạm đầu máy may hoặc rơi xuống sàn không?"
+          },
+          {
+            "name_criteria": "Công nhân có để nút, nhãn, mắc cáo trong hộp có trực quan; các phụ liệu khác để trong rổ không bị lẫn size, màu không?"
+          }
+        ]
+      },
+      {
+        "name_group": "Hạng mục điểm liệt",
+        "roles": [
+          "to_truong"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Công nhân có tuân thủ việc không sử dụng rượu bia, chất cấm trong giờ làm; không mang vũ khí, chất gây cháy nổ vào công ty, không đánh nhau, trộm cắp không?"
+          },
+          {
+            "name_criteria": "Công nhân có hút thuốc đúng nơi qui định không?"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name_checklist": "CUỐI CHUYỀN (Check list số 5)",
+    "units": [
+      "XƯỞNG 1",
+      "XƯỞNG 2",
+      "XƯỞNG 3",
+      "XƯỞNG 4"
+    ],
+    "groups": [
+      {
+        "name_group": "Cuối chuyền",
+        "roles": [
+          "to_truong"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Cuối chuyền có treo đầy đủ mẫu TOP, mẫu F/M/L thành phẩm - đóng gói, mẫu duyệt đóng gói và mẫu ủi không?"
+          },
+          {
+            "name_criteria": "Bảng thông tin trên chuyền có đầy đủ sơ đồ chuyền, biểu đồ Yamazumi và PDCA không?"
+          },
+          {
+            "name_criteria": "Chuyền có đầy đủ tiêu chuẩn kỹ thuật, bảng màu của mã hàng đang sản xuất và được lưu tại vị trí gấp xếp hay không"
+          },
+          {
+            "name_criteria": "Hàng chờ sửa có đảm bảo tối đa 3 sản phẩm và hàng chờ gấp xếp có được xếp ngay ngắn trong thùng không?"
+          },
+          {
+            "name_criteria": "Hàng thành phẩm và phụ liệu đóng gói có được xếp ngay ngắn trong thùng, không lẫn size/ màu và đúng trực quan trên thùng không?"
+          },
+          {
+            "name_criteria": "Mặt bàn, bảng thông tin và thùng phụ liệu không bám bụi bẩn và không có băng keo dán thừa không?"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name_checklist": "KHU VỰC MÁY DỰ PHÒNG (Check list số 6)",
+    "units": [
+      "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
+      "XƯỞNG 2 / QUẢN LÝ XƯỞNG 2",
+      "XƯỞNG 3 / QUẢN LÝ XƯỞNG 3",
+      "XƯỞNG 4 / QUẢN LÝ XƯỞNG 4"
+    ],
+    "groups": [
+      {
+        "name_group": "Khu vực máy dự phòng",
+        "roles": [
+          "quan_doc"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Máy dự phòng có sắp xếp thẳng hàng, không bụi và gắn bảng trạm hồng không?"
+          },
+          {
+            "name_criteria": "Máy dự phòng có được bảo đảm không có kim, không có chỉ và được che đậy không?"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name_checklist": "KHU VỰC ĐỔI KIM (Check list số 7)",
+    "units": [
+      "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
+      "XƯỞNG 2 / QUẢN LÝ XƯỞNG 2",
+      "XƯỞNG 3 / QUẢN LÝ XƯỞNG 3",
+      "XƯỞNG 4 / QUẢN LÝ XƯỞNG 4"
+    ],
+    "groups": [
+      {
+        "name_group": "Khu vực đổi kim",
+        "roles": [
+          "quan_doc"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Kim gãy có được thu hồi đủ mũi không?"
+          },
+          {
+            "name_criteria": "Nhân viên đổi kim có được huấn luyện và cấp bằng chứng nhận không?"
+          },
+          {
+            "name_criteria": "Khu vực đổi kim có đảm bảo không có bụi bẩn, rác không?"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name_checklist": "KHU VỰC TỔ PHÓ (Check list số 8)",
+    "units": [
+      "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
+      "XƯỞNG 2 / QUẢN LÝ XƯỞNG 2",
+      "XƯỞNG 3 / QUẢN LÝ XƯỞNG 3",
+      "XƯỞNG 4 / QUẢN LÝ XƯỞNG 4"
+    ],
+    "groups": [
+      {
+        "name_group": "Khu vực tổ phó",
+        "roles": [
+          "quan_doc"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Dụng cụ kim loại (kéo bấm, bút chì, bút bi,…) có dán tên và cột dây tại vị trí làm việc không?"
+          },
+          {
+            "name_criteria": "Phụ liệu và thùng đựng phụ liệu có được xếp ngay ngắn trên pallet hoặc xe đẩy, không đặt trực tiếp xuống sàn không?"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name_checklist": "PHÒNG CƠ ĐIỆN (Check list số 9)",
+    "units": [
+      "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
+      "XƯỞNG 2 / QUẢN LÝ XƯỞNG 2",
+      "XƯỞNG 3 / QUẢN LÝ XƯỞNG 3",
+      "XƯỞNG 4 / QUẢN LÝ XƯỞNG 4"
+    ],
+    "groups": [
+      {
+        "name_group": "Phòng cơ điện",
+        "roles": [
+          "quan_doc"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Dụng cụ sau khi sử dụng có được cất trong tủ, không để bên ngoài không?"
+          },
+          {
+            "name_criteria": "Hệ thống điện có đảm bảo không bị rò điện, dây dẫn không bị đứt, tróc vỏ cách điện hoặc hở lõi điện không?"
+          },
+          {
+            "name_criteria": "Cơ điện có tuân thủ quy định không ăn uống trong giờ làm việc, không mang thức ăn/ nước uống có màu vào phòng cơ điện không?"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name_checklist": "NHÀ VỆ SINH (Check list số 10)",
+    "units": [
+      "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
+      "XƯỞNG 2 / QUẢN LÝ XƯỞNG 2",
+      "XƯỞNG 3 / QUẢN LÝ XƯỞNG 3",
+      "XƯỞNG 4 / QUẢN LÝ XƯỞNG 4"
+    ],
+    "groups": [
+      {
+        "name_group": "Nhà vệ sinh",
+        "roles": [
+          "quan_doc"
+        ],
+        "deduct_points": 2,
+        "criteria": [
+          {
+            "name_criteria": "Nhà vệ sinh có đảm bảo không có rác, vết bẩn, mùi hôi, nước đọng trên sàn, không rò rỉ nước và có đủ vật tư vệ sinh không?"
+          }
+        ]
+      }
+    ]
+  }
+]

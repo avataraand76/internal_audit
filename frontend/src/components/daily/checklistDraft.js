@@ -38,6 +38,7 @@ export const toDraft = (checklist) => ({
     key: `group-${group.id_group}`,
     id_group: group.id_group,
     name_group: group.name_group,
+    roles: group.roles,
     criteria: group.criteria.map((c) => ({
       key: `criterion-${c.id_daily_criteria}`,
       id_daily_criteria: c.id_daily_criteria,

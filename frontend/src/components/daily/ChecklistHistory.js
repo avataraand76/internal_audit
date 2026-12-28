@@ -6,7 +6,7 @@ import axios from "axios";
 import dayjs from "dayjs";
 import API_URL from "../../data/api";
 import ScopeSummary from "../criteriaV2/ScopeSummary";
-import { CriterionItemList } from "./CriterionItems";
+import VersionContent from "./VersionContent";
 import { actorText, apiErrorMessage } from "../criteriaV2/labels";
 
 const ChecklistHistory = ({ checklist, units, onClose }) => {
@@ -29,37 +29,18 @@ const ChecklistHistory = ({ checklist, units, onClose }) => {
     };
   }, [id]);
 
-  const renderContent = (content) => (
-    <div className="tw-flex tw-flex-col tw-gap-3">
-      <div>
-        <div className="tw-font-semibold">{content.name_checklist}</div>
-        {content.description && (
-          <div className="tw-text-gray-500 tw-whitespace-pre-wrap">{content.description}</div>
-        )}
-      </div>
-      <ScopeSummary
-        scope={content}
-        index={units.index}
-        fallbackNames={data?.unitNames}
-        max={40}
-      />
-      {content.groups.map((group, i) => (
-        <div key={group.id_group}>
-          <div className="tw-font-medium">
-            {i + 1}. {group.name_group}
-          </div>
-          {group.criteria.map((c) => (
-            <div key={c.id_daily_criteria} className="tw-text-sm tw-mt-1">
-              <span className="tw-font-medium">{c.codename}</span> {c.name_criteria}
-              {c.description && (
-                <div className="tw-text-gray-500 tw-whitespace-pre-wrap">{c.description}</div>
-              )}
-              <CriterionItemList items={c.items} />
-            </div>
-          ))}
-        </div>
-      ))}
-    </div>
+  const renderContent = (version) => (
+    <VersionContent
+      lines={version.content}
+      scope={
+        <ScopeSummary
+          scope={version.data}
+          index={units.index}
+          fallbackNames={data?.unitNames}
+          max={40}
+        />
+      }
+    />
   );
 
   const renderVersion = (version, isCurrent) => (
@@ -81,7 +62,7 @@ const ChecklistHistory = ({ checklist, units, onClose }) => {
       <Collapse
         size="small"
         items={[
-          { key: "content", label: "Nội dung phiên bản", children: renderContent(version.data) },
+          { key: "content", label: "Nội dung phiên bản", children: renderContent(version) },
         ]}
       />
     </div>

@@ -43,6 +43,7 @@ const applyAbsences = (workers, index, failedCodes = new Set()) =>
     return {
       ma_nv: worker.ma_nv,
       ten_nv: worker.ten_nv,
+      role: worker.role ?? null,
       status: label ? "leave" : "present",
       leave_label: label,
     };

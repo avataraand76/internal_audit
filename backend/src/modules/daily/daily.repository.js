@@ -4,6 +4,8 @@ const { STILL_WORKING } = require("../auth/auth.repository");
 const createChecklistRepository = require("./daily.checklist.repository");
 
 const HR = "sync_data_hi_time_sheet";
+// Quản đốc X1, X2, X3, X4, Cắt trong pm_phan_quyen_cong_luong_chuc_danh của Tiện ích nội bộ
+const FOREMAN_TITLES = [3, 4, 5, 6, 14];
 const day = (column) => `DATE_FORMAT(${column}, '%Y-%m-%d')`;
 
 const createDailyRepository = (pool) => {
@@ -58,6 +60,16 @@ const createDailyRepository = (pool) => {
          WHERE status <> 'CANCELLED'
            AND COALESCE(ngay_hieu_luc, ngay_nghi_thuc_te, ngay_o_dau) <= ?`,
         [date]
+      )
+    )[0].map((row) => row.ma_nv);
+
+  // Mã NV các quản đốc, theo phân quyền Công/Lương của Tiện ích nội bộ
+  const findForemen = async () =>
+    (
+      await db.query(
+        `SELECT DISTINCT TRIM(ma_nv) AS ma_nv FROM pm_xac_nhan_cong.pm_phan_quyen_cong_luong
+         WHERE id_chuc_danh IN (?)`,
+        [FOREMAN_TITLES]
       )
     )[0].map((row) => row.ma_nv);
 
@@ -143,17 +155,18 @@ const createDailyRepository = (pool) => {
   const findDaySheets = async (date) =>
     (await db.query(`${SHEET_SELECT} AND score_date = ?`, [date]))[0];
 
-  // NLĐ của mọi phiếu trong ngày kèm số lỗi: [{ id_sheet, ma_nv, ten_nv, status, violations }]
+  // NLĐ của mọi phiếu trong ngày kèm số lỗi: [{ id_sheet, ma_nv, ten_nv, role, status, violations }]
   const findDayWorkers = async (date) =>
     (
       await db.query(
-        `SELECT w.id_sheet, w.ma_nv, w.ten_nv, w.status, COUNT(v.id_violation) AS violations
+        `SELECT w.id_sheet, w.ma_nv, w.ten_nv, w.role, w.status,
+                COUNT(v.id_violation) AS violations
          FROM tb_daily_sheet s
          JOIN tb_daily_sheet_worker w ON w.id_sheet = s.id_sheet
          LEFT JOIN tb_daily_violation v
            ON v.id_sheet = w.id_sheet AND v.ma_nv = w.ma_nv AND v.deleted_at IS NULL
          WHERE s.deleted_at IS NULL AND s.score_date = ?
-         GROUP BY w.id_sheet, w.ma_nv, w.ten_nv, w.status`,
+         GROUP BY w.id_sheet, w.ma_nv, w.ten_nv, w.role, w.status`,
         [date]
       )
     )[0].map((row) => ({ ...row, violations: Number(row.violations) }));
@@ -296,7 +309,7 @@ const createDailyRepository = (pool) => {
   const findSheetWorkers = async (conn, idSheet) =>
     (
       await conn.query(
-        `SELECT ma_nv, ten_nv, status, leave_label
+        `SELECT ma_nv, ten_nv, role, status, leave_label
          FROM tb_daily_sheet_worker WHERE id_sheet = ? ORDER BY ma_nv`,
         [idSheet]
       )
@@ -307,11 +320,11 @@ const createDailyRepository = (pool) => {
     if (!workers.length) return;
     await conn.query(
       `INSERT INTO tb_daily_sheet_worker
-         (id_sheet, ma_nv, ten_nv, status, leave_label, created_by, updated_by)
+         (id_sheet, ma_nv, ten_nv, role, status, leave_label, created_by, updated_by)
        VALUES ?`,
       [
         workers.map((w) => [
-          idSheet, w.ma_nv, w.ten_nv, w.status, w.leave_label, actor, actor,
+          idSheet, w.ma_nv, w.ten_nv, w.role ?? null, w.status, w.leave_label, actor, actor,
         ]),
       ]
     );
@@ -434,6 +447,7 @@ const createDailyRepository = (pool) => {
     findSourceIds,
     findWorkers,
     findQuit,
+    findForemen,
     findHoliday,
     checklists: createChecklistRepository({ db, inTransaction }),
     bonusBands,

@@ -62,7 +62,8 @@ const createDailyRouter = (pool, { requireSupervisor, findRolesFor, drive }) => 
   router.get("/score-table/:idBoPhan", controller.scoreTable);
   router.post("/confirm", controller.confirm);
   router.post("/unlock", controller.unlock);
-  router.post("/violations", controller.saveViolation);
+  router.post("/violations", controller.addViolations);
+  router.put("/violations/:id", controller.updateViolation);
   router.get("/violations/pending", controller.pending);
   router.delete("/violations/:id", controller.deleteViolation);
   router.post(
