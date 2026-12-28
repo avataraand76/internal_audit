@@ -1,6 +1,5 @@
 // frontend/src/components/criteriaV2/CriteriaList.js
-// Danh sách tiêu chí: tìm kiếm, bộ lọc, cảnh báo phạm vi, bảng (thẻ trên điện thoại).
-// Dùng chung cho tiêu chí bộ phận và tiêu chí cá nhân (showFailing = false: không có điểm liệt).
+// Danh sách tiêu chí bộ phận: tìm kiếm, bộ lọc, cảnh báo phạm vi, bảng (thẻ trên điện thoại).
 import React, { useMemo, useState } from "react";
 import {
   Alert,
@@ -44,12 +43,10 @@ const staleFallback = (item) =>
 
 const CriteriaList = ({
   criteria,
-  rowKey,
   categories,
   units,
   loading,
   canEdit,
-  showFailing = true,
   onEdit,
   onHistory,
   onToggle,
@@ -131,9 +128,7 @@ const CriteriaList = ({
       ),
     },
     { title: "Hạng mục", dataIndex: "name_category", width: 150 },
-    ...(showFailing
-      ? [{ title: "Loại", key: "failing", width: 150, render: (_, item) => renderFailing(item) }]
-      : []),
+    { title: "Loại", key: "failing", width: 150, render: (_, item) => renderFailing(item) },
     {
       title: "Phạm vi áp dụng",
       key: "scope",
@@ -254,7 +249,7 @@ const CriteriaList = ({
           <div className="tw-flex tw-flex-col tw-gap-3">
             {filtered.length === 0 && <Card>{emptyText}</Card>}
             {filtered.map((item) => (
-              <Card key={item[rowKey]} size="small">
+              <Card key={item.id_criteria} size="small">
                 <div className="tw-flex tw-justify-between tw-gap-2">
                   <div className="tw-min-w-0">
                     <div className="tw-text-sm tw-text-gray-500">
@@ -271,7 +266,7 @@ const CriteriaList = ({
                   />
                 </div>
                 <div className="tw-text-sm tw-text-gray-500 tw-my-1">{item.description}</div>
-                {showFailing && <div className="tw-my-2">{renderFailing(item)}</div>}
+                <div className="tw-my-2">{renderFailing(item)}</div>
                 <div className="tw-mb-2">
                   <ScopeSummary
                     scope={item}
@@ -287,11 +282,11 @@ const CriteriaList = ({
         </Spin>
       ) : (
         <Table
-          rowKey={rowKey}
+          rowKey="id_criteria"
           columns={columns}
           dataSource={filtered}
           loading={loading}
-          scroll={{ x: showFailing ? 1300 : 1150 }}
+          scroll={{ x: 1300 }}
           pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
           locale={{ emptyText }}
         />

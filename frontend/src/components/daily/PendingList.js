@@ -51,8 +51,11 @@ const PendingList = () => {
                 {v.ma_nv} - {v.ten_nv}
               </div>
               <div className="tw-text-red-600">
-                {v.criterion?.codename} - {v.criterion?.name}
+                {v.criterion?.codename} {v.criterion?.name}
               </div>
+              {v.failed_items.length > 0 && (
+                <div className="tw-text-sm">Mục không đạt: {v.failed_items.join(", ")}</div>
+              )}
               {v.note && <div className="tw-text-sm">{v.note}</div>}
             </div>
             <Button type={data.can_remediate ? "primary" : "default"} onClick={() => setSelected(v)}>

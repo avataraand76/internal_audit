@@ -1,6 +1,7 @@
 // backend/src/modules/daily/daily.repository.js
 // Chỉ chứa SQL. Ghi vào các bảng tb_daily_*; các DB nhân sự CHỈ ĐỌC.
 const { STILL_WORKING } = require("../auth/auth.repository");
+const createChecklistRepository = require("./daily.checklist.repository");
 
 const HR = "sync_data_hi_time_sheet";
 const day = (column) => `DATE_FORMAT(${column}, '%Y-%m-%d')`;
@@ -73,165 +74,53 @@ const createDailyRepository = (pool) => {
       )
     )[0][0];
 
-  // ---- tiêu chí cá nhân ----
-  const CRITERIA_SELECT = `
-    SELECT c.*, cat.name_category,
-           (SELECT MAX(v.version_no) FROM tb_daily_criteria_version v
-            WHERE v.id_daily_criteria = c.id_daily_criteria) AS version_no
-    FROM tb_daily_criteria c
-    LEFT JOIN tb_category cat ON cat.id_category = c.id_category
-    WHERE c.deleted_at IS NULL`;
-
-  const findCriteria = async () =>
-    (await db.query(`${CRITERIA_SELECT} ORDER BY c.id_category, c.id_daily_criteria`))[0];
-
-  const findCriterion = async (id) =>
-    (await db.query(`${CRITERIA_SELECT} AND c.id_daily_criteria = ?`, [id]))[0][0] || null;
-
-  const codenameTaken = async (codename, exceptId) =>
-    (
-      await db.query(
-        "SELECT 1 FROM tb_daily_criteria WHERE codename = ? AND id_daily_criteria <> ? LIMIT 1",
-        [codename, exceptId]
-      )
-    )[0].length > 0;
-
-  const criteriaValues = (c) => [
-    c.id_category, c.codename, c.name_criteria, c.description,
-    JSON.stringify(c.phong_ban_ids), JSON.stringify(c.bo_phan_ids),
-  ];
-
-  const insertCriterion = async (conn, c, actor) =>
-    (
-      await conn.query(
-        `INSERT INTO tb_daily_criteria
-           (id_category, codename, name_criteria, description, phong_ban_ids, bo_phan_ids,
-            created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [...criteriaValues(c), actor, actor]
-      )
-    )[0].insertId;
-
-  const updateCriterion = (conn, id, c, actor) =>
+  // ---- mức thưởng ----
+  // Các dòng cùng effective_from là một bộ mức đầy đủ, áp dụng từ ngày đó tới khi có bộ mới hơn.
+  // Bộ bị thay / huỷ chỉ đánh dấu xoá, để còn xem lại ai đổi và đổi lúc nào.
+  const removeBonusBands = (conn, date, actor) =>
     conn.query(
-      `UPDATE tb_daily_criteria
-       SET id_category = ?, codename = ?, name_criteria = ?, description = ?,
-           phong_ban_ids = ?, bo_phan_ids = ?, updated_by = ?
-       WHERE id_daily_criteria = ?`,
-      [...criteriaValues(c), actor, id]
+      `UPDATE tb_daily_bonus_band SET deleted_at = NOW(), deleted_by = ?
+       WHERE effective_from = ? AND deleted_at IS NULL`,
+      [actor, date]
     );
-
-  // Khoá tiêu chí để hai người lưu cùng lúc không trùng số phiên bản
-  const lockCriterion = (conn, id) =>
-    conn.query(
-      "SELECT id_daily_criteria FROM tb_daily_criteria WHERE id_daily_criteria = ? FOR UPDATE",
-      [id]
-    );
-
-  const findLatestVersion = async (conn, id) =>
-    (
-      await conn.query(
-        `SELECT version_no, hash FROM tb_daily_criteria_version
-         WHERE id_daily_criteria = ? ORDER BY version_no DESC LIMIT 1`,
-        [id]
-      )
-    )[0][0] || null;
-
-  const insertVersion = (conn, id, versionNo, hash, snapshot, actor) =>
-    conn.query(
-      `INSERT INTO tb_daily_criteria_version
-         (id_daily_criteria, version_no, hash, data, created_by, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [id, versionNo, hash, JSON.stringify(snapshot), actor, actor]
-    );
-
-  const findVersions = async (id) =>
-    (
-      await db.query(
-        `SELECT v.id_version, v.version_no, v.data, v.created_at, v.created_by,
-                COALESCE(nv.ten_nv, u.ten_nv) AS created_by_name
-         FROM tb_daily_criteria_version v
-         LEFT JOIN tb_user u ON u.user_type = 'CT' AND CONCAT('CT-', u.ma_nv) = v.created_by
-         LEFT JOIN ${HR}.sync_nhan_vien nv ON nv.ma_nv = v.created_by
-         WHERE v.id_daily_criteria = ?
-         ORDER BY v.version_no DESC`,
-        [id]
-      )
-    )[0];
-
-  // Phiên bản dùng trong ngày `date` của mỗi tiêu chí: [{ id_daily_criteria, version_no, data }].
-  // Tiêu chí tạo sau ngày đó thì không có.
-  const findVersionsOn = async (date) =>
-    (
-      await db.query(
-        `SELECT v.id_daily_criteria, v.version_no, v.data
-         FROM tb_daily_criteria_version v
-         JOIN (SELECT id_daily_criteria, MAX(version_no) AS version_no
-               FROM tb_daily_criteria_version
-               WHERE created_at < DATE_ADD(?, INTERVAL 1 DAY)
-               GROUP BY id_daily_criteria) latest USING (id_daily_criteria, version_no)`,
-        [date]
-      )
-    )[0];
-
-  const setCriterionActive = (id, isActive, actor) =>
-    db.query(
-      "UPDATE tb_daily_criteria SET is_active = ?, updated_by = ? WHERE id_daily_criteria = ?",
-      [isActive ? 1 : 0, actor, id]
-    );
-
-  // ---- điểm trừ theo hạng mục, mức thưởng ----
-  // Hai bảng cùng cách lưu: các dòng cùng effective_from là một bộ mức đầy đủ, áp dụng từ ngày đó
-  // tới khi có bộ mới hơn. Bộ bị thay / huỷ chỉ đánh dấu xoá, để còn xem lại ai đổi và đổi lúc nào.
-  const createRateStore = (table, columns) => {
-    const softDelete = (conn, date, actor) =>
-      conn.query(
-        `UPDATE ${table} SET deleted_at = NOW(), deleted_by = ?
-         WHERE effective_from = ? AND deleted_at IS NULL`,
-        [actor, date]
+  const bonusBands = {
+    // Bộ đang dùng ngày `date` và các bộ sau đó: [{ effective_from, values }], cũ trước
+    findFrom: async (date) => {
+      const [rows] = await db.query(
+        `SELECT ${day("effective_from")} AS effective_from, min_score, amount
+         FROM tb_daily_bonus_band
+         WHERE deleted_at IS NULL AND effective_from >= COALESCE(
+           (SELECT MAX(effective_from) FROM tb_daily_bonus_band
+            WHERE deleted_at IS NULL AND effective_from <= ?), ?)
+         ORDER BY effective_from, min_score DESC`,
+        [date, date]
       );
-    return {
-      // Bộ đang dùng ngày `date` và các bộ sau đó: [{ effective_from, values }], cũ trước
-      findFrom: async (date) => {
-        const [rows] = await db.query(
-          `SELECT ${day("effective_from")} AS effective_from, ${columns.join(", ")}
-           FROM ${table}
-           WHERE deleted_at IS NULL AND effective_from >= COALESCE(
-             (SELECT MAX(effective_from) FROM ${table}
-              WHERE deleted_at IS NULL AND effective_from <= ?), ?)
-           ORDER BY effective_from, ${columns[0]} DESC`,
-          [date, date]
-        );
-        const sets = [];
-        rows.forEach(({ effective_from, ...row }) => {
-          if (sets[sets.length - 1]?.effective_from !== effective_from) {
-            sets.push({ effective_from, values: [] });
-          }
-          sets[sets.length - 1].values.push(
-            Object.fromEntries(columns.map((column) => [column, Number(row[column])]))
-          );
+      const sets = [];
+      rows.forEach(({ effective_from, min_score, amount }) => {
+        if (sets[sets.length - 1]?.effective_from !== effective_from) {
+          sets.push({ effective_from, values: [] });
+        }
+        sets[sets.length - 1].values.push({
+          min_score: Number(min_score),
+          amount: Number(amount),
         });
-        return sets;
-      },
-      replace: (date, values, actor) =>
-        inTransaction(async (conn) => {
-          // Khoá bảng cấu hình (vài dòng) để hai người lưu cùng lúc không ra hai bộ cùng ngày
-          await conn.query(`SELECT 1 FROM ${table} FOR UPDATE`);
-          await softDelete(conn, date, actor);
-          await conn.query(
-            `INSERT INTO ${table} (effective_from, ${columns.join(", ")}, created_by, updated_by)
-             VALUES ?`,
-            [values.map((row) => [date, ...columns.map((column) => row[column]), actor, actor])]
-          );
-        }),
-      // → số dòng đã huỷ
-      cancel: async (date, actor) => (await softDelete(db, date, actor))[0].affectedRows,
-    };
+      });
+      return sets;
+    },
+    replace: (date, bands, actor) =>
+      inTransaction(async (conn) => {
+        // Khoá bảng cấu hình (vài dòng) để hai người lưu cùng lúc không ra hai bộ cùng ngày
+        await conn.query("SELECT 1 FROM tb_daily_bonus_band FOR UPDATE");
+        await removeBonusBands(conn, date, actor);
+        await conn.query(
+          `INSERT INTO tb_daily_bonus_band
+             (effective_from, min_score, amount, created_by, updated_by) VALUES ?`,
+          [bands.map((band) => [date, band.min_score, band.amount, actor, actor])]
+        );
+      }),
+    // → số dòng đã huỷ
+    cancel: async (date, actor) => (await removeBonusBands(db, date, actor))[0].affectedRows,
   };
-  const categoryPoints = createRateStore("tb_daily_category_point", [
-    "id_category", "deduct_points",
-  ]);
-  const bonusBands = createRateStore("tb_daily_bonus_band", ["min_score", "amount"]);
 
   // ---- phiếu ----
   // Admin đã mở khoá SAU ngày chấm. Lần mở trong chính ngày chấm không tính: qua ngày là khoá lại.
@@ -302,7 +191,7 @@ const createDailyRepository = (pool) => {
 
   const findFailures = (sheetIds) =>
     findBySheets(
-      `SELECT id_sheet, ma_nv, id_daily_criteria FROM tb_daily_violation
+      `SELECT id_sheet, ma_nv, id_daily_criteria, failed_items FROM tb_daily_violation
        WHERE deleted_at IS NULL AND id_sheet IN (?)`,
       sheetIds
     );
@@ -430,7 +319,7 @@ const createDailyRepository = (pool) => {
 
   // ---- lỗi không đạt ----
   const VIOLATION_SELECT = `
-    SELECT v.id_violation, v.id_sheet, v.ma_nv, v.id_daily_criteria, v.note, v.remediated_at,
+    SELECT v.id_violation, v.id_sheet, v.ma_nv, v.id_daily_criteria, v.failed_items, v.note, v.remediated_at,
            v.remediated_by, v.created_at, ${day("s.score_date")} AS score_date, s.id_bo_phan,
            s.id_phong_ban, s.ten_bo_phan, s.ten_phong_ban, s.criteria, s.confirmed_at, w.ten_nv,
            ${unlockedLater("s")}
@@ -455,17 +344,20 @@ const createDailyRepository = (pool) => {
     )[0];
 
   // Lỗi đã bỏ rồi chấm lại: dùng lại dòng cũ, bắt đầu như lỗi mới
-  const saveViolation = async (conn, { idSheet, maNv, idCriteria, note }, actor) => {
+  const saveViolation = async (conn, { idSheet, maNv, idCriteria, failedItems, note }, actor) => {
     const [result] = await conn.query(
       `INSERT INTO tb_daily_violation
-         (id_sheet, ma_nv, id_daily_criteria, note, created_by, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?)
+         (id_sheet, ma_nv, id_daily_criteria, failed_items, note, created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
-         id_violation = LAST_INSERT_ID(id_violation), note = VALUES(note),
+         id_violation = LAST_INSERT_ID(id_violation), failed_items = VALUES(failed_items),
+         note = VALUES(note),
          remediated_at = IF(deleted_at IS NULL, remediated_at, NULL),
          remediated_by = IF(deleted_at IS NULL, remediated_by, NULL),
          updated_by = VALUES(updated_by), deleted_at = NULL, deleted_by = NULL`,
-      [idSheet, maNv, idCriteria, note, actor, actor]
+      [
+        idSheet, maNv, idCriteria, failedItems && JSON.stringify(failedItems), note, actor, actor,
+      ]
     );
     return result.insertId;
   };
@@ -543,18 +435,7 @@ const createDailyRepository = (pool) => {
     findWorkers,
     findQuit,
     findHoliday,
-    findCriteria,
-    findCriterion,
-    codenameTaken,
-    insertCriterion,
-    updateCriterion,
-    lockCriterion,
-    findLatestVersion,
-    insertVersion,
-    findVersions,
-    findVersionsOn,
-    setCriterionActive,
-    categoryPoints,
+    checklists: createChecklistRepository({ db, inTransaction }),
     bonusBands,
     findSheet,
     findDaySheets,

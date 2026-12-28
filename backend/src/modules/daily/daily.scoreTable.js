@@ -3,19 +3,19 @@
 // xác nhận, theo tiêu chí, mức trừ và mức thưởng đã chốt trong từng phiếu.
 const moment = require("moment");
 const ApiError = require("../../utils/ApiError");
-const { resolveBoPhan } = require("../criteria/criteria.scope");
 const {
   MAX_SCORE,
   scoreOf,
   bonusOf,
   parseJson,
+  readCriteria,
   indexFailures,
   scoreSheets,
 } = require("./daily.score");
 
 const DAY = "YYYY-MM-DD";
 
-const createScoreTable = ({ repository, loadUnits, listCriteria, accessOf }) => {
+const createScoreTable = ({ repository, loadUnits, checklists, accessOf }) => {
   // Tháng hiện tại thì tới hôm nay, tháng cũ thì tới cuối tháng
   const parseMonth = (value) => {
     const now = moment();
@@ -33,10 +33,8 @@ const createScoreTable = ({ repository, loadUnits, listCriteria, accessOf }) => 
 
   // Bộ phận đang được chấm và còn NLĐ
   const findScoredUnits = async (units) => {
-    const scope = (await listCriteria())
-      .filter((c) => c.is_active)
-      .flatMap((c) => resolveBoPhan(c, units.phongBan));
-    const workers = await repository.findWorkers([...new Set(scope)]);
+    const applied = await checklists.appliedOn(moment().format(DAY), units);
+    const workers = await repository.findWorkers([...applied]);
     return new Set(workers.map((worker) => worker.id_bo_phan));
   };
 
@@ -65,7 +63,7 @@ const createScoreTable = ({ repository, loadUnits, listCriteria, accessOf }) => 
 
     const totals = new Map();
     sheets.forEach((sheet) => {
-      const criteria = parseJson(sheet.criteria);
+      const criteria = readCriteria(sheet.criteria);
       const bands = parseJson(sheet.bonus_bands) || [];
       const failedSets = failedBySheet.get(sheet.id_sheet) || [];
       const passed = (presentOf.get(sheet.id_sheet) || 0) - failedSets.length;

@@ -43,19 +43,17 @@ const createDailyRouter = (pool, { requireSupervisor, findRolesFor, drive }) => 
   );
 
   const router = express.Router();
-  // Tiêu chí cá nhân: admin / kiểm soát viên
+  // Checklist, điểm trừ của nhóm, mức thưởng: admin / kiểm soát viên
   router.get("/options", controller.options);
-  Object.entries({ "category-points": "categoryPoints", "bonus-bands": "bonusBands" }).forEach(
-    ([path, rate]) => {
-      router.put(`/${path}`, requireSupervisor, controller.saveRate(rate));
-      router.delete(`/${path}/:date`, requireSupervisor, controller.cancelRate(rate));
-    }
-  );
-  router.get("/criteria", controller.listCriteria);
-  router.post("/criteria", requireSupervisor, controller.createCriterion);
-  router.put("/criteria/:id", requireSupervisor, controller.updateCriterion);
-  router.get("/criteria/:id/versions", controller.listVersions);
-  router.patch("/criteria/:id/active", requireSupervisor, controller.setCriterionActive);
+  router.put("/bonus-bands", requireSupervisor, controller.saveBonusBands);
+  router.delete("/bonus-bands/:date", requireSupervisor, controller.cancelBonusBands);
+  router.get("/checklists", controller.listChecklists);
+  router.post("/checklists", requireSupervisor, controller.createChecklist);
+  router.put("/checklists/:id", requireSupervisor, controller.updateChecklist);
+  router.patch("/checklists/:id/active", requireSupervisor, controller.setChecklistActive);
+  router.get("/checklists/:id/versions", controller.listChecklistVersions);
+  router.put("/groups/:id/points", requireSupervisor, controller.saveGroupPoints);
+  router.delete("/groups/:id/points/:date", requireSupervisor, controller.cancelGroupPoints);
 
   // Chấm điểm: service kiểm tra phạm vi bộ phận và ngày
   router.get("/units", controller.listUnits);

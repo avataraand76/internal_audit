@@ -18,7 +18,7 @@ const UnitList = ({ data, onSelect }) => {
     } else if (data.is_today) {
       text = data.has_criteria
         ? "Không có bộ phận nào bạn phụ trách đang được chấm hằng ngày"
-        : "Chưa có tiêu chí cá nhân nào đang dùng. Admin hoặc kiểm soát viên thêm ở trang Cấu hình tiêu chí, thẻ Tiêu chí cá nhân.";
+        : "Chưa có checklist cá nhân nào đang dùng. Admin hoặc kiểm soát viên tạo ở trang Cấu hình tiêu chí, thẻ Tiêu chí cá nhân.";
     }
     return <Empty description={text} />;
   }

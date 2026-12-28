@@ -41,7 +41,8 @@ axios.defaults.headers = {
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+// Checklist chấm cá nhân lưu cả nhóm và tiêu chí trong một lần gửi, có thể vượt mức mặc định 100kb
+app.use(express.json({ limit: "1mb" }));
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST,

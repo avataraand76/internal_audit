@@ -19,42 +19,59 @@ const kindOf = (req) => {
 
 const createDailyController = (service) => ({
   options: handleErrors(async (req, res) => ok(res, await service.getOptions())),
-  // rate: "categoryPoints" | "bonusBands"
-  saveRate: (rate) =>
-    handleErrors(async (req, res) =>
-      ok(res, await service[rate].save(req.body, actorCode(req.user)), "Đã lưu")
-    ),
-  cancelRate: (rate) =>
-    handleErrors(async (req, res) =>
-      ok(res, await service[rate].cancel(req.params.date, actorCode(req.user)), "Đã huỷ lịch")
-    ),
-  listCriteria: handleErrors(async (req, res) => ok(res, await service.listCriteriaWithStale())),
-  createCriterion: handleErrors(async (req, res) => {
-    const data = await service.createCriterion(req.body, actorCode(req.user));
+  saveBonusBands: handleErrors(async (req, res) =>
+    ok(res, await service.bonusBands.save(req.body, actorCode(req.user)), "Đã lưu")
+  ),
+  cancelBonusBands: handleErrors(async (req, res) =>
+    ok(res, await service.bonusBands.cancel(req.params.date, actorCode(req.user)), "Đã huỷ lịch")
+  ),
+
+  listChecklists: handleErrors(async (req, res) => ok(res, await service.checklists.list())),
+  createChecklist: handleErrors(async (req, res) => {
+    const id = await service.checklists.create(req.body, actorCode(req.user));
     res.status(201);
-    ok(res, data, "Đã thêm tiêu chí");
+    ok(res, { id_checklist: id }, "Đã tạo checklist");
   }),
-  updateCriterion: handleErrors(async (req, res) => {
-    const data = await service.updateCriterion(
-      toId(req.params.id, "Mã tiêu chí"), req.body, actorCode(req.user)
+  updateChecklist: handleErrors(async (req, res) => {
+    const versionNo = await service.checklists.update(
+      toId(req.params.id, "Mã checklist"), req.body, actorCode(req.user)
     );
     ok(
       res,
-      data,
-      data.versionCreated
-        ? `Đã lưu, tạo phiên bản ${data.criterion.version_no}`
+      { version_no: versionNo },
+      versionNo
+        ? `Đã lưu, tạo phiên bản ${versionNo}`
         : "Nội dung không đổi, không tạo phiên bản mới"
     );
   }),
-  listVersions: handleErrors(async (req, res) =>
-    ok(res, await service.listVersions(toId(req.params.id, "Mã tiêu chí")))
-  ),
-  setCriterionActive: handleErrors(async (req, res) => {
-    const data = await service.setCriterionActive(
-      toId(req.params.id, "Mã tiêu chí"), req.body?.is_active, actorCode(req.user)
+  setChecklistActive: handleErrors(async (req, res) => {
+    const isActive = req.body?.is_active;
+    await service.checklists.setActive(
+      toId(req.params.id, "Mã checklist"), isActive, actorCode(req.user)
     );
-    ok(res, data, data.is_active ? "Đã dùng lại tiêu chí" : "Đã ngưng tiêu chí");
+    ok(res, null, isActive ? "Đã dùng lại checklist" : "Đã ngưng checklist");
   }),
+  listChecklistVersions: handleErrors(async (req, res) =>
+    ok(res, await service.checklists.listVersions(toId(req.params.id, "Mã checklist")))
+  ),
+  saveGroupPoints: handleErrors(async (req, res) =>
+    ok(
+      res,
+      await service.checklists.savePoints(
+        toId(req.params.id, "Mã nhóm"), req.body, actorCode(req.user)
+      ),
+      "Đã lưu"
+    )
+  ),
+  cancelGroupPoints: handleErrors(async (req, res) =>
+    ok(
+      res,
+      await service.checklists.cancelPoints(
+        toId(req.params.id, "Mã nhóm"), req.params.date, actorCode(req.user)
+      ),
+      "Đã huỷ lịch"
+    )
+  ),
 
   listUnits: handleErrors(async (req, res) =>
     ok(res, await service.listUnits(req.user, req.query.date))

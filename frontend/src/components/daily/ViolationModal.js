@@ -6,7 +6,7 @@
 // được comment lại, bỏ comment là dùng lại được.
 // target: { worker: { ma_nv, ten_nv }, criterion, violation | null, id_bo_phan, date }
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Button, Input, Modal, Popconfirm, Tag, message } from "antd";
+import { Alert, Button, Checkbox, Input, Modal, Popconfirm, Tag, message } from "antd";
 import {
   DeleteOutlined,
   EditOutlined,
@@ -17,6 +17,7 @@ import API_URL from "../../data/api";
 import ImageHandler from "../ImageHandler";
 import { apiErrorMessage } from "../criteriaV2/labels";
 import { useIsMobile } from "../../hooks/useMediaQuery";
+import { itemLetter } from "./format";
 import { driveThumb, driveView, toPhotoForm } from "../../utils/images";
 
 const MAX_IMAGES = 5;
@@ -70,6 +71,7 @@ const ViolationModal = ({
   onChanged,
 }) => {
   const [note, setNote] = useState("");
+  const [failedItems, setFailedItems] = useState([]); // mục con không đạt: ["a", "d"]
   const [before, setBefore] = useState([]);
   const [after, setAfter] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -86,6 +88,7 @@ const ViolationModal = ({
   useEffect(() => {
     if (!targetKey) return;
     setNote(target?.violation?.note || "");
+    setFailedItems(target?.violation?.failed_items || []);
     setBefore([]);
     setAfter([]);
     // Chỉ nạp lại khi mở lỗi khác; tải lại dữ liệu không được xoá phần đang nhập
@@ -94,6 +97,16 @@ const ViolationModal = ({
 
   if (!target) return null;
 
+  const items = target.criterion?.items || [];
+  // Tính từ giá trị mới nhất: Checkbox.Group tính từ lần vẽ trước nên tick nhanh bị mất mục
+  const toggleItem = (letter) =>
+    setFailedItems((prev) =>
+      prev.includes(letter)
+        ? prev.filter((x) => x !== letter)
+        : [...prev, letter]
+    );
+  // Tiêu chí có mục con thì phải nêu mục nào không đạt
+  const missingItems = items.length > 0 && !failedItems.length;
   const saved = violation?.images || [];
   const savedBefore = saved.filter((image) => image.kind === "before");
   const savedAfter = saved.filter((image) => image.kind === "after");
@@ -134,6 +147,7 @@ const ViolationModal = ({
             date: target.date,
             ma_nv: target.worker.ma_nv,
             id_daily_criteria: target.criterion.id,
+            failed_items: failedItems,
             note,
           });
           id = response.data.data.id_violation;
@@ -164,7 +178,9 @@ const ViolationModal = ({
   const changed =
     before.length > 0 ||
     after.length > 0 ||
-    (canEdit && note.trim() !== (violation?.note || "").trim());
+    (canEdit && note.trim() !== (violation?.note || "").trim()) ||
+    (canEdit &&
+      [...failedItems].sort().join() !== (violation?.failed_items || []).join());
 
   const footer = (
     <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2">
@@ -172,7 +188,7 @@ const ViolationModal = ({
         <Button
           icon={<FileAddOutlined />}
           loading={saving}
-          disabled={!changed || tooMany}
+          disabled={!changed || tooMany || missingItems}
           onClick={save}
         >
           Lưu bổ sung
@@ -188,7 +204,7 @@ const ViolationModal = ({
             type="primary"
             danger
             loading={saving}
-            disabled={tooMany}
+            disabled={tooMany || missingItems}
             onClick={save}
           >
             Không đạt
@@ -252,7 +268,7 @@ const ViolationModal = ({
         <div className="tw-pr-8">
           <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-mb-1">
             <span className="tw-text-xs tw-font-normal tw-text-gray-500">
-              Mã: {target.criterion?.codename}
+              Tiêu chí {target.criterion?.codename}
             </span>
             {violation && (
               // TẠM ẨN KHẮC PHỤC
@@ -275,9 +291,42 @@ const ViolationModal = ({
       <div className="tw-flex tw-flex-col tw-gap-4">
         <div className="tw-break-words">
           {target.criterion?.description && (
-            <div>{target.criterion.description}</div>
+            <div className="tw-whitespace-pre-wrap">
+              {target.criterion.description}
+            </div>
           )}
         </div>
+
+        {items.length > 0 && (
+          <div>
+            <div className="tw-font-semibold tw-mb-1">
+              {canEdit ? "Chọn mục không đạt:" : "Mục không đạt:"}
+            </div>
+            {canEdit ? (
+              <div className="tw-flex tw-flex-col tw-gap-1">
+                {items.map((item, i) => (
+                  <Checkbox
+                    key={i}
+                    className="!tw-py-1"
+                    checked={failedItems.includes(itemLetter(i))}
+                    onChange={() => toggleItem(itemLetter(i))}
+                  >
+                    {itemLetter(i)}. {item}
+                  </Checkbox>
+                ))}
+              </div>
+            ) : (
+              items.map(
+                (item, i) =>
+                  violation?.failed_items.includes(itemLetter(i)) && (
+                    <div key={i} className="tw-text-red-600 tw-break-words">
+                      {itemLetter(i)}. {item}
+                    </div>
+                  )
+              )
+            )}
+          </div>
+        )}
 
         {savedBefore.length > 0 && (
           <div>

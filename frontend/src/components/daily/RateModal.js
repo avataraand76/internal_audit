@@ -1,5 +1,5 @@
 // frontend/src/components/daily/RateModal.js
-// Khung chung của "Điểm trừ theo hạng mục" và "Mức thưởng": ngày áp dụng, lịch các mức sắp áp dụng.
+// Khung chung của điểm trừ của nhóm tiêu chí và mức thưởng: ngày áp dụng, lịch các mức sắp áp dụng.
 // Mỗi ngày áp dụng là một bộ mức đầy đủ, dùng tới khi có bộ mới hơn. Sớm nhất là ngày mai.
 import React, { useEffect, useMemo, useState } from "react";
 import { Button, DatePicker, Modal, Popconfirm, message } from "antd";

@@ -2,6 +2,9 @@
 // 7.5 -> "7,5"
 export const formatPoints = (value) => String(value).replace(".", ",");
 
+// Mục con của tiêu chí: 0 -> "a", 1 -> "b"
+export const itemLetter = (index) => String.fromCharCode(97 + index);
+
 // 8000 -> "8.000đ"
 export const formatMoney = (value) => `${Number(value).toLocaleString("vi-VN")}đ`;
 

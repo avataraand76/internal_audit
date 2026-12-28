@@ -49,18 +49,31 @@ Ví dụ `?date=2026-12-01&ma_nv=00533`:
 
 - `score`: điểm trong ngày. `bonus`: tiền thưởng trong ngày (đồng).
 - `leave`: lý do nghỉ. Người nghỉ có `score` = `null`, `bonus` = 0.
-- `deductions`: hạng mục bị trừ, kèm `criteria` là các tiêu chí không đạt của hạng mục đó:
+- `deductions`: nhóm tiêu chí bị trừ, kèm `criteria` là các tiêu chí không đạt của nhóm đó:
 
   ```json
   {
-    "id_category": 5,
-    "name_category": "QMS",
+    "id_checklist": 3,
+    "name_checklist": "Khu vực đầu chuyền may",
+    "id_group": 6,
+    "name_group": "QMS",
     "deduct_points": 2,
-    "criteria": [{ "id": 20, "codename": "CN08", "name": "Tự kiểm tra hàng trước khi chuyển" }]
+    "criteria": [
+      {
+        "id_criteria": 20,
+        "codename": "4.4",
+        "name_criteria": "Công nhân có thực hiện đúng quy định về đồng phục không?",
+        "failed_items": ["a. Đeo thẻ", "d. Đeo khẩu trang"]
+      }
+    ]
   }
   ```
 
-  `deduct_points` là điểm trừ của **cả hạng mục**: không đạt nhiều tiêu chí cùng hạng mục cũng chỉ trừ một lần.
+  `codename` là số thứ tự của tiêu chí trong checklist lúc mở phiếu (nhóm 1, tiêu chí 2 → `1.2`).
+  `failed_items` là các mục con không đạt, mảng rỗng nếu tiêu chí không có mục con.
+  `deduct_points` là điểm trừ của **cả nhóm**: không đạt nhiều tiêu chí cùng nhóm cũng chỉ trừ một lần.
+  Phiếu chấm trước khi có checklist (28/12/2026): `id_checklist`, `name_checklist` là `null`, `name_group` là tên
+  hạng mục cũ.
 - `response`: NLĐ đã phản hồi điểm ngày đó chưa. `null` = chưa; có rồi thì là `{ agreed, reason, at }`.
 
 **`items` rỗng không có nghĩa là 0 đồng**: phiếu ngày đó chưa được xác nhận, hoặc người đó không có trong

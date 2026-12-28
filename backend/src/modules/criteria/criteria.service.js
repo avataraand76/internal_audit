@@ -75,7 +75,7 @@ const toPublic = (row) => ({
 });
 
 // Hàng phiên bản (mới nhất trước) -> kèm danh sách trường đổi so với bản liền trước và tên
-// đơn vị. Dùng chung với tiêu chí cá nhân (modules/daily).
+// đơn vị.
 const describeVersions = async (repository, rows) => {
   const versions = rows.map((row) => ({ ...row, data: parseJson(row.data) || {} }));
   const pbIds = idList(versions.flatMap((v) => v.data.phong_ban_ids || []));
@@ -100,7 +100,7 @@ const describeVersions = async (repository, rows) => {
 };
 
 // Gắn stale: đơn vị trong phạm vi đã ngưng trên Hi-TimeSheet (null nếu không có);
-// stale.noUnits: không còn bộ phận nào áp dụng. Dùng chung với tiêu chí cá nhân.
+// stale.noUnits: không còn bộ phận nào áp dụng. Dùng chung với checklist cá nhân (modules/daily).
 const attachStale = async (repository, list, units) => {
   const stales = list.map((item) => findStale(item, units.phongBan));
   const names = await repository.findUnitNames(
@@ -273,5 +273,4 @@ const createCriteriaService = (repository) => {
 
 module.exports = createCriteriaService;
 module.exports.toUnitTree = toUnitTree;
-module.exports.describeVersions = describeVersions;
 module.exports.attachStale = attachStale;

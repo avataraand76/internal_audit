@@ -1,12 +1,13 @@
 // backend/scripts/seedDailySampleTest.js
-// Dữ liệu MẪU cho chấm điểm hằng ngày (chỉ bảng tb_daily_*): 10 tiêu chí cá nhân cho 4 xưởng
+// Dữ liệu MẪU cho chấm điểm hằng ngày (chỉ bảng tb_daily_*): 1 checklist 10 tiêu chí cho 4 xưởng
 // và phiếu đã chấm của mọi bộ phận trong các ngày chỉ định. Lỗi được chọn NGẪU NHIÊN trên NLĐ
 // thật nên mỗi lỗi đều ghi chú "Dữ liệu mẫu". Mọi dòng có created_by = 'MAU'.
 //
 //   node scripts/seedDailySampleTest.js 2026-12-21 2026-12-23   tạo (bỏ qua phiếu đã có)
-//   node scripts/seedDailySampleTest.js --remove                xoá phiếu mẫu và tiêu chí mẫu
+//   node scripts/seedDailySampleTest.js --remove                xoá phiếu mẫu và checklist mẫu
+//                                                               (giữ checklist đã có người sửa)
 //   node scripts/seedDailySampleTest.js --clear                 xoá MỌI phiếu, kể cả phiếu chấm
-//                                                               tay; giữ tiêu chí và cấu hình
+//                                                               tay; giữ checklist và cấu hình
 //
 // NLĐ và vắng nghỉ lấy từ bảng chấm công của đúng từng ngày. Bỏ qua Chủ nhật. Một số bộ phận
 // được để chưa chấm hoặc chưa xác nhận.
@@ -16,13 +17,11 @@ const moment = require("moment");
 const createDailyRepository = require("../src/modules/daily/daily.repository");
 const createCriteriaRepository = require("../src/modules/criteria/criteria.repository");
 const { toUnitTree } = require("../src/modules/criteria/criteria.service");
-const { idList, resolveBoPhan, hashOf } = require("../src/modules/criteria/criteria.scope");
-const { toSnapshot } = require("../src/modules/daily/daily.service");
+const createChecklistService = require("../src/modules/daily/daily.checklist.service");
 const createHiTimeSheet = require("../src/database/hiTimeSheet");
 const { hiTimeSheet } = require("../src/config/env");
 const createDailyAttendance = require("../src/modules/daily/daily.attendance");
 const { indexAbsences, buildRoster } = require("../src/modules/daily/daily.roster");
-const { DEFAULT_DEDUCT } = require("../src/modules/daily/daily.score");
 
 const ACTOR = "MAU";
 const NOTE = "Dữ liệu mẫu";
@@ -30,19 +29,35 @@ const XUONG = [10, 30, 24, 31]; // XƯỞNG 1, 2, 3, 4
 const NOT_SCORED = 0.04; // tỉ lệ bộ phận chưa có phiếu
 const NOT_CONFIRMED = 0.07; // tỉ lệ phiếu đã chấm nhưng chưa xác nhận
 
-// [mã, id_category, tên, mô tả, tỉ lệ không đạt]
+const CHECKLIST = "Checklist mẫu 4 xưởng";
+// [nhóm, điểm trừ, [tên, mô tả, tỉ lệ không đạt]...]
 const SAMPLES = [
-  ["CN01", 1, "Mang đầy đủ bảo hộ lao động", "Khẩu trang, găng tay, bao tay thép... theo đúng vị trí làm việc.", 0.012],
-  ["CN02", 1, "Không đeo tai nghe khi làm việc", "Trừ trường hợp đeo máy trợ thính.", 0.006],
-  ["CN03", 1, "Tắt máy khi rời vị trí", "Tắt nguồn máy may, bàn ủi khi nghỉ giữa giờ và khi ra về.", 0.008],
-  ["CN04", 2, "Đeo thẻ nhân viên đúng quy định", "Thẻ đeo ở vị trí dễ thấy trong suốt giờ làm việc.", 0.015],
-  ["CN05", 3, "Giữ vị trí làm việc gọn gàng (5S)", "Không để vải vụn, chỉ thừa, vật dụng cá nhân trên bàn máy.", 0.018],
-  ["CN06", 4, "Quản lý kim, kéo cá nhân", "Kéo có dây buộc, kim gãy được đổi và ghi sổ ngay.", 0.007],
-  ["CN07", 5, "Làm đúng quy trình công đoạn", "Đúng rập mẫu, đúng mật độ mũi chỉ theo tài liệu kỹ thuật.", 0.01],
-  ["CN08", 5, "Tự kiểm tra hàng trước khi chuyển", "Không chuyển hàng lỗi sang công đoạn sau.", 0.012],
-  ["CN09", 6, "Đi làm đúng giờ", "Có mặt tại vị trí khi bắt đầu ca và sau giờ nghỉ trưa.", 0.01],
-  ["CN10", 6, "Không dùng điện thoại trong giờ làm", "Trừ trường hợp được quản lý cho phép.", 0.014],
+  ["An toàn lao động", 6, [
+    ["Mang đầy đủ bảo hộ lao động", "Khẩu trang, găng tay, bao tay thép... theo đúng vị trí làm việc.", 0.012],
+    ["Không đeo tai nghe khi làm việc", "Trừ trường hợp đeo máy trợ thính.", 0.006],
+    ["Tắt máy khi rời vị trí", "Tắt nguồn máy may, bàn ủi khi nghỉ giữa giờ và khi ra về.", 0.008],
+  ]],
+  ["CT-PAT", 2, [
+    ["Đeo thẻ nhân viên đúng quy định", "Thẻ đeo ở vị trí dễ thấy trong suốt giờ làm việc.", 0.015],
+  ]],
+  ["LEAN", 2, [
+    ["Giữ vị trí làm việc gọn gàng (5S)", "Không để vải vụn, chỉ thừa, vật dụng cá nhân trên bàn máy.", 0.018],
+  ]],
+  ["Phòng ngừa kim loại", 2, [
+    ["Quản lý kim, kéo cá nhân", "Kéo có dây buộc, kim gãy được đổi và ghi sổ ngay.", 0.007],
+  ]],
+  ["QMS", 2, [
+    ["Làm đúng quy trình công đoạn", "Đúng rập mẫu, đúng mật độ mũi chỉ theo tài liệu kỹ thuật.", 0.01],
+    ["Tự kiểm tra hàng trước khi chuyển", "Không chuyển hàng lỗi sang công đoạn sau.", 0.012],
+  ]],
+  ["Trật tự nội vụ", 2, [
+    ["Đi làm đúng giờ", "Có mặt tại vị trí khi bắt đầu ca và sau giờ nghỉ trưa.", 0.01],
+    ["Không dùng điện thoại trong giờ làm", "Trừ trường hợp được quản lý cho phép.", 0.014],
+  ]],
 ];
+const FAIL_RATES = new Map(
+  SAMPLES.flatMap(([, , criteria]) => criteria.map(([name, , rate]) => [name, rate]))
+);
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST,
@@ -52,6 +67,15 @@ const pool = mysql.createPool({
 });
 const repository = createDailyRepository(pool);
 const attendance = createDailyAttendance(createHiTimeSheet(hiTimeSheet));
+const criteriaRepository = createCriteriaRepository(pool);
+const loadUnits = async () => toUnitTree(await criteriaRepository.findUnits());
+const checklistService = createChecklistService({
+  repository: repository.checklists,
+  criteriaRepository,
+  loadUnits,
+  inTransaction: repository.inTransaction,
+  db: repository.db,
+});
 
 const remove = () =>
   repository.inTransaction(async (conn) => {
@@ -72,16 +96,34 @@ const remove = () =>
       await conn.query("DELETE FROM tb_daily_score_response WHERE id_sheet IN (?)", [ids]);
       await conn.query("DELETE FROM tb_daily_sheet WHERE id_sheet IN (?)", [ids]);
     }
-    await conn.query(
-      `DELETE v FROM tb_daily_criteria_version v
-       JOIN tb_daily_criteria c ON c.id_daily_criteria = v.id_daily_criteria
-       WHERE c.created_by = ?`,
-      [ACTOR]
+    const [checklists] = await conn.query(
+      `SELECT c.id_checklist FROM tb_daily_checklist c
+       WHERE c.created_by = ?
+         AND NOT EXISTS (SELECT 1 FROM tb_daily_checklist_version v
+                         WHERE v.id_checklist = c.id_checklist AND v.created_by <> ?)`,
+      [ACTOR, ACTOR]
     );
-    const [criteria] = await conn.query("DELETE FROM tb_daily_criteria WHERE created_by = ?", [
-      ACTOR,
-    ]);
-    console.log(`Đã xoá ${ids.length} phiếu, ${criteria.affectedRows} tiêu chí mẫu.`);
+    const checklistIds = checklists.map((row) => row.id_checklist);
+    if (checklistIds.length) {
+      await conn.query(
+        `DELETE c FROM tb_daily_criteria c
+         JOIN tb_daily_group g ON g.id_group = c.id_group WHERE g.id_checklist IN (?)`,
+        [checklistIds]
+      );
+      await conn.query(
+        `DELETE p FROM tb_daily_group_point p
+         JOIN tb_daily_group g ON g.id_group = p.id_group WHERE g.id_checklist IN (?)`,
+        [checklistIds]
+      );
+      for (const table of [
+        "tb_daily_group",
+        "tb_daily_checklist_version",
+        "tb_daily_checklist",
+      ]) {
+        await conn.query(`DELETE FROM ${table} WHERE id_checklist IN (?)`, [checklistIds]);
+      }
+    }
+    console.log(`Đã xoá ${ids.length} phiếu, ${checklistIds.length} checklist mẫu.`);
   });
 
 const clear = async () => {
@@ -98,59 +140,63 @@ const clear = async () => {
   }
 };
 
-// Tiêu chí mẫu phải có từ ngày đầu tiên thì các ngày cũ mới hiện đủ bộ phận
-const backdateCriteria = async (date) => {
+// Checklist mẫu phải có từ ngày đầu tiên thì các ngày cũ mới hiện đủ bộ phận
+const backdateChecklist = async (date) => {
   const db = pool.promise();
   await db.query(
-    `UPDATE tb_daily_criteria_version v
-     JOIN tb_daily_criteria c ON c.id_daily_criteria = v.id_daily_criteria
+    `UPDATE tb_daily_checklist_version v
+     JOIN tb_daily_checklist c ON c.id_checklist = v.id_checklist
      SET v.updated_at = v.updated_at, v.created_at = ?
      WHERE c.created_by = ? AND v.version_no = 1 AND v.created_at > ?`,
     [date, ACTOR, date]
   );
   await db.query(
-    `UPDATE tb_daily_criteria SET updated_at = updated_at, created_at = ?
+    `UPDATE tb_daily_group_point p
+     JOIN tb_daily_group g ON g.id_group = p.id_group
+     JOIN tb_daily_checklist c ON c.id_checklist = g.id_checklist
+     JOIN (SELECT id_group, MIN(effective_from) AS first_day FROM tb_daily_group_point
+           WHERE deleted_at IS NULL GROUP BY id_group) f
+       ON f.id_group = p.id_group AND f.first_day = p.effective_from
+     SET p.updated_at = p.updated_at, p.effective_from = ?
+     WHERE c.created_by = ? AND p.deleted_at IS NULL AND p.effective_from > ?`,
+    [date, ACTOR, date]
+  );
+  await db.query(
+    `UPDATE tb_daily_checklist SET updated_at = updated_at, created_at = ?
      WHERE created_by = ? AND created_at > ?`,
     [date, ACTOR, date]
   );
 };
 
-const seedCriteria = async () => {
-  for (const [codename, idCategory, name, description] of SAMPLES) {
-    if (await repository.codenameTaken(codename, 0)) {
-      console.log(`Bỏ qua ${codename}: mã đã có.`);
-      continue;
-    }
-    const snapshot = toSnapshot({
-      id_category: idCategory,
-      codename,
-      name_criteria: name,
-      description,
+// Bỏ qua nếu đã có checklist mẫu
+const seedChecklist = async () => {
+  const [existing] = await repository.db.query(
+    "SELECT 1 FROM tb_daily_checklist WHERE created_by = ? AND deleted_at IS NULL LIMIT 1",
+    [ACTOR]
+  );
+  if (existing.length) {
+    console.log("Đã có checklist mẫu.");
+    return;
+  }
+  await checklistService.create(
+    {
+      name_checklist: CHECKLIST,
       phong_ban_ids: XUONG,
       bo_phan_ids: [],
-    });
-    await repository.inTransaction(async (conn) => {
-      const id = await repository.insertCriterion(conn, snapshot, ACTOR);
-      await repository.insertVersion(conn, id, 1, hashOf(snapshot), snapshot, ACTOR);
-    });
-  }
-};
-
-// Nội dung và phạm vi tiêu chí theo phiên bản của ngày đó
-const criteriaOn = async (date, current) => {
-  const versions = new Map(
-    (await repository.findVersionsOn(date)).map((row) => [row.id_daily_criteria, row])
+      groups: SAMPLES.map(([name, points, criteria]) => ({
+        name_group: name,
+        deduct_points: points,
+        criteria: criteria.map(([nameCriteria, description]) => ({
+          name_criteria: nameCriteria,
+          description,
+        })),
+      })),
+    },
+    ACTOR
   );
-  return current
-    .filter((c) => versions.has(c.id_daily_criteria))
-    .map((c) => {
-      const { version_no, data } = versions.get(c.id_daily_criteria);
-      return { ...c, ...(typeof data === "string" ? JSON.parse(data) : data), version_no };
-    });
 };
 
-const seedDay = async (date, units, currentCriteria, unitOfSql) => {
-  const criteria = await criteriaOn(date, currentCriteria);
+const seedDay = async (date, units, unitOfSql) => {
   const workersByUnit = new Map();
   (await attendance.findWorkersOn(date, [...unitOfSql.keys()])).forEach((worker) => {
     const id = unitOfSql.get(Number(worker.id_sql));
@@ -165,17 +211,13 @@ const seedDay = async (date, units, currentCriteria, unitOfSql) => {
   const scoredAt = moment.min(moment(`${date} 09:30`), moment()).format("YYYY-MM-DD HH:mm:ss");
   const isToday = date === moment().format("YYYY-MM-DD");
 
-  const valuesOf = async (store) => (await store.findFrom(date))[0]?.values || [];
-  const bonusBands = await valuesOf(repository.bonusBands);
-  const pointOf = new Map(
-    (await valuesOf(repository.categoryPoints)).map((row) => [row.id_category, row.deduct_points])
-  );
+  const bonusBands = (await repository.bonusBands.findFrom(date))[0]?.values || [];
 
   await repository.inTransaction(async (conn) => {
-    for (const pb of units.filter((unit) => XUONG.includes(unit.id))) {
+    for (const pb of units.phongBan.filter((unit) => XUONG.includes(unit.id))) {
       for (const bp of pb.boPhan) {
         const roster = buildRoster(workersByUnit.get(bp.id) || [], absences);
-        const applied = criteria.filter((c) => resolveBoPhan(c, units).includes(bp.id));
+        const applied = await checklistService.criteriaOn(date, units, bp.id);
         if (!roster.some((w) => w.status === "present") || !applied.length) continue;
         if (await repository.findSheet(conn, date, bp.id)) continue;
         if (Math.random() < NOT_SCORED) {
@@ -192,16 +234,7 @@ const seedDay = async (date, units, currentCriteria, unitOfSql) => {
             id_phong_ban: pb.id,
             ten_bo_phan: bp.name,
             ten_phong_ban: pb.name,
-            criteria: applied.map((c) => ({
-              id: c.id_daily_criteria,
-              version_no: c.version_no,
-              codename: c.codename,
-              name: c.name_criteria,
-              description: c.description || "",
-              id_category: c.id_category,
-              name_category: c.name_category,
-              deduct_points: pointOf.get(c.id_category) ?? DEFAULT_DEDUCT,
-            })),
+            criteria: applied,
             bonus_bands: bonusBands,
           },
           ACTOR
@@ -212,12 +245,12 @@ const seedDay = async (date, units, currentCriteria, unitOfSql) => {
           .filter((worker) => worker.status === "present")
           .forEach((worker) =>
             applied.forEach((c) => {
-              const rate = SAMPLES.find(([codename]) => codename === c.codename)?.[4] ?? 0;
+              const rate = FAIL_RATES.get(c.name) ?? 0;
               if (Math.random() >= rate) return;
               // Lỗi của ngày cũ: khoảng một nửa đã khắc phục (không có ảnh)
               const done = !isToday && Math.random() < 0.5;
               violations.push([
-                idSheet, worker.ma_nv, c.id_daily_criteria, NOTE,
+                idSheet, worker.ma_nv, c.id, NOTE,
                 done ? moment(scoredAt).add(5, "hours").format("YYYY-MM-DD HH:mm:ss") : null,
                 done ? ACTOR : null, scoredAt, ACTOR, ACTOR,
               ]);
@@ -257,17 +290,10 @@ const main = async () => {
   if (!from.isValid() || !to.isValid() || to.isBefore(from) || to.isAfter(moment(), "day")) {
     throw new Error("Cách dùng: node scripts/seedDailySampleTest.js <từ ngày> <đến ngày> | --remove | --clear");
   }
-  await seedCriteria();
-  await backdateCriteria(from.format("YYYY-MM-DD"));
-  const units = toUnitTree(await createCriteriaRepository(pool).findUnits()).phongBan;
-  const criteria = (await repository.findCriteria())
-    .filter((c) => Number(c.is_active) === 1)
-    .map((c) => ({
-      ...c,
-      phong_ban_ids: idList(c.phong_ban_ids),
-      bo_phan_ids: idList(c.bo_phan_ids),
-    }));
-  const boPhanIds = units
+  await seedChecklist();
+  await backdateChecklist(from.format("YYYY-MM-DD"));
+  const units = await loadUnits();
+  const boPhanIds = units.phongBan
     .filter((unit) => XUONG.includes(unit.id))
     .flatMap((unit) => unit.boPhan.map((bp) => bp.id));
   const unitOfSql = new Map(
@@ -276,7 +302,7 @@ const main = async () => {
   const rows = [];
   for (const day = from.clone(); !day.isAfter(to); day.add(1, "day")) {
     if (day.day() === 0) continue;
-    rows.push(await seedDay(day.format("YYYY-MM-DD"), units, criteria, unitOfSql));
+    rows.push(await seedDay(day.format("YYYY-MM-DD"), units, unitOfSql));
   }
   console.table(rows);
 };

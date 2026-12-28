@@ -93,7 +93,6 @@ const UnitCriteria = ({ canEdit }) => {
 
       <CriteriaList
         criteria={criteria}
-        rowKey="id_criteria"
         categories={categories}
         units={units}
         loading={loading}
@@ -116,7 +115,6 @@ const UnitCriteria = ({ canEdit }) => {
       />
       <VersionDrawer
         criteria={historyOf}
-        versionsUrl={`/v2/criteria/${historyOf?.id_criteria}/versions`}
         categories={categories}
         units={units}
         onClose={() => setHistoryOf(null)}

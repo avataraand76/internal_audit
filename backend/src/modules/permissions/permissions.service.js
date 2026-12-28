@@ -5,6 +5,7 @@ const { ROLE } = require("../auth/auth.access");
 const { USER_TYPE } = require("../auth/auth.repository");
 const { actorCode } = require("../auth/auth.token");
 const { normalizeScope, resolveBoPhan, subtractScope } = require("../criteria/criteria.scope");
+const { appliedBoPhan } = require("../daily/daily.checklist");
 
 const ROLE_IDS = {
   admin: ROLE.ADMIN,
@@ -178,12 +179,10 @@ const createPermissionsService = (repository, options = {}) => {
     });
   };
 
-  // Bộ phận có tiêu chí cá nhân đang dùng và có NLĐ để chấm (bộ phận trống không bao giờ được chấm)
+  // Bộ phận có checklist cá nhân đang dùng và có NLĐ để chấm (bộ phận trống không bao giờ được chấm)
   const findDailyApplied = async (units) => {
-    const applied = (await dailyRepository.findCriteria())
-      .filter((c) => Number(c.is_active) === 1)
-      .flatMap((c) => resolveBoPhan(c, units.phongBan));
-    const workers = await dailyRepository.findWorkers([...new Set(applied)]);
+    const applied = appliedBoPhan(await dailyRepository.checklists.findAll(), units);
+    const workers = await dailyRepository.findWorkers([...applied]);
     return workers.map((worker) => worker.id_bo_phan);
   };
 

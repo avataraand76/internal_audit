@@ -1,12 +1,18 @@
 // frontend/src/components/daily/WorkerScore.js
-// Chấm một NLĐ: tiêu chí chia theo hạng mục, bố cục giống trang chấm điểm bộ phận
+// Chấm một NLĐ: tiêu chí chia theo checklist và nhóm, bố cục giống trang chấm điểm bộ phận
 // (DetailedPhasePage). Bấm vào tiêu chí để ghi không đạt hoặc xem lỗi.
 import React, { useState } from "react";
 import { Alert, Button, Card, Collapse, Empty, Input, Select, Tag } from "antd";
 import { ArrowLeftOutlined, SearchOutlined } from "@ant-design/icons";
 import moment from "moment";
 import ViolationModal from "./ViolationModal";
-import { describeBands, formatMoney, formatPoints, normalize } from "./format";
+import {
+  describeBands,
+  formatMoney,
+  formatPoints,
+  itemLetter,
+  normalize,
+} from "./format";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "Tất cả trạng thái" },
@@ -16,21 +22,40 @@ const STATUS_OPTIONS = [
   // { value: "notFixed", label: "Chưa khắc phục" },
 ];
 
-// [{ id, name, deduct_points, criteria }]
-const groupByCategory = (criteria) => {
+// [{ id, name, id_checklist, name_checklist, deduct_points, criteria }]
+const toGroups = (criteria) => {
   const groups = new Map();
   criteria.forEach((c) => {
-    if (!groups.has(c.id_category)) {
-      groups.set(c.id_category, {
-        id: c.id_category,
-        name: c.name_category,
+    if (!groups.has(c.id_group)) {
+      groups.set(c.id_group, {
+        id: c.id_group,
+        // Phiếu trước khi có checklist không có số nhóm
+        name: c.group_no ? `${c.group_no}. ${c.name_group}` : c.name_group,
+        id_checklist: c.id_checklist,
+        name_checklist: c.name_checklist,
         deduct_points: c.deduct_points,
         criteria: [],
       });
     }
-    groups.get(c.id_category).criteria.push(c);
+    groups.get(c.id_group).criteria.push(c);
   });
   return [...groups.values()];
+};
+
+// [{ id, name, groups }]. Phiếu trước khi có checklist: một phần tử có id, name = null
+const byChecklist = (groups) => {
+  const checklists = new Map();
+  groups.forEach((group) => {
+    if (!checklists.has(group.id_checklist)) {
+      checklists.set(group.id_checklist, {
+        id: group.id_checklist,
+        name: group.name_checklist,
+        groups: [],
+      });
+    }
+    checklists.get(group.id_checklist).groups.push(group);
+  });
+  return [...checklists.values()];
 };
 
 const matchesStatus = (status, violation) => {
@@ -54,7 +79,7 @@ const CriterionCard = ({ criterion, violation, disabled, onClick }) => (
   >
     <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-1 tw-mb-1 tw-w-full">
       <span className="tw-text-xs tw-text-gray-500">
-        Mã: {criterion.codename}
+        {criterion.codename}
       </span>
       {violation && (
         // TẠM ẨN KHẮC PHỤC
@@ -70,9 +95,22 @@ const CriterionCard = ({ criterion, violation, disabled, onClick }) => (
       )}
     </div>
     <div className="tw-font-semibold tw-break-words">{criterion.name}</div>
-    <div className="tw-text-sm tw-text-gray-500 tw-break-words">
+    <div className="tw-text-sm tw-text-gray-500 tw-whitespace-pre-wrap tw-break-words">
       {criterion.description}
     </div>
+    {/* Có lỗi thì chỉ nêu mục không đạt, chưa có thì nêu đủ các mục cần kiểm tra */}
+    {criterion.items?.map((item, i) => {
+      const failed = violation?.failed_items.includes(itemLetter(i));
+      if (violation && !failed) return null;
+      return (
+        <div
+          key={i}
+          className={`tw-text-sm tw-break-words ${failed ? "tw-text-red-600" : "tw-text-gray-500"}`}
+        >
+          {itemLetter(i)}. {item}
+        </div>
+      );
+    })}
   </button>
 );
 
@@ -89,9 +127,9 @@ const WorkerScore = ({
   const [status, setStatus] = useState("all");
   const [criterionId, setCriterionId] = useState(null);
   const { criteria, workers, can_edit: canEdit, max_score: maxScore } = sheet;
-  const categories = groupByCategory(criteria);
-  // Ít tiêu chí nên mở sẵn mọi hạng mục, chấm một người chỉ cần một lần bấm
-  const [expanded, setExpanded] = useState(() => categories.map((c) => c.id));
+  const groups = toGroups(criteria);
+  // Ít tiêu chí nên mở sẵn mọi nhóm, chấm một người chỉ cần một lần bấm
+  const [collapsed, setCollapsed] = useState([]);
 
   const worker = workers.find((w) => w.ma_nv === maNv);
   const isPresent = worker?.status === "present";
@@ -147,19 +185,20 @@ const WorkerScore = ({
       .filter((v) => v.ma_nv === maNv)
       .map((v) => [v.id_daily_criteria, v])
   );
-  const deductedIds = new Set(worker.deductions.map((d) => d.id_category));
+  const deductedIds = new Set(worker.deductions.map((d) => d.id_group));
   const search = normalize(keyword.trim());
-  const shown = categories
-    .map((category) => ({
-      ...category,
-      criteria: category.criteria.filter(
+  const shown = groups
+    .map((group) => ({
+      ...group,
+      criteria: group.criteria.filter(
         (c) =>
-          normalize(`${c.codename} ${c.name} ${c.description}`).includes(
+          normalize(`${c.codename} ${c.name} ${c.description} ${(c.items || []).join(" ")}`).includes(
             search
           ) && matchesStatus(status, violationOf.get(c.id))
       ),
     }))
-    .filter((category) => category.criteria.length);
+    .filter((group) => group.criteria.length);
+  const isFiltering = Boolean(search) || status !== "all";
 
   const criterion = criteria.find((c) => c.id === criterionId);
   const target = criterion
@@ -210,20 +249,27 @@ const WorkerScore = ({
         </div>
         {isPresent && criteria.length > 0 && (
           <div className="tw-mt-3 tw-pt-3 tw-border-0 tw-border-t tw-border-solid tw-border-gray-200 tw-flex tw-flex-col tw-gap-1 tw-text-sm">
-            <div className="tw-font-medium">Điểm trừ theo hạng mục:</div>
-            {categories.map((category) => (
-              <div key={category.id} className="tw-flex tw-gap-2">
-                <span className="tw-w-[170px] tw-shrink-0 tw-text-gray-500">
-                  {category.name}:
-                </span>
-                {deductedIds.has(category.id) ? (
-                  <span className="tw-font-semibold tw-text-red-600">
-                    -{formatPoints(category.deduct_points)} điểm
-                  </span>
-                ) : (
-                  <span>Không trừ</span>
+            <div className="tw-font-medium">Điểm trừ theo nhóm tiêu chí:</div>
+            {byChecklist(groups).map((checklist) => (
+              <React.Fragment key={checklist.id}>
+                {checklist.name && (
+                  <div className="tw-mt-1 tw-break-words">{checklist.name}</div>
                 )}
-              </div>
+                {checklist.groups.map((group) => (
+                  <div key={group.id} className="tw-flex tw-gap-2">
+                    <span className="tw-w-[170px] tw-shrink-0 tw-text-gray-500 tw-break-words">
+                      {group.name}:
+                    </span>
+                    {deductedIds.has(group.id) ? (
+                      <span className="tw-font-semibold tw-text-red-600">
+                        -{formatPoints(group.deduct_points)} điểm
+                      </span>
+                    ) : (
+                      <span>Không trừ</span>
+                    )}
+                  </div>
+                ))}
+              </React.Fragment>
             ))}
             <div className="tw-text-gray-500 tw-mt-1">
               Mức thưởng: {describeBands(sheet.bonus_bands)}
@@ -255,7 +301,7 @@ const WorkerScore = ({
                 allowClear
                 className="md:tw-flex-1"
                 prefix={<SearchOutlined className="tw-text-gray-400" />}
-                placeholder="Tìm kiếm theo mã tiêu chí, tên tiêu chí hoặc nội dung..."
+                placeholder="Tìm kiếm theo số thứ tự, tên tiêu chí hoặc nội dung..."
                 aria-label="Tìm kiếm tiêu chí"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
@@ -280,57 +326,74 @@ const WorkerScore = ({
 
           <div>
             <h3 className="tw-text-lg tw-font-semibold tw-m-0">
-              Hạng mục và tiêu chí chấm điểm
+              Nhóm và tiêu chí chấm điểm
             </h3>
           </div>
 
           {shown.length ? (
-            <Collapse
-              bordered={false}
-              className="!tw-bg-transparent tw-flex tw-flex-col tw-gap-3"
-              // Đang tìm hoặc lọc thì mở hết để thấy kết quả
-              activeKey={
-                search || status !== "all" ? shown.map((c) => c.id) : expanded
-              }
-              onChange={(keys) => setExpanded(keys)}
-              items={shown.map((category) => ({
-                key: category.id,
-                label: (
-                  <span className="tw-font-semibold">{category.name}</span>
-                ),
-                extra: (
-                  <span
-                    className={
-                      deductedIds.has(category.id)
-                        ? "tw-font-semibold tw-text-red-600"
-                        : "tw-text-gray-500"
-                    }
-                  >
-                    {deductedIds.has(category.id) ? "Đã trừ" : "Trừ"}{" "}
-                    {formatPoints(category.deduct_points)} điểm
-                    {deductedIds.has(category.id) ? "" : " nếu không đạt"}
-                  </span>
-                ),
-                style: {
-                  background: "#fff",
-                  border: "1px solid #f0f0f0",
-                  borderRadius: 8,
-                },
-                children: (
-                  <div className="tw-grid tw-grid-cols-1 md:tw-grid-cols-2 xl:tw-grid-cols-3 tw-gap-3 tw-pt-2">
-                    {category.criteria.map((c) => (
-                      <CriterionCard
-                        key={c.id}
-                        criterion={c}
-                        violation={violationOf.get(c.id)}
-                        disabled={!violationOf.has(c.id) && !canEdit}
-                        onClick={() => setCriterionId(c.id)}
-                      />
-                    ))}
+            byChecklist(shown).map((checklist) => (
+              <div key={checklist.id}>
+                {checklist.name && (
+                  <div className="tw-font-semibold tw-text-[#1677ff] tw-mb-2 tw-break-words">
+                    {checklist.name}
                   </div>
-                ),
-              }))}
-            />
+                )}
+                <Collapse
+                  bordered={false}
+                  className="!tw-bg-transparent tw-flex tw-flex-col tw-gap-3"
+                  // Đang tìm hoặc lọc thì mở hết để thấy kết quả
+                  activeKey={checklist.groups
+                    .map((group) => group.id)
+                    .filter((id) => isFiltering || !collapsed.includes(id))}
+                  onChange={(keys) => {
+                    if (isFiltering) return;
+                    const open = new Set(keys.map(Number));
+                    const ids = checklist.groups.map((group) => group.id);
+                    setCollapsed((prev) => [
+                      ...prev.filter((id) => !ids.includes(id)),
+                      ...ids.filter((id) => !open.has(id)),
+                    ]);
+                  }}
+                  items={checklist.groups.map((group) => ({
+                    key: group.id,
+                    label: (
+                      <span className="tw-font-semibold">{group.name}</span>
+                    ),
+                    extra: (
+                      <span
+                        className={
+                          deductedIds.has(group.id)
+                            ? "tw-font-semibold tw-text-red-600"
+                            : "tw-text-gray-500"
+                        }
+                      >
+                        {deductedIds.has(group.id) ? "Đã trừ" : "Trừ"}{" "}
+                        {formatPoints(group.deduct_points)} điểm
+                        {deductedIds.has(group.id) ? "" : " nếu không đạt"}
+                      </span>
+                    ),
+                    style: {
+                      background: "#fff",
+                      border: "1px solid #f0f0f0",
+                      borderRadius: 8,
+                    },
+                    children: (
+                      <div className="tw-grid tw-grid-cols-1 md:tw-grid-cols-2 xl:tw-grid-cols-3 tw-gap-3 tw-pt-2">
+                        {group.criteria.map((c) => (
+                          <CriterionCard
+                            key={c.id}
+                            criterion={c}
+                            violation={violationOf.get(c.id)}
+                            disabled={!violationOf.has(c.id) && !canEdit}
+                            onClick={() => setCriterionId(c.id)}
+                          />
+                        ))}
+                      </div>
+                    ),
+                  }))}
+                />
+              </div>
+            ))
           ) : (
             <Empty description="Không có tiêu chí nào" />
           )}

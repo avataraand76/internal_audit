@@ -1,5 +1,5 @@
 // frontend/src/pages/CriteriaV2Page.js
-// Cấu hình tiêu chí (chỉ có ở cấu trúc mới): tiêu chí phòng ban / bộ phận chấm theo đợt và tiêu chí
+// Cấu hình tiêu chí (chỉ có ở cấu trúc mới): tiêu chí phòng ban / bộ phận chấm theo đợt và checklist
 // cá nhân chấm hằng ngày. Thẻ đang mở nằm trên URL (?tab=daily).
 import React, { useEffect, useState } from "react";
 import { Spin, Tabs } from "antd";
@@ -7,7 +7,7 @@ import { useSearchParams } from "react-router-dom";
 import axios from "axios";
 import API_URL from "../data/api";
 import UnitCriteria from "../components/criteriaV2/UnitCriteria";
-import DailyCriteria from "../components/daily/DailyCriteria";
+import DailyChecklists from "../components/daily/DailyChecklists";
 import { getSession } from "../utils/session";
 
 const CriteriaV2Page = () => {
@@ -37,7 +37,7 @@ const CriteriaV2Page = () => {
           },
           // Chỉ admin / kiểm soát viên
           ...(canEdit
-            ? [{ key: "daily", label: "Tiêu chí cá nhân", children: <DailyCriteria /> }]
+            ? [{ key: "daily", label: "Tiêu chí cá nhân", children: <DailyChecklists /> }]
             : []),
         ]}
       />

@@ -3,7 +3,8 @@
 // - Người chấm: người phụ trách bộ phận / phòng ban (Hi-TimeSheet hoặc được phân công) chấm
 //   phần mình; kiểm soát viên và admin chấm được mọi bộ phận.
 // - Mặc định mọi tiêu chí đều đạt, chỉ lưu tiêu chí KHÔNG đạt.
-// - Điểm mỗi người tối đa 10, trừ theo hạng mục (daily.score.js). Mức trừ chốt vào phiếu lúc mở.
+// - Tiêu chí lấy từ các checklist áp dụng cho bộ phận (daily.checklist.service.js).
+// - Điểm mỗi người tối đa 10, trừ theo nhóm tiêu chí (daily.score.js). Mức trừ chốt vào phiếu lúc mở.
 // - Điểm quy đổi ra tiền thưởng của ngày theo mức thưởng, cũng chốt vào phiếu lúc mở.
 // - Mức trừ và mức thưởng có ngày áp dụng: phiếu ngày nào dùng mức của ngày đó.
 // - Vắng, nghỉ: theo trang "Khai báo vắng trễ" của Tiện ích nội bộ, không đánh dấu ở đây.
@@ -13,43 +14,38 @@
 // - Xác nhận đã chấm xong thì điểm mới được ghi nhận, và phiếu bị khoá với mọi người (kể cả
 //   admin): danh sách NLĐ, vắng nghỉ và lỗi giữ nguyên như lúc xác nhận.
 //   Admin mở khoá được; mở rồi thì phải xác nhận lại điểm mới được ghi nhận.
-// - Sửa nội dung / phạm vi tiêu chí: thêm một phiên bản; phiếu ghi lại phiên bản đã dùng.
 // - Khắc phục: người phụ trách (hoặc admin) tải ảnh, không giới hạn ngày.
 const moment = require("moment");
 const ApiError = require("../../utils/ApiError");
-const {
-  idList,
-  normalizeScope,
-  resolveBoPhan,
-  hashOf,
-} = require("../criteria/criteria.scope");
-const {
-  toUnitTree,
-  describeVersions,
-  attachStale,
-} = require("../criteria/criteria.service");
+const { toUnitTree } = require("../criteria/criteria.service");
 const { indexAbsences, applyAbsences, buildRoster } = require("./daily.roster");
 const {
   MAX_SCORE,
   DEFAULT_DEDUCT,
   scoreOf,
   bonusOf,
+  parseJson,
+  readCriteria,
+  itemLetter,
 } = require("./daily.score");
+const {
+  today,
+  text,
+  isDate,
+  isPoints,
+  POINTS_RULE,
+  parseEffectiveFrom,
+} = require("./daily.common");
+const createChecklistService = require("./daily.checklist.service");
 const createScoreTable = require("./daily.scoreTable");
 
 const ROLE = { ADMIN: 1, SUPERVISOR: 2 };
-const MAX_CODENAME = 20;
-const MAX_NAME = 255;
 const MAX_NOTE = 1000;
 const MAX_IMAGES = 5; // mỗi loại ảnh của một lỗi
 const PENDING_DAYS = 90;
 const MAX_BANDS = 10;
 const MAX_BONUS = 1000000; // mỗi người mỗi ngày, chặn gõ nhầm
 
-const parseJson = (value) =>
-  typeof value === "string" ? JSON.parse(value) : value;
-const today = () => moment().format("YYYY-MM-DD");
-const text = (value) => (typeof value === "string" ? value.trim() : "");
 const groupBy = (rows, keyOf) => {
   const groups = new Map();
   rows.forEach((row) => {
@@ -59,29 +55,6 @@ const groupBy = (rows, keyOf) => {
   });
   return groups;
 };
-
-// Ảnh chụp một phiên bản tiêu chí. Bật / tắt không nằm trong phiên bản.
-const toSnapshot = (criterion) => ({
-  codename: criterion.codename,
-  name_criteria: criterion.name_criteria,
-  description: criterion.description || "",
-  id_category: Number(criterion.id_category),
-  phong_ban_ids: idList(criterion.phong_ban_ids),
-  bo_phan_ids: idList(criterion.bo_phan_ids),
-});
-
-const toPublicCriterion = (row) => ({
-  id_daily_criteria: row.id_daily_criteria,
-  id_category: row.id_category,
-  name_category: row.name_category,
-  codename: row.codename,
-  name_criteria: row.name_criteria,
-  description: row.description || "",
-  phong_ban_ids: idList(row.phong_ban_ids),
-  bo_phan_ids: idList(row.bo_phan_ids),
-  is_active: Number(row.is_active) === 1,
-  version_no: row.version_no || null,
-});
 
 // attendance: { findLeaveCodes(date) → [{ ma_nv, leave_code }],
 //               findWorkers(sqlIds) → [{ ma_nv, ten_nv, id_sql }] }
@@ -94,9 +67,17 @@ const createDailyService = ({
   findRolesFor,
   drive,
 }) => {
-  // Mọi phòng ban / bộ phận; bộ phận nào được chấm là do phạm vi của tiêu chí quyết định
+  // Mọi phòng ban / bộ phận; bộ phận nào được chấm là do phạm vi của checklist quyết định
   const loadUnits = async () =>
     toUnitTree(await criteriaRepository.findUnits());
+
+  const checklists = createChecklistService({
+    repository: repository.checklists,
+    criteriaRepository,
+    loadUnits,
+    inTransaction: repository.inTransaction,
+    db: repository.db,
+  });
 
   // → { isAdmin, isManager, unit, canSee(idPhongBan, idBoPhan) }
   const accessOf = async (user) => {
@@ -120,12 +101,7 @@ const createDailyService = ({
 
   const parseDate = (value) => {
     if (value === undefined || value === "") return today();
-    if (
-      typeof value !== "string" ||
-      !moment(value, "YYYY-MM-DD", true).isValid()
-    ) {
-      throw ApiError.badRequest("Ngày không hợp lệ.");
-    }
+    if (!isDate(value)) throw ApiError.badRequest("Ngày không hợp lệ.");
     if (value > today()) throw ApiError.badRequest("Chưa tới ngày này.");
     return value;
   };
@@ -168,104 +144,26 @@ const createDailyService = ({
     }
   };
 
-  // ---- tiêu chí ----
-  const listCriteria = async () =>
-    (await repository.findCriteria()).map(toPublicCriterion);
-
-  // Tiêu chí như trong ngày `date`: ngày cũ thì lấy nội dung, phạm vi của phiên bản lúc đó.
-  // Bật / tắt không lưu theo ngày nên lấy theo hiện tại.
-  const criteriaOn = async (date) => {
-    if (date === today()) return listCriteria();
-    const [list, versions, categories] = await Promise.all([
-      listCriteria(),
-      repository.findVersionsOn(date),
-      criteriaRepository.findCategories(),
-    ]);
-    const versionOf = new Map(
-      versions.map((row) => [row.id_daily_criteria, row])
-    );
-    const nameOf = new Map(
-      categories.map((category) => [category.id, category.name])
-    );
-    return list
-      .filter((c) => versionOf.has(c.id_daily_criteria))
-      .map((c) => {
-        const version = versionOf.get(c.id_daily_criteria);
-        const data = parseJson(version.data);
-        return {
-          ...c,
-          ...data,
-          version_no: version.version_no,
-          name_category: nameOf.get(data.id_category) || c.name_category,
-        };
-      });
-  };
-
-  // Cho trang cấu hình: kèm đơn vị đã ngưng trong phạm vi
-  const listCriteriaWithStale = async () => {
-    const [list, units] = await Promise.all([listCriteria(), loadUnits()]);
-    return attachStale(criteriaRepository, list, units);
-  };
-
-  const getCriterion = async (id) => {
-    const row = await repository.findCriterion(id);
-    if (!row) throw ApiError.notFound("Không tìm thấy tiêu chí.");
-    return toPublicCriterion(row);
-  };
-
-  // ---- điểm trừ, mức thưởng ----
+  // ---- mức thưởng ----
   // Mức dùng để chấm ngày `date`
-  const ratesOn = async (date) => {
-    const [points, bands] = await Promise.all([
-      repository.categoryPoints.findFrom(date),
-      repository.bonusBands.findFrom(date),
-    ]);
-    const valuesOn = ([first]) =>
-      first && first.effective_from <= date ? first.values : [];
-    return {
-      pointOf: new Map(
-        valuesOn(points).map((row) => [row.id_category, row.deduct_points])
-      ),
-      bonusBands: valuesOn(bands),
-    };
+  const bonusBandsOn = async (date) => {
+    const [first] = await repository.bonusBands.findFrom(date);
+    return first && first.effective_from <= date ? first.values : [];
   };
 
   const getOptions = async () => {
-    const [units, categories, categoryPoints, bonusBands] = await Promise.all([
+    const [units, bands] = await Promise.all([
       loadUnits(),
-      criteriaRepository.findCategories(),
-      repository.categoryPoints.findFrom(today()),
       repository.bonusBands.findFrom(today()),
     ]);
     return {
       units: units.companies,
-      categories,
       max_score: MAX_SCORE,
       default_deduct: DEFAULT_DEDUCT,
       // Mức đang dùng rồi tới các mức đã lên lịch: [{ effective_from, values }]
-      category_points: categoryPoints,
-      bonus_bands: bonusBands,
+      bonus_bands: bands,
     };
   };
-
-  // Sớm nhất là ngày mai: hôm nay có thể đã có bộ phận chấm xong theo mức cũ
-  const parseEffectiveFrom = (value) => {
-    if (
-      typeof value !== "string" ||
-      !moment(value, "YYYY-MM-DD", true).isValid()
-    ) {
-      throw ApiError.badRequest("Ngày áp dụng không hợp lệ.");
-    }
-    if (value <= today())
-      throw ApiError.badRequest("Ngày áp dụng phải từ ngày mai trở đi.");
-    return value;
-  };
-
-  const isPoints = (value) =>
-    typeof value === "number" &&
-    value >= 0 &&
-    value <= MAX_SCORE &&
-    Number.isInteger(value * 2);
 
   const validateBonusBands = (values) => {
     const bands = values
@@ -276,9 +174,7 @@ const createDailyService = ({
     }
     bands.forEach(({ min_score: score, amount }) => {
       if (!isPoints(score)) {
-        throw ApiError.badRequest(
-          `Điểm phải từ 0 đến ${MAX_SCORE}, chẵn hoặc lẻ 0,5.`
-        );
+        throw ApiError.badRequest(`Điểm phải ${POINTS_RULE}.`);
       }
       if (!Number.isInteger(amount) || amount < 0 || amount > MAX_BONUS) {
         throw ApiError.badRequest("Tiền thưởng phải từ 0 đến 1.000.000 đồng.");
@@ -297,161 +193,24 @@ const createDailyService = ({
     return bands;
   };
 
-  // Phải đủ mọi hạng mục vì mỗi ngày áp dụng là một bộ mức đầy đủ
-  const validateCategoryPoints = async (values) => {
-    const missing = new Set(
-      (await criteriaRepository.findCategories()).map((c) => c.id)
-    );
-    values.forEach((item) => {
-      if (!missing.delete(item?.id_category))
-        throw ApiError.badRequest("Hạng mục không hợp lệ.");
-      if (!isPoints(item.deduct_points)) {
-        throw ApiError.badRequest(
-          `Điểm trừ phải từ 0 đến ${MAX_SCORE}, chẵn hoặc lẻ 0,5.`
-        );
-      }
-    });
-    if (missing.size)
-      throw ApiError.badRequest("Còn hạng mục chưa có điểm trừ.");
-    return values;
-  };
-
-  // save(body: { effective_from, values }) và cancel(ngày) đều trả lại các bộ mức như getOptions
-  const createRateEditor = (store, validate) => ({
+  // Lưu và huỷ đều trả lại các bộ mức như getOptions
+  const bonusBands = {
     save: async (body, actor) => {
       const date = parseEffectiveFrom(body?.effective_from);
-      const values = await validate(
+      const bands = validateBonusBands(
         Array.isArray(body.values) ? body.values : []
       );
-      await store.replace(date, values, actor);
-      return store.findFrom(today());
+      await repository.bonusBands.replace(date, bands, actor);
+      return repository.bonusBands.findFrom(today());
     },
     cancel: async (rawDate, actor) => {
       const date = parseEffectiveFrom(rawDate);
-      if (!(await store.cancel(date, actor))) {
+      if (!(await repository.bonusBands.cancel(date, actor))) {
         throw ApiError.notFound("Không có mức nào lên lịch cho ngày này.");
       }
-      return store.findFrom(today());
+      return repository.bonusBands.findFrom(today());
     },
-  });
-  const categoryPoints = createRateEditor(
-    repository.categoryPoints,
-    validateCategoryPoints
-  );
-  const bonusBands = createRateEditor(
-    repository.bonusBands,
-    validateBonusBands
-  );
-
-  const validateCriterion = async (body, exceptId) => {
-    const input = body || {};
-    const codename = text(input.codename).toUpperCase();
-    const name = text(input.name_criteria);
-    if (!codename || !name)
-      throw ApiError.badRequest("Vui lòng nhập mã và tên tiêu chí.");
-    if (codename.length > MAX_CODENAME) {
-      throw ApiError.badRequest(`Mã tiêu chí tối đa ${MAX_CODENAME} ký tự.`);
-    }
-    if (name.length > MAX_NAME) {
-      throw ApiError.badRequest(`Tên tiêu chí tối đa ${MAX_NAME} ký tự.`);
-    }
-    if (await repository.codenameTaken(codename, exceptId)) {
-      throw ApiError.conflict(`Mã tiêu chí ${codename} đã tồn tại.`);
-    }
-    const [units, categories] = await Promise.all([
-      loadUnits(),
-      criteriaRepository.findCategories(),
-    ]);
-    const idCategory = Number(input.id_category);
-    if (!categories.some((category) => category.id === idCategory)) {
-      throw ApiError.badRequest("Vui lòng chọn hạng mục.");
-    }
-    const scope = normalizeScope(input, units.phongBan);
-    if (!scope.phong_ban_ids.length) {
-      throw ApiError.badRequest("Vui lòng chọn ít nhất một phòng ban áp dụng.");
-    }
-    return toSnapshot({
-      codename,
-      name_criteria: name,
-      description: text(input.description),
-      id_category: idCategory,
-      ...scope,
-    });
   };
-
-  const createCriterion = async (body, actor) => {
-    const snapshot = await validateCriterion(body, 0);
-    const id = await repository.inTransaction(async (conn) => {
-      const newId = await repository.insertCriterion(conn, snapshot, actor);
-      await repository.insertVersion(
-        conn,
-        newId,
-        1,
-        hashOf(snapshot),
-        snapshot,
-        actor
-      );
-      return newId;
-    });
-    return getCriterion(id);
-  };
-
-  // Không đổi gì -> không tạo phiên bản. Trả { criterion, versionCreated }.
-  const updateCriterion = async (id, body, actor) => {
-    await getCriterion(id);
-    const snapshot = await validateCriterion(body, id);
-    const hash = hashOf(snapshot);
-    const versionCreated = await repository.inTransaction(async (conn) => {
-      await repository.lockCriterion(conn, id);
-      const latest = await repository.findLatestVersion(conn, id);
-      if (latest?.hash === hash) return false;
-      await repository.updateCriterion(conn, id, snapshot, actor);
-      await repository.insertVersion(
-        conn,
-        id,
-        (latest?.version_no || 0) + 1,
-        hash,
-        snapshot,
-        actor
-      );
-      return true;
-    });
-    return { criterion: await getCriterion(id), versionCreated };
-  };
-
-  const listVersions = async (id) => {
-    await getCriterion(id);
-    return describeVersions(
-      criteriaRepository,
-      await repository.findVersions(id)
-    );
-  };
-
-  const setCriterionActive = async (id, isActive, actor) => {
-    if (typeof isActive !== "boolean")
-      throw ApiError.badRequest("Trạng thái không hợp lệ.");
-    await getCriterion(id);
-    await repository.setCriterionActive(id, isActive, actor);
-    return getCriterion(id);
-  };
-
-  // Tiêu chí đang dùng của một bộ phận, dạng chốt vào phiếu
-  const criteriaFor = (criteria, units, idBoPhan, pointOf) =>
-    criteria
-      .filter(
-        (c) =>
-          c.is_active && resolveBoPhan(c, units.phongBan).includes(idBoPhan)
-      )
-      .map((c) => ({
-        id: c.id_daily_criteria,
-        version_no: c.version_no,
-        codename: c.codename,
-        name: c.name_criteria,
-        description: c.description,
-        id_category: c.id_category,
-        name_category: c.name_category,
-        deduct_points: pointOf.get(c.id_category) ?? DEFAULT_DEDUCT,
-      }));
 
   // ---- NLĐ, vắng, nghỉ ----
   const hiTimeSheetError = (what) => (error) => {
@@ -530,15 +289,8 @@ const createDailyService = ({
     // Ngày không làm việc: chỉ còn phiếu đã có từ trước khi ngày này được khai là ngày nghỉ
     if (dayOff) return { ...base, units: visibleSheets.map(toRow) };
 
-    const [units, criteria] = await Promise.all([
-      loadUnits(),
-      criteriaOn(date),
-    ]);
-    const applied = new Set(
-      criteria
-        .filter((c) => c.is_active)
-        .flatMap((c) => resolveBoPhan(c, units.phongBan))
-    );
+    const units = await loadUnits();
+    const applied = await checklists.appliedOn(date, units);
     const visible = units.phongBan.flatMap((pb) =>
       pb.boPhan
         .filter((bp) => applied.has(bp.id) && access.canSee(pb.id, bp.id))
@@ -640,8 +392,9 @@ const createDailyService = ({
     return violations.map(
       ({ criteria, confirmed_at, unlocked_later, ...v }) => ({
         ...v,
+        failed_items: parseJson(v.failed_items) || [],
         criterion:
-          parseJson(criteria).find((c) => c.id === v.id_daily_criteria) || null,
+          readCriteria(criteria).find((c) => c.id === v.id_daily_criteria) || null,
         images: byViolation.get(v.id_violation) || [],
       })
     );
@@ -662,19 +415,20 @@ const createDailyService = ({
     if (sheet) {
       assertCanSee(access, sheet.id_phong_ban, idBoPhan);
       unit = sheet;
-      criteria = parseJson(sheet.criteria);
+      criteria = readCriteria(sheet.criteria);
       bands = parseJson(sheet.bonus_bands) || [];
     } else {
       const found = await findUnitOrThrow(idBoPhan);
       assertCanSee(access, found.pb.id, idBoPhan);
       await assertWorkingDay(date);
       unit = { ten_bo_phan: found.bp.name, ten_phong_ban: found.pb.name };
-      const [all, rates] = await Promise.all([criteriaOn(date), ratesOn(date)]);
-      criteria = criteriaFor(all, found.units, idBoPhan, rates.pointOf);
+      [criteria, bands] = await Promise.all([
+        checklists.criteriaOn(date, found.units, idBoPhan),
+        bonusBandsOn(date),
+      ]);
       if (!isToday && !criteria.length) {
         throw ApiError.notFound("Ngày này bộ phận chưa có tiêu chí chấm điểm.");
       }
-      bands = rates.bonusBands;
     }
 
     const [stored, violations] = sheet
@@ -683,7 +437,7 @@ const createDailyService = ({
           repository.findSheetViolations(repository.db, sheet.id_sheet),
         ])
       : [[], []];
-    const failedIds = groupBy(violations, (v) => v.ma_nv);
+    const violationsOf = groupBy(violations, (v) => v.ma_nv);
     // Người nghỉ (và bộ phận chưa có tiêu chí) không có điểm, không có thưởng
     const canEdit = canEditDate(date, sheet) && !sheet?.confirmed_at;
     // Chưa xác nhận: người còn chấm được thấy điểm tạm tính, hết hạn chấm thì không có điểm
@@ -698,10 +452,13 @@ const createDailyService = ({
       if (worker.status !== "present" || !criteria.length) {
         return { ...worker, score: null, bonus: 0, deductions: [] };
       }
-      const failed = (failedIds.get(worker.ma_nv) || []).map(
-        (v) => v.id_daily_criteria
+      const failed = new Map(
+        (violationsOf.get(worker.ma_nv) || []).map((v) => [
+          v.id_daily_criteria,
+          parseJson(v.failed_items),
+        ])
       );
-      const result = scoreOf(criteria, new Set(failed));
+      const result = scoreOf(criteria, failed);
       return hasScore
         ? { ...worker, ...result, bonus: bonusOf(bands, result.score) }
         : { ...worker, ...result, score: null, bonus: 0 };
@@ -756,8 +513,10 @@ const createDailyService = ({
       const { units, pb, bp } = await findUnitOrThrow(idBoPhan);
       assertCanSee(access, pb.id, idBoPhan);
       await assertWorkingDay(date);
-      const [all, rates] = await Promise.all([criteriaOn(date), ratesOn(date)]);
-      const criteria = criteriaFor(all, units, idBoPhan, rates.pointOf);
+      const [criteria, bands] = await Promise.all([
+        checklists.criteriaOn(date, units, idBoPhan),
+        bonusBandsOn(date),
+      ]);
       if (!criteria.length) {
         throw ApiError.badRequest(
           "Bộ phận này chưa có tiêu chí chấm điểm hằng ngày."
@@ -770,7 +529,7 @@ const createDailyService = ({
         ten_bo_phan: bp.name,
         ten_phong_ban: pb.name,
         criteria,
-        bonus_bands: rates.bonusBands,
+        bonus_bands: bands,
       };
     }
     const rosterOf = await createRosterBuilder(
@@ -794,7 +553,7 @@ const createDailyService = ({
       await repository.replaceSheetWorkers(conn, idSheet, workers, actor);
       return work(conn, {
         idSheet,
-        criteria: parseJson(sheet.criteria),
+        criteria: readCriteria(sheet.criteria),
         workers,
       });
     });
@@ -812,6 +571,17 @@ const createDailyService = ({
       );
     }
     return worker;
+  };
+
+  // Tiêu chí có mục con: phải chọn ít nhất một mục không đạt. Không có mục con: null
+  const parseFailedItems = (value, items) => {
+    if (!items?.length) return null;
+    const failed = items
+      .map((_, i) => itemLetter(i))
+      .filter((letter) => Array.isArray(value) && value.includes(letter));
+    if (!failed.length)
+      throw ApiError.badRequest("Vui lòng chọn mục không đạt.");
+    return failed;
   };
 
   const saveViolation = (user, body, actor) =>
@@ -835,6 +605,7 @@ const createDailyService = ({
             idSheet,
             maNv: worker.ma_nv,
             idCriteria: criterion.id,
+            failedItems: parseFailedItems(body.failed_items, criterion.items),
             note: note || null,
           },
           actor
@@ -985,17 +756,12 @@ const createDailyService = ({
     scoreTable: createScoreTable({
       repository,
       loadUnits,
-      listCriteria,
+      checklists,
       accessOf,
     }),
-    listCriteriaWithStale,
+    checklists,
     getOptions,
-    categoryPoints,
     bonusBands,
-    createCriterion,
-    updateCriterion,
-    listVersions,
-    setCriterionActive,
     listUnits,
     getSheet,
     saveViolation,
@@ -1011,4 +777,3 @@ const createDailyService = ({
 
 module.exports = createDailyService;
 module.exports.MAX_IMAGES = MAX_IMAGES;
-module.exports.toSnapshot = toSnapshot;

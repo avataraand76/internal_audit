@@ -1,33 +1,63 @@
 // backend/src/modules/daily/daily.score.js
 // Hàm thuần (không SQL): điểm và tiền thưởng của NLĐ trong ngày.
-// Mỗi người có 10 điểm. Hạng mục có tiêu chí không đạt thì trừ điểm của hạng mục đó MỘT LẦN, dù
-// không đạt một hay nhiều tiêu chí. Không trừ xuống dưới 0.
+// Mỗi người có 10 điểm. Nhóm có tiêu chí không đạt thì trừ điểm của cả nhóm MỘT LẦN, dù không
+// đạt một hay nhiều tiêu chí. Không trừ xuống dưới 0.
 const MAX_SCORE = 10;
-const DEFAULT_DEDUCT = 2; // hạng mục mới, chưa cấu hình điểm trừ
+const DEFAULT_DEDUCT = 2; // nhóm chưa có điểm trừ
 
-// criteria: tiêu chí đã chốt trong phiếu, failedIds: Set mã tiêu chí không đạt
-// → { score, deductions: [{ id_category, name_category, deduct_points, criteria }] }
-// deductions[].criteria: các tiêu chí không đạt của hạng mục, [{ id, codename, name }]
-const scoreOf = (criteria, failedIds) => {
-  const byCategory = new Map();
+const parseJson = (value) =>
+  typeof value === "string" ? JSON.parse(value) : value;
+
+// Mục con của tiêu chí: chữ a, b, c... theo vị trí
+const MAX_ITEMS = 26;
+const itemLetter = (index) => String.fromCharCode(97 + index);
+
+// Tiêu chí đã chốt trong phiếu. Phiếu trước khi có checklist chia theo hạng mục: đọc hạng mục
+// như một nhóm, không thuộc checklist nào.
+const readCriteria = (value) =>
+  parseJson(value).map(({ id_category, name_category, ...c }) =>
+    id_category === undefined
+      ? c
+      : {
+          ...c,
+          id_checklist: null,
+          name_checklist: null,
+          id_group: id_category,
+          name_group: name_category,
+        }
+  );
+
+// criteria: kết quả readCriteria; failed: Map mã tiêu chí không đạt → mục con không đạt (["a", "d"],
+// null nếu tiêu chí không có mục con)
+// → { score, deductions: [{ id_checklist, name_checklist, id_group, name_group, deduct_points,
+//                           criteria }] }
+// deductions[].criteria: các tiêu chí không đạt của nhóm, [{ id_criteria, codename, name_criteria,
+// failed_items: ["a. Đeo thẻ"] }]
+const scoreOf = (criteria, failed) => {
+  const byGroup = new Map();
   criteria
-    .filter((c) => failedIds.has(c.id))
+    .filter((c) => failed.has(c.id))
     .forEach((c) => {
-      if (!byCategory.has(c.id_category)) {
-        byCategory.set(c.id_category, {
-          id_category: c.id_category,
-          name_category: c.name_category,
+      if (!byGroup.has(c.id_group)) {
+        byGroup.set(c.id_group, {
+          id_checklist: c.id_checklist,
+          name_checklist: c.name_checklist,
+          id_group: c.id_group,
+          name_group: c.name_group,
           deduct_points: c.deduct_points ?? DEFAULT_DEDUCT,
           criteria: [],
         });
       }
-      byCategory.get(c.id_category).criteria.push({
+      byGroup.get(c.id_group).criteria.push({
         id_criteria: c.id,
         codename: c.codename,
         name_criteria: c.name,
+        failed_items: (c.items || []).flatMap((item, i) =>
+          failed.get(c.id)?.includes(itemLetter(i)) ? [`${itemLetter(i)}. ${item}`] : []
+        ),
       });
     });
-  const deductions = [...byCategory.values()];
+  const deductions = [...byGroup.values()];
   const total = deductions.reduce((sum, item) => sum + item.deduct_points, 0);
   return { score: Math.max(0, MAX_SCORE - total), deductions };
 };
@@ -41,16 +71,14 @@ const bonusOf = (bands, score) =>
       null
     )?.amount ?? 0;
 
-const parseJson = (value) =>
-  typeof value === "string" ? JSON.parse(value) : value;
-
-// failures: [{ id_sheet, ma_nv, id_daily_criteria }] → Map "phiếu|mã NV" → Set mã tiêu chí
+// failures: [{ id_sheet, ma_nv, id_daily_criteria, failed_items }]
+// → Map "phiếu|mã NV" → Map mã tiêu chí → mục con không đạt (như tham số failed của scoreOf)
 const indexFailures = (failures) => {
   const index = new Map();
   failures.forEach((row) => {
     const key = `${row.id_sheet}|${row.ma_nv}`;
-    if (!index.has(key)) index.set(key, new Set());
-    index.get(key).add(row.id_daily_criteria);
+    if (!index.has(key)) index.set(key, new Map());
+    index.get(key).set(row.id_daily_criteria, parseJson(row.failed_items));
   });
   return index;
 };
@@ -65,7 +93,7 @@ const scoreSheets = (sheets, workers, failures) => {
       sheet.id_sheet,
       {
         sheet,
-        criteria: parseJson(sheet.criteria),
+        criteria: readCriteria(sheet.criteria),
         bands: parseJson(sheet.bonus_bands) || [],
       },
     ])
@@ -82,7 +110,7 @@ const scoreSheets = (sheets, workers, failures) => {
         deductions: [],
       };
     }
-    const failed = failedOf.get(`${id_sheet}|${ma_nv}`) || new Set();
+    const failed = failedOf.get(`${id_sheet}|${ma_nv}`) || new Map();
     const { score, deductions } = scoreOf(criteria, failed);
     return {
       ...worker,
@@ -97,9 +125,12 @@ const scoreSheets = (sheets, workers, failures) => {
 module.exports = {
   MAX_SCORE,
   DEFAULT_DEDUCT,
+  MAX_ITEMS,
+  itemLetter,
   scoreOf,
   bonusOf,
   parseJson,
+  readCriteria,
   indexFailures,
   scoreSheets,
 };
