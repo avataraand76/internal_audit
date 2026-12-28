@@ -3,12 +3,11 @@
 // Trạng thái nằm trên URL (?tab=&date=&month=&bp=&nv=) để nút Back và tải lại trang giữ đúng chỗ.
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, DatePicker, Spin, Tabs } from "antd";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import dayjs from "dayjs";
 import moment from "moment";
 import API_URL from "../data/api";
-import DailyCriteria from "../components/daily/DailyCriteria";
 // TẠM ẨN KHẮC PHỤC
 // import PendingList from "../components/daily/PendingList";
 import ScoreSheet from "../components/daily/ScoreSheet";
@@ -19,7 +18,6 @@ import {
 } from "../components/daily/ScoreTable";
 import UnitList from "../components/daily/UnitList";
 import { apiErrorMessage } from "../components/criteriaV2/labels";
-import { getSession } from "../utils/session";
 
 const DailyUnits = ({ date, onSelect }) => {
   const [data, setData] = useState(null);
@@ -45,25 +43,15 @@ const DailyUnits = ({ date, onSelect }) => {
 
 const DailyScorePage = () => {
   const [params, setParams] = useSearchParams();
-  const [isSupervisor, setIsSupervisor] = useState(false);
   const today = moment().format("YYYY-MM-DD");
   const date = params.get("date") || today;
   const idBoPhan = Number(params.get("bp")) || null;
   const maNv = params.get("nv");
   // TẠM ẨN KHẮC PHỤC: link cũ ?tab=pending mở thẻ Chấm điểm
   // const tab = params.get("tab") || "score";
-  const tab = ["criteria", "table"].includes(params.get("tab"))
-    ? params.get("tab")
-    : "score";
+  const tab = params.get("tab") === "table" ? "table" : "score";
   const thisMonth = today.slice(0, 7);
   const month = params.get("month") || thisMonth;
-
-  useEffect(() => {
-    axios
-      .get(`${API_URL}/check-supervisor/${getSession()?.id_user}`)
-      .then((response) => setIsSupervisor(Boolean(response.data.isSupervisor)))
-      .catch(() => setIsSupervisor(false));
-  }, []);
 
   const go = useCallback(
     (next, options) =>
@@ -76,6 +64,11 @@ const DailyScorePage = () => {
   const dateParam = date === today ? null : date;
   const goTable = (nextMonth, bp) =>
     go({ tab: "table", month: nextMonth === thisMonth ? null : nextMonth, bp });
+
+  // Link cũ: tiêu chí cá nhân đã chuyển sang trang Cấu hình tiêu chí
+  if (params.get("tab") === "criteria") {
+    return <Navigate to="/criteria-config?tab=daily" replace />;
+  }
 
   // Đang mở một bộ phận: chỉ hiện phiếu, ẩn tựa trang và các thẻ
   if (idBoPhan && tab === "score") {
@@ -159,15 +152,6 @@ const DailyScorePage = () => {
           //   label: "Chưa khắc phục",
           //   children: <PendingList />,
           // },
-          ...(isSupervisor
-            ? [
-                {
-                  key: "criteria",
-                  label: "Tiêu chí cá nhân",
-                  children: <DailyCriteria />,
-                },
-              ]
-            : []),
         ]}
       />
     </>

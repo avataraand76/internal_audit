@@ -23,4 +23,6 @@ module.exports = {
     // Hạn token, vd "7d", "12h". Để trống = token không hết hạn.
     expiresIn: process.env.JWT_EXPIRES_IN?.trim() || null,
   },
+  // Khoá cho hệ thống khác (Tiện ích nội bộ) gọi /integration. Để trống = gọi không cần khoá.
+  integrationApiKey: process.env.INTEGRATION_API_KEY?.trim() || null,
 };

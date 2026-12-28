@@ -30,6 +30,7 @@ dùng tên cũ: `tb_phase_test` nay là `tb_phase`, `tb_daily_sheet_test` nay l�
 | `2026_12_24b_ksnb_daily_bonus_test.sql` | Tiền thưởng theo điểm cá nhân: bảng mới `tb_daily_bonus_band_test`, thêm cột `bonus_bands` vào `tb_daily_sheet_test` |
 | `2026_12_26_ksnb_daily_effective_from_test.sql` | Ngày áp dụng của điểm trừ và mức thưởng: thêm cột `effective_from` vào 2 bảng cấu hình trên |
 | `2026_12_26b_ksnb_daily_sheet_unlock_test.sql` | Lịch sử admin mở khoá phiếu đã xác nhận: bảng mới `tb_daily_sheet_unlock_test` |
+| `2026_12_28_ksnb_daily_score_response.sql` | NLĐ đồng ý / không đồng ý điểm, gửi từ Tiện ích nội bộ: bảng mới `tb_daily_score_response` |
 
 ## Cấu trúc mới làm gì
 

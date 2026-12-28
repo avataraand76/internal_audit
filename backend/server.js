@@ -19,6 +19,7 @@ const createCriteriaRouter = require("./src/modules/criteria");
 const createPhasesRouter = require("./src/modules/phases");
 const createReportsRouter = require("./src/modules/reports");
 const createDailyRouter = require("./src/modules/daily");
+const createIntegrationRouter = require("./src/modules/integration");
 
 // Configure axios retry
 axiosRetry(axios, {
@@ -83,6 +84,9 @@ process.on("SIGINT", () => {
 // Đăng nhập bằng tài khoản Hi-TimeSheet
 const auth = createAuth(pool, { htsMode });
 app.use(auth.router);
+
+// Cho hệ thống khác gọi: không có token người dùng, dùng khoá riêng (x-api-key) nếu có đặt
+app.use("/integration", createIntegrationRouter(pool));
 
 // Mọi API khai báo bên dưới đều bắt buộc có token
 app.use(auth.authenticate);

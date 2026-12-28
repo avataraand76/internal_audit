@@ -69,6 +69,7 @@ const remove = () =>
       await conn.query("DELETE FROM tb_daily_violation WHERE id_sheet IN (?)", [ids]);
       await conn.query("DELETE FROM tb_daily_sheet_worker WHERE id_sheet IN (?)", [ids]);
       await conn.query("DELETE FROM tb_daily_sheet_unlock WHERE id_sheet IN (?)", [ids]);
+      await conn.query("DELETE FROM tb_daily_score_response WHERE id_sheet IN (?)", [ids]);
       await conn.query("DELETE FROM tb_daily_sheet WHERE id_sheet IN (?)", [ids]);
     }
     await conn.query(
@@ -89,6 +90,7 @@ const clear = async () => {
     "tb_daily_violation",
     "tb_daily_sheet_worker",
     "tb_daily_sheet_unlock",
+    "tb_daily_score_response",
     "tb_daily_sheet",
   ]) {
     await pool.promise().query(`TRUNCATE TABLE ${table}`);

@@ -4,21 +4,16 @@
 const moment = require("moment");
 const ApiError = require("../../utils/ApiError");
 const { resolveBoPhan } = require("../criteria/criteria.scope");
-const { MAX_SCORE, scoreOf, bonusOf } = require("./daily.score");
+const {
+  MAX_SCORE,
+  scoreOf,
+  bonusOf,
+  parseJson,
+  indexFailures,
+  scoreSheets,
+} = require("./daily.score");
 
 const DAY = "YYYY-MM-DD";
-const parseJson = (value) => (typeof value === "string" ? JSON.parse(value) : value);
-
-// failures: [{ id_sheet, ma_nv, id_daily_criteria }] → Map "phiếu|mã NV" → Set mã tiêu chí
-const indexFailures = (failures) => {
-  const index = new Map();
-  failures.forEach((row) => {
-    const key = `${row.id_sheet}|${row.ma_nv}`;
-    if (!index.has(key)) index.set(key, new Set());
-    index.get(key).add(row.id_daily_criteria);
-  });
-  return index;
-};
 
 const createScoreTable = ({ repository, loadUnits, listCriteria, accessOf }) => {
   // Tháng hiện tại thì tới hôm nay, tháng cũ thì tới cuối tháng
@@ -116,7 +111,7 @@ const createScoreTable = ({ repository, loadUnits, listCriteria, accessOf }) => 
     const [access, units, sheets] = await Promise.all([
       accessOf(user),
       loadUnits(),
-      repository.findConfirmedSheets(from, to, idBoPhan),
+      repository.findConfirmedSheets(from, to, { idBoPhan }),
     ]);
     const pb = units.phongBan.find((item) => item.boPhan.some((bp) => bp.id === idBoPhan));
     const last = sheets[sheets.length - 1];
@@ -137,35 +132,21 @@ const createScoreTable = ({ repository, loadUnits, listCriteria, accessOf }) => 
       repository.findWorkersOfSheets(ids),
       repository.findFailures(ids),
     ]);
-    const failedOf = indexFailures(failures);
-    const sheetOf = new Map(
-      sheets.map((sheet) => [
-        sheet.id_sheet,
-        {
-          date: sheet.score_date,
-          criteria: parseJson(sheet.criteria),
-          bands: parseJson(sheet.bonus_bands) || [],
-        },
-      ])
-    );
     const workers = new Map();
-    rows.forEach((row) => {
-      const { date, criteria, bands } = sheetOf.get(row.id_sheet);
+    scoreSheets(sheets, rows, failures).forEach((row) => {
+      const date = row.sheet.score_date;
       const worker = workers.get(row.ma_nv) || {
         ma_nv: row.ma_nv, ten_nv: row.ten_nv, days: {}, scored_days: 0, total_score: 0, bonus: 0,
       };
       workers.set(row.ma_nv, worker);
-      if (row.status !== "present") {
-        worker.days[date] = { leave: row.leave_label || "Nghỉ" };
+      if (row.leave) {
+        worker.days[date] = { leave: row.leave };
         return;
       }
-      const failed = failedOf.get(`${row.id_sheet}|${row.ma_nv}`) || new Set();
-      const { score } = scoreOf(criteria, failed);
-      const bonus = bonusOf(bands, score);
-      worker.days[date] = { score, bonus };
+      worker.days[date] = { score: row.score, bonus: row.bonus };
       worker.scored_days += 1;
-      worker.total_score += score;
-      worker.bonus += bonus;
+      worker.total_score += row.score;
+      worker.bonus += row.bonus;
     });
 
     const confirmed = new Set(sheets.map((sheet) => sheet.score_date));

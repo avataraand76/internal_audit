@@ -270,14 +270,16 @@ const createDailyRepository = (pool) => {
     )[0].map((row) => ({ ...row, violations: Number(row.violations) }));
 
   // ---- bảng điểm theo tháng ----
-  // Phiếu đã xác nhận trong khoảng ngày, cũ trước; idBoPhan bỏ trống = mọi bộ phận
-  const findConfirmedSheets = async (from, to, idBoPhan) =>
+  // Phiếu đã xác nhận trong khoảng ngày, cũ trước. Lọc thêm (nếu có): idBoPhan = của một bộ phận,
+  // maNv = có tên một NLĐ
+  const findConfirmedSheets = async (from, to, { idBoPhan, maNv } = {}) =>
     (
       await db.query(
         `${SHEET_SELECT} AND confirmed_at IS NOT NULL AND score_date BETWEEN ? AND ?
            ${idBoPhan ? "AND id_bo_phan = ?" : ""}
+           ${maNv ? "AND id_sheet IN (SELECT id_sheet FROM tb_daily_sheet_worker WHERE ma_nv = ?)" : ""}
          ORDER BY score_date`,
-        idBoPhan ? [from, to, idBoPhan] : [from, to]
+        [from, to, ...(idBoPhan ? [idBoPhan] : []), ...(maNv ? [maNv] : [])]
       )
     )[0];
 
@@ -304,6 +306,34 @@ const createDailyRepository = (pool) => {
        WHERE deleted_at IS NULL AND id_sheet IN (?)`,
       sheetIds
     );
+
+  // ---- NLĐ phản hồi điểm ----
+  // Phản hồi cho lần xác nhận hiện tại của phiếu, cũ trước: [{ id_sheet, ma_nv, agreed, reason, at }]
+  const findResponses = (sheetIds) =>
+    findBySheets(
+      `SELECT r.id_sheet, r.ma_nv, r.agreed, r.reason,
+              DATE_FORMAT(r.created_at, '%Y-%m-%d %H:%i:%s') AS at
+       FROM tb_daily_score_response r
+       JOIN tb_daily_sheet s ON s.id_sheet = r.id_sheet AND s.confirmed_at = r.confirmed_at
+       WHERE r.deleted_at IS NULL AND r.id_sheet IN (?)
+       ORDER BY r.id_response`,
+      sheetIds
+    );
+
+  // → false nếu phiếu vừa bị mở khoá hoặc xác nhận lại, tức là điểm đã xem không còn đúng
+  const insertResponse = async (sheet, { maNv, score, bonus, agreed, reason }) =>
+    (
+      await db.query(
+        `INSERT INTO tb_daily_score_response
+           (id_sheet, ma_nv, confirmed_at, score, bonus, agreed, reason, created_by, updated_by)
+         SELECT id_sheet, ?, confirmed_at, ?, ?, ?, ?, ?, ? FROM tb_daily_sheet
+         WHERE id_sheet = ? AND confirmed_at = ?`,
+        [
+          maNv, score, bonus, agreed ? 1 : 0, reason, maNv, maNv,
+          sheet.id_sheet, sheet.confirmed_at,
+        ]
+      )
+    )[0].affectedRows > 0;
 
   // Hai người mở cùng lúc: người sau dùng lại phiếu của người trước
   const ensureSheet = async (conn, sheet, actor) => {
@@ -533,6 +563,8 @@ const createDailyRepository = (pool) => {
     countPresent,
     findWorkersOfSheets,
     findFailures,
+    findResponses,
+    insertResponse,
     ensureSheet,
     confirmSheet,
     unlockSheet,
