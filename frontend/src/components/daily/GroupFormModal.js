@@ -1,21 +1,18 @@
 // frontend/src/components/daily/GroupFormModal.js
-// Thêm nhóm tiêu chí hoặc đổi tên, đối tượng áp dụng của nhóm trong bản đang sửa. Điểm trừ chỉ nhập khi nhóm chưa lưu;
-// nhóm đã lưu thì đổi điểm trừ ở GroupPointsModal vì có ngày áp dụng.
+// Thêm nhóm tiêu chí hoặc đổi tên nhóm trong bản đang sửa. Điểm trừ chỉ nhập khi nhóm chưa lưu; nhóm đã
+// lưu thì đổi điểm trừ ở GroupPointsModal vì có ngày áp dụng.
 import React, { useEffect, useState } from "react";
-import { Form, Input, InputNumber, Modal, Select } from "antd";
-import { ROLE_OPTIONS, sortRoles } from "./roles";
+import { Form, Input, InputNumber, Modal } from "antd";
 
 // editing: null = đóng; {} = thêm mới; nhóm = đang sửa
 const GroupFormModal = ({ editing, maxScore, defaultDeduct, onClose, onSubmit }) => {
   const [name, setName] = useState("");
-  const [roles, setRoles] = useState([]);
   const [points, setPoints] = useState(defaultDeduct);
   const isSaved = Boolean(editing?.id_group);
 
   useEffect(() => {
     if (!editing) return;
     setName(editing.name_group || "");
-    setRoles(editing.roles || []);
     setPoints(editing.deduct_points ?? defaultDeduct);
   }, [editing, defaultDeduct]);
 
@@ -24,7 +21,6 @@ const GroupFormModal = ({ editing, maxScore, defaultDeduct, onClose, onSubmit })
     if (!valid) return;
     onSubmit({
       name_group: name.trim(),
-      roles: sortRoles(roles),
       ...(isSaved ? {} : { deduct_points: points }),
     });
   };
@@ -47,22 +43,6 @@ const GroupFormModal = ({ editing, maxScore, defaultDeduct, onClose, onSubmit })
             placeholder="Ví dụ: An toàn lao động"
             value={name}
             onChange={(e) => setName(e.target.value)}
-          />
-        </Form.Item>
-        <Form.Item
-          label="Đối tượng áp dụng"
-          htmlFor="group-roles"
-          extra="Để trống là mọi người. Quản đốc chỉ có trong phiếu của bộ phận Quản lý xưởng. Nhóm không có công nhân thì chỉ kiểm soát viên và admin chấm."
-        >
-          <Select
-            id="group-roles"
-            mode="multiple"
-            allowClear
-            showSearch={false}
-            placeholder="Mọi người"
-            options={ROLE_OPTIONS}
-            value={roles}
-            onChange={setRoles}
           />
         </Form.Item>
         {!isSaved && (

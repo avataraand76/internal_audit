@@ -1,6 +1,6 @@
 // backend/src/modules/daily/daily.checklist.repository.js
 // SQL của checklist chấm điểm cá nhân: tb_daily_checklist > tb_daily_group > tb_daily_criteria,
-// phiên bản và điểm trừ của nhóm. Bỏ nhóm / tiêu chí chỉ đánh dấu xoá.
+// phiên bản, điểm trừ của nhóm và ngày chấm đã mở. Bỏ nhóm / tiêu chí chỉ đánh dấu xoá.
 const { idList } = require("../criteria/criteria.scope");
 const { parseJson } = require("./daily.score");
 
@@ -14,7 +14,7 @@ const createChecklistRepository = ({ db, inTransaction }) => {
     const params = id === null ? [] : [id];
     const [checklists] = await conn.query(
       `SELECT c.id_checklist, c.name_checklist, c.description, c.phong_ban_ids, c.bo_phan_ids,
-              c.is_active,
+              c.schedule, c.is_active,
               (SELECT MAX(v.version_no) FROM tb_daily_checklist_version v
                WHERE v.id_checklist = c.id_checklist) AS version_no
        FROM tb_daily_checklist c
@@ -23,7 +23,7 @@ const createChecklistRepository = ({ db, inTransaction }) => {
       params
     );
     const [groups] = await conn.query(
-      `SELECT c.id_checklist, c.id_group, c.name_group, c.roles FROM tb_daily_group c
+      `SELECT c.id_checklist, c.id_group, c.name_group, c.is_active FROM tb_daily_group c
        WHERE c.deleted_at IS NULL ${only} ORDER BY c.sort_order, c.id_group`,
       params
     );
@@ -47,7 +47,7 @@ const createChecklistRepository = ({ db, inTransaction }) => {
     groups.forEach(({ id_checklist, ...group }) =>
       groupsOf.get(id_checklist)?.push({
         ...group,
-        roles: parseJson(group.roles) || [],
+        is_active: Number(group.is_active) === 1,
         criteria: criteriaOf.get(group.id_group),
       })
     );
@@ -104,26 +104,21 @@ const createChecklistRepository = ({ db, inTransaction }) => {
     const saved = [];
     for (const [order, group] of groups.entries()) {
       const old = oldGroups.get(group.id_group);
-      const roles = group.roles.length ? JSON.stringify(group.roles) : null;
       let idGroup = group.id_group;
       if (!old) {
         const [result] = await conn.query(
           `INSERT INTO tb_daily_group
-             (id_checklist, sort_order, name_group, roles, created_by, updated_by)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [idChecklist, order, group.name_group, roles, actor, actor]
+             (id_checklist, sort_order, name_group, created_by, updated_by)
+           VALUES (?, ?, ?, ?, ?)`,
+          [idChecklist, order, group.name_group, actor, actor]
         );
         idGroup = result.insertId;
         await insertPoint(conn, idGroup, date, group.deduct_points, actor);
-      } else if (
-        old.name_group !== group.name_group ||
-        old.order !== order ||
-        JSON.stringify(old.roles) !== JSON.stringify(group.roles)
-      ) {
+      } else if (old.name_group !== group.name_group || old.order !== order) {
         await conn.query(
-          `UPDATE tb_daily_group SET sort_order = ?, name_group = ?, roles = ?, updated_by = ?
+          `UPDATE tb_daily_group SET sort_order = ?, name_group = ?, updated_by = ?
            WHERE id_group = ?`,
-          [order, group.name_group, roles, actor, idGroup]
+          [order, group.name_group, actor, idGroup]
         );
       }
       oldGroups.delete(group.id_group);
@@ -173,15 +168,15 @@ const createChecklistRepository = ({ db, inTransaction }) => {
 
   const headerValues = (c) => [
     c.name_checklist, c.description,
-    JSON.stringify(c.phong_ban_ids), JSON.stringify(c.bo_phan_ids),
+    JSON.stringify(c.phong_ban_ids), JSON.stringify(c.bo_phan_ids), c.schedule,
   ];
 
   const insert = async (conn, checklist, actor) =>
     (
       await conn.query(
         `INSERT INTO tb_daily_checklist
-           (name_checklist, description, phong_ban_ids, bo_phan_ids, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+           (name_checklist, description, phong_ban_ids, bo_phan_ids, schedule, created_by, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [...headerValues(checklist), actor, actor]
       )
     )[0].insertId;
@@ -189,7 +184,8 @@ const createChecklistRepository = ({ db, inTransaction }) => {
   const update = (conn, id, checklist, actor) =>
     conn.query(
       `UPDATE tb_daily_checklist
-       SET name_checklist = ?, description = ?, phong_ban_ids = ?, bo_phan_ids = ?, updated_by = ?
+       SET name_checklist = ?, description = ?, phong_ban_ids = ?, bo_phan_ids = ?, schedule = ?,
+           updated_by = ?
        WHERE id_checklist = ?`,
       [...headerValues(checklist), actor, id]
     );
@@ -198,6 +194,16 @@ const createChecklistRepository = ({ db, inTransaction }) => {
     db.query("UPDATE tb_daily_checklist SET is_active = ?, updated_by = ? WHERE id_checklist = ?", [
       isActive ? 1 : 0, actor, id,
     ]);
+
+  // → false nếu nhóm đã bị bỏ
+  const setGroupActive = async (idGroup, isActive, actor) =>
+    (
+      await db.query(
+        `UPDATE tb_daily_group SET is_active = ?, updated_by = ?
+         WHERE id_group = ? AND deleted_at IS NULL`,
+        [isActive ? 1 : 0, actor, idGroup]
+      )
+    )[0].affectedRows > 0;
 
   // ---- phiên bản ----
   const insertVersion = (conn, id, versionNo, hash, snapshot, actor) =>
@@ -286,7 +292,42 @@ const createChecklistRepository = ({ db, inTransaction }) => {
       return true;
     });
 
+  // ---- ngày chấm của checklist theo đợt ----
+  // Các ngày đang mở từ ngày `from`, tới ngày `to` nếu có, cũ trước:
+  // [{ score_date, id_checklist, id_phong_ban }]
+  const findDays = async (from, to = null, conn = db) =>
+    (
+      await conn.query(
+        `SELECT DATE_FORMAT(score_date, '%Y-%m-%d') AS score_date, id_checklist, id_phong_ban
+         FROM tb_daily_checklist_day
+         WHERE deleted_at IS NULL AND score_date >= ? ${to ? "AND score_date <= ?" : ""}
+         ORDER BY score_date, id_checklist, id_phong_ban`,
+        to ? [from, to] : [from]
+      )
+    )[0];
+
+  // days: như findDays, chỉ những ngày chưa mở. Ngày từng huỷ thì mở lại dòng cũ.
+  const insertDays = (conn, days, actor) =>
+    conn.query(
+      `INSERT INTO tb_daily_checklist_day
+         (score_date, id_checklist, id_phong_ban, created_by, updated_by)
+       VALUES ?
+       ON DUPLICATE KEY UPDATE created_at = NOW(), created_by = VALUES(created_by),
+         updated_by = VALUES(updated_by), deleted_at = NULL, deleted_by = NULL`,
+      [days.map((d) => [d.score_date, d.id_checklist, d.id_phong_ban, actor, actor])]
+    );
+
+  const removeDays = (conn, date, idChecklist, phongBanIds, actor) =>
+    conn.query(
+      `UPDATE tb_daily_checklist_day SET deleted_at = NOW(), deleted_by = ?, updated_by = ?
+       WHERE score_date = ? AND id_checklist = ? AND id_phong_ban IN (?) AND deleted_at IS NULL`,
+      [actor, actor, date, idChecklist, phongBanIds]
+    );
+
   return {
+    findDays,
+    insertDays,
+    removeDays,
     findAll,
     findById,
     lock,
@@ -294,6 +335,7 @@ const createChecklistRepository = ({ db, inTransaction }) => {
     update,
     saveGroups,
     setActive,
+    setGroupActive,
     insertVersion,
     findLatestHash,
     findVersions,

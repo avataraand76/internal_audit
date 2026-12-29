@@ -2,7 +2,7 @@
 // Thông tin, phạm vi áp dụng và các nhóm tiêu chí của một checklist. Sửa trên bản nháp, bấm Lưu mới
 // gửi cả checklist lên máy chủ: mỗi lần lưu là một phiên bản.
 import React, { useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, Form, Input, Modal, Switch, message } from "antd";
+import { Alert, Button, Card, Form, Input, Modal, Radio, Switch, message } from "antd";
 import { HistoryOutlined } from "@ant-design/icons";
 import axios from "axios";
 import API_URL from "../../data/api";
@@ -12,6 +12,7 @@ import { pruneScope } from "../criteriaV2/scope";
 import { apiErrorMessage } from "../criteriaV2/labels";
 import ChecklistGroups from "./ChecklistGroups";
 import { toDraft, toPayload } from "./checklistDraft";
+import { DAILY, SESSION } from "./schedule";
 
 const staleNames = (stale) =>
   [...stale.phongBan, ...stale.boPhan].map((item) => item.name).join(", ");
@@ -29,6 +30,7 @@ const ChecklistEditor = ({
   onToggle,
   onHistory,
   onPointsSaved,
+  onToggleGroup,
 }) => {
   const [draft, setDraft] = useState(() => toDraft(checklist));
   const [scopeForm, setScopeForm] = useState(null); // null = đóng
@@ -129,6 +131,23 @@ const ChecklistEditor = ({
               onChange={(e) => change({ description: e.target.value })}
             />
           </Form.Item>
+          <Form.Item label="Lịch chấm">
+            <Radio.Group
+              className="!tw-flex tw-flex-col tw-gap-1"
+              value={draft.schedule}
+              onChange={(e) => change({ schedule: e.target.value })}
+            >
+              <Radio value={DAILY}>
+                Hằng ngày <span className="tw-text-gray-500">(ngày làm việc nào cũng chấm)</span>
+              </Radio>
+              <Radio value={SESSION}>
+                Theo đợt{" "}
+                <span className="tw-text-gray-500">
+                  (chỉ chấm những ngày được mở ở trang Chấm điểm hằng ngày, thẻ Lịch chấm)
+                </span>
+              </Radio>
+            </Radio.Group>
+          </Form.Item>
           <Form.Item label="Phạm vi áp dụng" className="!tw-mb-0">
             <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2">
               <ScopeSummary
@@ -157,6 +176,7 @@ const ChecklistEditor = ({
         defaultDeduct={defaultDeduct}
         onChange={(groups) => change({ groups })}
         onPointsSaved={onPointsSaved}
+        onToggleGroup={onToggleGroup}
       />
 
       {/* pr-72px: chừa chỗ cho nút "lên đầu trang" nổi ở góc phải */}

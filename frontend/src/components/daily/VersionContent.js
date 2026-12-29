@@ -14,12 +14,12 @@ const LEVELS = {
   title: "tw-font-semibold",
   text: "tw-whitespace-pre-wrap",
   scope: "tw-text-sm",
+  schedule: "tw-text-sm",
   group: "tw-font-medium",
-  roles: "tw-text-sm",
   criterion: "tw-text-sm",
   detail: "tw-text-sm tw-pl-4 tw-whitespace-pre-wrap",
 };
-const MUTED = ["text", "roles", "detail"]; // chữ xám khi không đổi
+const MUTED = ["text", "schedule", "detail"]; // chữ xám khi không đổi
 
 // scope: phần hiện phạm vi khi phạm vi không đổi
 const VersionContent = ({ lines, scope }) => (
@@ -50,7 +50,7 @@ const VersionContent = ({ lines, scope }) => (
           </span>
           <span className={`tw-min-w-0 tw-break-words ${LEVELS[line.level]}`}>
             {line.number && <span className="tw-font-medium">{line.number} </span>}
-            {line.level === "roles" && "Áp dụng cho: "}
+            {line.level === "schedule" && "Lịch chấm: "}
             {line.text}
             {line.note && <em> ({line.note})</em>}
           </span>

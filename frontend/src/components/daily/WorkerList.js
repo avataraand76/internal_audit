@@ -4,7 +4,7 @@ import React from "react";
 import { Empty, Input, Segmented, Tag } from "antd";
 import { RightOutlined, SearchOutlined } from "@ant-design/icons";
 import { formatMoney, formatPoints, normalize } from "./format";
-import { TITLES } from "./roles";
+import { Title } from "./PersonName";
 
 const WorkerCard = ({ worker, maxScore, failedCount, onSelect }) => {
   const isPresent = worker.status === "present";
@@ -24,13 +24,18 @@ const WorkerCard = ({ worker, maxScore, failedCount, onSelect }) => {
       <div className="tw-flex-grow tw-min-w-0">
         <div className="tw-text-sm tw-text-gray-500">
           {worker.ma_nv}
-          {TITLES[worker.role] && ` · ${TITLES[worker.role]}`}
+          <Title role={worker.role} />
         </div>
         <div className="tw-font-semibold tw-break-words">{worker.ten_nv}</div>
         {failedCount > 0 && (
           <div className="tw-text-sm tw-text-red-600">
             {failedCount} tiêu chí không đạt
           </div>
+        )}
+        {worker.declared_leave && (
+          <Tag color="orange" className="!tw-m-0 !tw-mt-1 !tw-whitespace-normal">
+            Đã khai báo nghỉ: {worker.declared_leave}
+          </Tag>
         )}
       </div>
       {isPresent && hasScore && (
@@ -70,6 +75,11 @@ const WorkerList = ({
   violations.forEach((v) =>
     failedCounts.set(v.ma_nv, (failedCounts.get(v.ma_nv) || 0) + 1)
   );
+  // Tổ trưởng bị trừ vì KSNB chấm Không
+  workers.forEach((w) => {
+    const count = w.audit_failed?.length;
+    if (count) failedCounts.set(w.ma_nv, (failedCounts.get(w.ma_nv) || 0) + count);
+  });
 
   const search = normalize(keyword.trim());
   const shown = workers.filter(

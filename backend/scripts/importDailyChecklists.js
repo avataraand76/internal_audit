@@ -7,6 +7,7 @@
 //   node scripts/importDailyChecklists.js --restore <file>         xem trước việc khôi phục
 //   node scripts/importDailyChecklists.js --restore <file> --run   khôi phục từ một file sao lưu
 //
+// - Ngày chấm đã mở của checklist theo đợt cũng bị xoá, mở lại trên web.
 // - Mỗi lần --run đều sao lưu dữ liệu đang có vào backend/backups/ trước khi xoá.
 // - Dừng lại nếu đã có phiếu chấm: phiếu và lỗi đã ghi trỏ tới mã tiêu chí, xoá sạch thì mã bị dùng lại.
 // - Không đụng tới mức thưởng và tiêu chí phòng ban / bộ phận.
@@ -14,7 +15,7 @@
 //
 // dailyChecklists.json: danh sách checklist
 //   units          "XƯỞNG 1" = cả phòng ban; "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1" = chỉ bộ phận đó
-//   roles          đối tượng của nhóm: quan_doc, to_truong, cong_nhan; [] = mọi người
+//   schedule       lịch chấm: "daily" = hằng ngày (mặc định), "session" = theo đợt, chỉ chấm ngày được mở
 //   deduct_points  điểm trừ của nhóm, áp dụng từ hôm nay
 //   items          mục con a, b, c của tiêu chí (không ghi chữ cái)
 const fs = require("fs");
@@ -36,7 +37,9 @@ const TABLES = [
   "tb_daily_group",
   "tb_daily_group_point",
   "tb_daily_criteria",
+  "tb_daily_checklist_day",
 ];
+const DAY_TABLE = "tb_daily_checklist_day"; // bản sao lưu trước 29/12/2026 không có bảng này
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST,
@@ -174,8 +177,9 @@ const toColumn = (value) => {
 };
 
 const restore = async (file, run) => {
-  const { tables, at } = JSON.parse(fs.readFileSync(file, "utf8"));
-  const missing = TABLES.filter((table) => !Array.isArray(tables?.[table]));
+  const { tables: saved, at } = JSON.parse(fs.readFileSync(file, "utf8"));
+  const tables = { [DAY_TABLE]: [], ...saved };
+  const missing = TABLES.filter((table) => !Array.isArray(tables[table]));
   if (missing.length) throw new Error(`File sao lưu thiếu bảng: ${missing.join(", ")}`);
   console.log(`Sẽ khôi phục bản sao lưu lúc ${at}:`);
   console.table(Object.fromEntries(TABLES.map((table) => [table, tables[table].length])));

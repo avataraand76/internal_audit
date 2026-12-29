@@ -24,6 +24,7 @@ export const EMPTY_CHECKLIST = {
   description: "",
   phong_ban_ids: [],
   bo_phan_ids: [],
+  schedule: "daily",
   is_active: true,
   stale: null,
   groups: [],
@@ -34,11 +35,11 @@ export const toDraft = (checklist) => ({
   description: checklist.description,
   phong_ban_ids: checklist.phong_ban_ids,
   bo_phan_ids: checklist.bo_phan_ids,
+  schedule: checklist.schedule,
   groups: checklist.groups.map((group) => ({
     key: `group-${group.id_group}`,
     id_group: group.id_group,
     name_group: group.name_group,
-    roles: group.roles,
     criteria: group.criteria.map((c) => ({
       key: `criterion-${c.id_daily_criteria}`,
       id_daily_criteria: c.id_daily_criteria,

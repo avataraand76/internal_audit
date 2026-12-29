@@ -74,10 +74,11 @@ Ví dụ `?date=2026-12-01&ma_nv=00533`:
   `deduct_points` là điểm trừ của **cả nhóm**: không đạt nhiều tiêu chí cùng nhóm cũng chỉ trừ một lần.
   Phiếu chấm trước khi có checklist (28/12/2026): `id_checklist`, `name_checklist` là `null`, `name_group` là tên
   hạng mục cũ.
-- `response`: NLĐ đã phản hồi điểm ngày đó chưa. `null` = chưa; có rồi thì là `{ agreed, reason, at }`.
+- `response`: NLĐ đã phản hồi điểm ngày đó chưa. `null` = chưa; có rồi thì là `{ agreed, reason, at, reviewed_at }`.
+  `reviewed_at`: lần không đồng ý đó đã được tổ trưởng và KSNB xem xét xong lúc nào, `null` = chưa.
 
-**`items` rỗng không có nghĩa là 0 đồng**: phiếu ngày đó chưa được xác nhận, hoặc người đó không có trong
-phiếu. Nên hiện "Chưa có" thay vì 0.
+**`items` rỗng không có nghĩa là 0 đồng**: điểm ngày đó chưa được chốt (tổ trưởng và KSNB khoá riêng, cả hai đã
+khoá thì mới chốt), hoặc người đó không có trong phiếu. Nên hiện "Chưa có" thay vì 0.
 
 **Số của ngày cũ có thể đổi**: admin KSNB mở khoá phiếu để chấm lại thì ngày đó tạm mất khỏi kết quả cho tới
 khi xác nhận lại. Nếu Tiện ích lưu số về DB của mình thì cần lấy lại trước khi chốt lương.
@@ -111,8 +112,25 @@ Không đồng ý:
 Thành công thì `data` là điểm của ngày đó, cùng dạng với một dòng `items` ở trên, kèm `response` vừa lưu.
 
 - Gửi lại được, lần sau thay lần trước. KSNB vẫn giữ đủ các lần gửi.
-- Không đồng ý **không tự đổi điểm**. KSNB xem lý do, nếu cần thì mở khoá phiếu, chấm lại và xác nhận lại.
+- Không đồng ý thì KSNB tự gửi thông báo cho tổ trưởng của bộ phận đã chấm và kiểm soát viên. Gửi lại đúng lý do cũ
+  thì không báo thêm.
+- Không đồng ý **không tự đổi điểm**. Tổ trưởng và KSNB xem xét lại, sửa lỗi của người đó nếu cần, mỗi bên chốt một
+  lần. Đủ hai bên thì KSNB gọi sang Tiện ích (xem phần dưới).
 - Phiếu xác nhận lại thì `response` về `null`: NLĐ xem điểm mới và phản hồi lại.
+
+## KSNB báo đã xem xét xong
+
+Hai bên đã chốt thì KSNB gọi:
+
+```
+POST <TIEN_ICH_API_URL>/api/integration/daily-scores/reviewed
+x-api-key: <TRAT_TU_INTEGRATION_KEY trong backend/.env của KSNB>
+
+{ "date": "2026-12-01", "ma_nv": "00945" }
+```
+
+Lời gọi không kèm điểm: Tiện ích gọi lại `GET /integration/daily-scores` để lấy điểm mới của ngày đó. Trả mã 2xx là đã
+nhận. Lỗi thì trên phiếu có nút gửi lại, nên cùng một người, cùng một ngày có thể được báo nhiều lần.
 
 ## Lỗi
 

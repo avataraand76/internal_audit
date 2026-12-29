@@ -1,4 +1,6 @@
 // frontend/src/components/daily/areas.js
+import dayjs from "dayjs";
+
 // Các khu vực của một xưởng may theo sơ đồ kiểm tra hàng ngày, đúng thứ tự đi kiểm tra.
 // checklist: số trong tên checklist, vd "ĐẦU CHUYỀN (Check list số 2)". Đổi tên checklist mà bỏ số
 // này thì checklist vẫn chọn được, nhưng nằm ở phần "Checklist khác" thay vì trên sơ đồ.
@@ -29,10 +31,13 @@ export const lineName = (unit) => unit.ten_bo_phan.trim().replace(/^CHUYỀN\s*/
 export const failuresIn = (unit, idChecklist) =>
   unit.checklists.find((c) => c.id_checklist === idChecklist)?.failures ?? null;
 
-// units: các bộ phận của một phòng ban
-// → { areas, others }: khu vực trên sơ đồ, và checklist không thuộc khu vực nào. Mỗi phần tử có
-//   idChecklist, units (bộ phận phải chấm), failures, shared (nhiều khu vực dùng chung checklist)
-export const buildAreas = (units) => {
+// units: các bộ phận của một phòng ban; sessions: checklist theo đợt của phòng ban đó
+// → { areas, others }: khu vực trên sơ đồ (bỏ khu vực có checklist đang ngưng hoặc đã ẩn hết nhóm),
+//   và checklist không thuộc khu vực nào. Mỗi phần tử có
+//   idChecklist, units (bộ phận phải chấm), failures, shared (nhiều khu vực dùng chung checklist),
+//   isSession (theo đợt, được mở trong ngày), closed (theo đợt, ngày này không chấm), nextDate (ngày
+//   chấm tới của checklist đang closed, có thể không có)
+export const buildAreas = (units, sessions = []) => {
   const checklists = new Map();
   units.forEach((unit) =>
     unit.checklists.forEach((c) => {
@@ -49,6 +54,18 @@ export const buildAreas = (units) => {
       item.failures += c.failures;
     })
   );
+  sessions.forEach((s) => {
+    // Đổi sang theo đợt khi phiếu hôm nay đã mở: phiếu vẫn còn checklist nên vẫn chấm
+    const item = checklists.get(s.id_checklist) || {
+      idChecklist: s.id_checklist,
+      name: s.name_checklist,
+      units: [],
+      failures: 0,
+      closed: !s.is_open,
+      nextDate: s.next_date,
+    };
+    checklists.set(s.id_checklist, { ...item, isSession: s.is_open });
+  });
   const byNumber = new Map();
   const others = [];
   checklists.forEach((item) => {
@@ -57,15 +74,19 @@ export const buildAreas = (units) => {
       byNumber.set(number, item);
     } else others.push(item);
   });
-  const areas = AREAS.map((area) => ({
-    idChecklist: null,
-    units: [],
-    failures: 0,
+  const areas = AREAS.filter((area) => byNumber.has(area.checklist)).map((area) => ({
     ...byNumber.get(area.checklist),
     ...area,
     shared: AREAS.filter((x) => x.checklist === area.checklist).length > 1,
   }));
-  return { areas: byNumber.size ? areas : [], others };
+  return { areas, others };
+};
+
+// Lý do không chấm được một khu vực. perLine: đang nói về một chuyền
+export const disabledText = ({ closed, nextDate }, isToday, perLine) => {
+  if (!closed) return `Không áp dụng cho ${perLine ? "chuyền này" : "bộ phận nào"}`;
+  if (nextDate) return `Đợt tới: ${dayjs(nextDate).format("DD/MM")}`;
+  return `Không chấm ${isToday ? "hôm nay" : "ngày này"}`;
 };
 
 export const failureText = ({ failures, shared }) =>

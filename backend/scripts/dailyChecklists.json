@@ -1,6 +1,7 @@
 [
   {
     "name_checklist": "HÀNH LANG KHU VỰC BẢNG THÔNG TIN, CỬA RA VÀO (Checklist số 1)",
+    "schedule": "session",
     "description": "Áp dụng cho: hành lang khu vực bảng thông tin, cửa ra vào; hành lang đầu chuyền; hành lang cuối chuyền; hành lang ngoài xưởng.",
     "units": [
       "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
@@ -11,9 +12,6 @@
     "groups": [
       {
         "name_group": "Hành lang khu vực bảng thông tin, cửa ra vào",
-        "roles": [
-          "quan_doc"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -52,9 +50,6 @@
     "groups": [
       {
         "name_group": "Đầu chuyền",
-        "roles": [
-          "to_truong"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -87,9 +82,6 @@
     "groups": [
       {
         "name_group": "Khu vực máy chuẩn bị vào chuyền",
-        "roles": [
-          "quan_doc"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -110,9 +102,6 @@
     "groups": [
       {
         "name_group": "Nhóm tuân thủ trực quan",
-        "roles": [
-          "to_truong"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -137,9 +126,6 @@
       },
       {
         "name_group": "Nhóm tuân thủ an toàn vệ sinh máy móc thiết bị, nhà xưởng",
-        "roles": [
-          "to_truong"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -170,9 +156,6 @@
       },
       {
         "name_group": "Nhóm quản lý kim loại",
-        "roles": [
-          "to_truong"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -188,9 +171,6 @@
       },
       {
         "name_group": "Nhóm tuân thủ công nhân",
-        "roles": [
-          "cong_nhan"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -228,9 +208,6 @@
       },
       {
         "name_group": "Hạng mục điểm liệt",
-        "roles": [
-          "to_truong"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -254,9 +231,6 @@
     "groups": [
       {
         "name_group": "Cuối chuyền",
-        "roles": [
-          "to_truong"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -283,6 +257,7 @@
   },
   {
     "name_checklist": "KHU VỰC MÁY DỰ PHÒNG (Check list số 6)",
+    "schedule": "session",
     "units": [
       "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
       "XƯỞNG 2 / QUẢN LÝ XƯỞNG 2",
@@ -292,9 +267,6 @@
     "groups": [
       {
         "name_group": "Khu vực máy dự phòng",
-        "roles": [
-          "quan_doc"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -309,6 +281,7 @@
   },
   {
     "name_checklist": "KHU VỰC ĐỔI KIM (Check list số 7)",
+    "schedule": "session",
     "units": [
       "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
       "XƯỞNG 2 / QUẢN LÝ XƯỞNG 2",
@@ -318,9 +291,6 @@
     "groups": [
       {
         "name_group": "Khu vực đổi kim",
-        "roles": [
-          "quan_doc"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -338,6 +308,7 @@
   },
   {
     "name_checklist": "KHU VỰC TỔ PHÓ (Check list số 8)",
+    "schedule": "session",
     "units": [
       "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
       "XƯỞNG 2 / QUẢN LÝ XƯỞNG 2",
@@ -347,9 +318,6 @@
     "groups": [
       {
         "name_group": "Khu vực tổ phó",
-        "roles": [
-          "quan_doc"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -364,6 +332,7 @@
   },
   {
     "name_checklist": "PHÒNG CƠ ĐIỆN (Check list số 9)",
+    "schedule": "session",
     "units": [
       "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
       "XƯỞNG 2 / QUẢN LÝ XƯỞNG 2",
@@ -373,9 +342,6 @@
     "groups": [
       {
         "name_group": "Phòng cơ điện",
-        "roles": [
-          "quan_doc"
-        ],
         "deduct_points": 2,
         "criteria": [
           {
@@ -393,6 +359,7 @@
   },
   {
     "name_checklist": "NHÀ VỆ SINH (Check list số 10)",
+    "schedule": "session",
     "units": [
       "XƯỞNG 1 / QUẢN LÝ XƯỞNG 1",
       "XƯỞNG 2 / QUẢN LÝ XƯỞNG 2",
@@ -402,9 +369,6 @@
     "groups": [
       {
         "name_group": "Nhà vệ sinh",
-        "roles": [
-          "quan_doc"
-        ],
         "deduct_points": 2,
         "criteria": [
           {

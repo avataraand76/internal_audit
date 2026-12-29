@@ -35,26 +35,40 @@ const indexAbsences = ({ leaveCodes, quit }) => ({
   ),
 });
 
-// Gắn trạng thái theo khai báo mới nhất. Người đã có lỗi thì chắc chắn có mặt nên giữ
-// "present" dù mã nghỉ được khai báo sau.
+// Gắn trạng thái theo khai báo mới nhất. Người đã có lỗi mà sau đó được khai báo nghỉ: giữ
+// "present" kèm declared_leave, phiếu chưa xác nhận được tới khi lỗi được bỏ (hoặc sửa khai báo).
 const applyAbsences = (workers, index, failedCodes = new Set()) =>
   workers.map((worker) => {
-    const label = failedCodes.has(worker.ma_nv) ? null : index.leaves.get(worker.ma_nv) || null;
+    const declared = index.leaves.get(worker.ma_nv) || null;
+    const isFailed = failedCodes.has(worker.ma_nv);
+    const label = isFailed ? null : declared;
     return {
       ma_nv: worker.ma_nv,
       ten_nv: worker.ten_nv,
       role: worker.role ?? null,
+      // Người chuyển tạm từ bộ phận khác sang: bộ phận gốc
+      home_bo_phan: worker.home_bo_phan ?? null,
+      home_ten_bo_phan: worker.home_ten_bo_phan ?? null,
       status: label ? "leave" : "present",
       leave_label: label,
+      declared_leave: isFailed ? declared : null,
     };
   });
 
 // Danh sách trong ngày: NLĐ hiện tại của bộ phận, bỏ người đã thôi việc; giữ lại người đã có
-// lỗi dù vừa chuyển bộ phận.
-const buildRoster = (workers, index, stored = [], failedCodes = new Set()) => {
+// lỗi dù không (còn) thuộc bộ phận, và người trong stored mà keeps(row) trả về true.
+const buildRoster = (
+  workers,
+  index,
+  stored = [],
+  failedCodes = new Set(),
+  keeps = () => false
+) => {
   const live = workers.filter((worker) => !index.quit.has(worker.ma_nv));
   const liveCodes = new Set(live.map((worker) => worker.ma_nv));
-  const kept = stored.filter((row) => !liveCodes.has(row.ma_nv) && failedCodes.has(row.ma_nv));
+  const kept = stored.filter(
+    (row) => !liveCodes.has(row.ma_nv) && (failedCodes.has(row.ma_nv) || keeps(row))
+  );
   return applyAbsences([...live, ...kept], index, failedCodes).sort((a, b) =>
     a.ma_nv.localeCompare(b.ma_nv)
   );

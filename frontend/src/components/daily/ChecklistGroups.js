@@ -1,9 +1,9 @@
 // frontend/src/components/daily/ChecklistGroups.js
 // Các nhóm và tiêu chí của checklist đang sửa. Mọi thay đổi chỉ nằm trong bản đang sửa cho tới khi
-// bấm Lưu, trừ điểm trừ của nhóm đã lưu (lưu riêng vì có ngày áp dụng). Kéo thả để sắp xếp nhóm; số
+// bấm Lưu, trừ điểm trừ (có ngày áp dụng) và ẩn / hiện của nhóm đã lưu: lưu riêng, ngay khi bấm. Kéo thả để sắp xếp nhóm; số
 // của tiêu chí theo vị trí (nhóm 2: 2.1, 2.2...) nên tự đổi theo.
 import React, { useState } from "react";
-import { Button, Card, Empty, Popconfirm, Tag, Tooltip } from "antd";
+import { Button, Card, Empty, Popconfirm, Switch, Tooltip } from "antd";
 import {
   DeleteOutlined,
   EditOutlined,
@@ -17,7 +17,6 @@ import GroupPointsModal from "./GroupPointsModal";
 import SortableList from "./SortableList";
 import { newKey, putCriterion } from "./checklistDraft";
 import { formatPoints } from "./format";
-import { describeRoles } from "./roles";
 
 // Nhóm đã lưu: mức đang dùng và mức sắp áp dụng gần nhất
 const describePoints = (sets) => {
@@ -41,6 +40,7 @@ const ChecklistGroups = ({
   defaultDeduct,
   onChange,
   onPointsSaved,
+  onToggleGroup,
 }) => {
   const [groupForm, setGroupForm] = useState(null);
   const [criterionForm, setCriterionForm] = useState(null);
@@ -107,18 +107,29 @@ const ChecklistGroups = ({
     </div>
   );
 
+  const isHidden = (group) => savedOf.get(group.id_group)?.is_active === false;
+  const hiddenCount = groups.filter(isHidden).length;
+
   const renderGroup = (group, i, handle) => (
     <div
-      className="tw-bg-white tw-border tw-border-solid tw-border-gray-200 tw-rounded-lg tw-p-3"
+      className={`${isHidden(group) ? "tw-bg-gray-50 tw-text-gray-400" : "tw-bg-white"} tw-border tw-border-solid tw-border-gray-200 tw-rounded-lg tw-p-3`}
     >
       <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-mb-2">
         {handle}
         <div className="tw-flex-1 tw-min-w-[160px] tw-font-semibold tw-text-base tw-break-words">
           {i + 1}. {group.name_group}
         </div>
-        <Tag color={group.roles.length ? "blue" : undefined} className="!tw-m-0">
-          {describeRoles(group.roles)}
-        </Tag>
+        {group.id_group && (
+          <label className="tw-flex tw-items-center tw-gap-2 tw-text-sm">
+            <Switch
+              size="small"
+              aria-label={`Dùng nhóm ${group.name_group}`}
+              checked={!isHidden(group)}
+              onChange={(checked) => onToggleGroup(group.id_group, checked)}
+            />
+            {isHidden(group) ? "Đang ẩn" : "Đang dùng"}
+          </label>
+        )}
         {renderPoints(group)}
         <div className="tw-shrink-0">
           <Button
@@ -166,7 +177,7 @@ const ChecklistGroups = ({
   return (
     <Card
       size="small"
-      title={`Nhóm tiêu chí (${groups.length})`}
+      title={`Nhóm tiêu chí (${groups.length}${hiddenCount ? `, ${hiddenCount} đang ẩn` : ""})`}
       extra={
         <Button icon={<PlusOutlined />} onClick={() => setGroupForm({})}>
           Thêm nhóm
@@ -175,8 +186,7 @@ const ChecklistGroups = ({
     >
       <div className="tw-text-gray-500 tw-mb-3">
         Không đạt một tiêu chí bất kỳ thì bị trừ điểm của cả nhóm. Không đạt nhiều tiêu chí trong
-        cùng nhóm cũng chỉ trừ một lần. Khi chấm, chỉ chọn được người thuộc đối tượng áp dụng của
-        nhóm.
+        cùng nhóm cũng chỉ trừ một lần. Nhóm đang ẩn không có trong phiếu mở sau đó.
       </div>
       {groups.length ? (
         <SortableList

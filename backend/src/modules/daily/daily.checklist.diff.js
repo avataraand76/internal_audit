@@ -2,7 +2,7 @@
 // Hàm thuần (không SQL): nội dung một phiên bản checklist, ghép sẵn những gì đã thêm, bỏ, đổi chỗ so
 // với bản liền trước, để hiện ở lịch sử.
 const { itemLetter } = require("./daily.score");
-const { describeRoles } = require("./daily.roles");
+const { DAILY, SCHEDULE_LABELS } = require("./daily.checklist");
 
 // So hai danh sách theo dãy con chung dài nhất → [{ kind: "same" | "remove" | "add", value, index }],
 // index: vị trí trong danh sách chứa phần tử đó
@@ -65,7 +65,7 @@ const indexCriteria = (data) =>
 // before: ảnh chụp bản liền trước, null với bản đầu tiên (không có gì để so).
 // names: { phongBan: Map id → { name }, boPhan: Map id → { name, id_phong_ban } }
 // → { changes: ["Thêm nhóm "5S""...],
-//     content: [{ level: "title" | "text" | "scope" | "group" | "roles" | "criterion" | "detail",
+//     content: [{ level: "title" | "text" | "scope" | "schedule" | "group" | "criterion" | "detail",
 //                 kind: "same" | "add" | "remove" | "move", number, text, note }] }
 // Dòng { level: "scope", kind: "same" } không có text: phạm vi không đổi, nơi hiện tự vẽ.
 const diffVersion = (before, after, names) => {
@@ -91,6 +91,12 @@ const diffVersion = (before, after, names) => {
   else {
     addList("scope", oldScope, newScope);
     changes.push("Đổi phạm vi áp dụng");
+  }
+  const [oldSchedule, newSchedule] = [old, after].map(
+    (data) => SCHEDULE_LABELS[data.schedule || DAILY]
+  );
+  if (addList("schedule", [oldSchedule], [newSchedule])) {
+    changes.push(`Đổi lịch chấm từ "${oldSchedule}" sang "${newSchedule}"`);
   }
 
   const [oldGroups, newGroups] = [old, after].map(
@@ -154,7 +160,6 @@ const diffVersion = (before, after, names) => {
       const { group, number } = to || from;
       changes.push(`${to ? "Thêm" : "Bỏ"} nhóm "${group.name_group}"`);
       add("group", kind, group.name_group, { number });
-      add("roles", kind, describeRoles(group.roles));
       group.criteria.forEach((c) => addCriterion(kind, c.id_daily_criteria, group));
       return;
     }
@@ -169,9 +174,6 @@ const diffVersion = (before, after, names) => {
       number: to.number,
       note: kind === "move" ? `trước là nhóm ${from.number.slice(0, -1)}` : undefined,
     });
-    if (addList("roles", [describeRoles(from.group.roles)], [describeRoles(group.roles)])) {
-      changes.push(`Đổi đối tượng áp dụng của nhóm "${group.name_group}"`);
-    }
     const idsOf = (item) => item.criteria.map((c) => c.id_daily_criteria);
     mergeIds(idsOf(from.group), idsOf(group)).forEach((item) =>
       addCriterion(item.kind, item.id, group)

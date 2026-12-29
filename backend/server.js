@@ -20,6 +20,7 @@ const createPhasesRouter = require("./src/modules/phases");
 const createReportsRouter = require("./src/modules/reports");
 const createDailyRouter = require("./src/modules/daily");
 const createIntegrationRouter = require("./src/modules/integration");
+const createNotifications = require("./src/modules/notifications");
 
 // Configure axios retry
 axiosRetry(axios, {
@@ -87,11 +88,14 @@ const auth = createAuth(pool, { htsMode });
 app.use(auth.router);
 
 // Cho hệ thống khác gọi: không có token người dùng, dùng khoá riêng (x-api-key) nếu có đặt
-app.use("/integration", createIntegrationRouter(pool));
+const notifications = createNotifications(pool);
+app.use("/integration", createIntegrationRouter(pool, { notifications: notifications.service }));
 
 // Mọi API khai báo bên dưới đều bắt buộc có token
 app.use(auth.authenticate);
 app.param("userId", auth.requireOwnUserId);
+
+app.use("/notifications", notifications.router);
 
 // Khai báo phân quyền: chỉ admin
 app.use("/permissions", auth.requireAdmin, createPermissionsRouter(pool, { htsMode }));

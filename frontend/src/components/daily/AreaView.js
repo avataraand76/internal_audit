@@ -6,10 +6,10 @@ import { Modal, Segmented, Tag } from "antd";
 import { CheckCircleFilled, RightOutlined } from "@ant-design/icons";
 import { useIsMobile, useMediaQuery } from "../../hooks/useMediaQuery";
 import AreaMap from "./AreaMap";
-import UnitList from "./UnitList";
-import { buildAreas, failureText, failuresIn, isLine } from "./areas";
+import UnitList, { statusOf } from "./UnitList";
+import { buildAreas, disabledText, failureText, failuresIn, isLine } from "./areas";
 
-const Row = ({ number, title, note, failures, disabled, onClick }) => (
+const Row = ({ number, title, note, tag, failures, disabled, onClick }) => (
   <button
     type="button"
     disabled={disabled}
@@ -25,6 +25,11 @@ const Row = ({ number, title, note, failures, disabled, onClick }) => (
       <span className="tw-block tw-font-semibold">{title}</span>
       {note && <span className="tw-block tw-text-sm tw-text-gray-500">{note}</span>}
     </span>
+    {tag && (
+      <Tag color="blue" className="!tw-m-0">
+        {tag}
+      </Tag>
+    )}
     {failures && (
       <Tag color="red" className="!tw-m-0">
         {failures}
@@ -34,8 +39,9 @@ const Row = ({ number, title, note, failures, disabled, onClick }) => (
   </button>
 );
 
-const noteOf = ({ units }) => {
-  if (!units.length) return "Không có người thuộc đối tượng áp dụng";
+const noteOf = (area, isToday) => {
+  const { units } = area;
+  if (!units.length) return disabledText(area, isToday);
   return units.length > 1 ? `Chọn 1 trong ${units.length} bộ phận` : units[0].ten_bo_phan;
 };
 
@@ -46,14 +52,18 @@ const AreaView = ({ data, idPhongBan, onPhongBan, onSelect }) => {
   const isWide = useMediaQuery("(min-width: 1350px)");
   const isMobile = useIsMobile();
 
+  // Xưởng chỉ có checklist theo đợt mà ngày này không chấm thì không có bộ phận nào, vẫn hiện
   const workshops = new Map();
-  data.units.forEach((unit) => {
-    if (!workshops.has(unit.id_phong_ban)) workshops.set(unit.id_phong_ban, []);
-    workshops.get(unit.id_phong_ban).push(unit);
+  [...data.units, ...data.sessions].forEach(({ id_phong_ban: id, ten_phong_ban: name }) => {
+    if (!workshops.has(id)) workshops.set(id, { name, units: [] });
   });
+  data.units.forEach((unit) => workshops.get(unit.id_phong_ban).units.push(unit));
   const current = workshops.has(idPhongBan) ? idPhongBan : [...workshops.keys()][0];
-  const units = workshops.get(current);
-  const { areas, others } = buildAreas(units);
+  const { units } = workshops.get(current);
+  const { areas, others } = buildAreas(
+    units,
+    data.sessions.filter((session) => session.id_phong_ban === current)
+  );
   const showMap = isWide && areas.length > 0;
 
   const openUnit = (unit, idChecklist) => onSelect(unit.id_bo_phan, idChecklist);
@@ -66,7 +76,8 @@ const AreaView = ({ data, idPhongBan, onPhongBan, onSelect }) => {
       key={area.no || area.idChecklist}
       number={area.no}
       title={area.name}
-      note={noteOf(area)}
+      note={noteOf(area, data.is_today)}
+      tag={area.isSession && area.units.length > 0 && "Đợt chấm"}
       failures={failureText(area)}
       disabled={!area.units.length}
       onClick={() => openArea(area)}
@@ -89,16 +100,19 @@ const AreaView = ({ data, idPhongBan, onPhongBan, onSelect }) => {
             className="[&_.ant-segmented-item-label]:!tw-px-1.5 md:[&_.ant-segmented-item-label]:!tw-px-3"
             value={current}
             onChange={onPhongBan}
-            options={[...workshops].map(([id, [unit]]) => ({
-              value: id,
-              label: unit.ten_phong_ban,
-            }))}
+            options={[...workshops].map(([id, { name }]) => ({ value: id, label: name }))}
           />
         </div>
       )}
 
       {showMap ? (
-        <AreaMap areas={areas} units={units} onArea={openArea} onUnit={openUnit} />
+        <AreaMap
+          areas={areas}
+          units={units}
+          isToday={data.is_today}
+          onArea={openArea}
+          onUnit={openUnit}
+        />
       ) : (
         areas.length > 0 && <div className="tw-flex tw-flex-col tw-gap-2">{areas.map(renderArea)}</div>
       )}
@@ -134,9 +148,12 @@ const AreaView = ({ data, idPhongBan, onPhongBan, onSelect }) => {
                 key={unit.id_bo_phan}
                 title={unit.ten_bo_phan}
                 note={
-                  unit.confirmed && (
+                  (unit.self_locked || unit.audit_locked) && (
                     <>
-                      <CheckCircleFilled className="tw-text-green-600" /> Đã xác nhận
+                      <CheckCircleFilled
+                        className={unit.confirmed ? "tw-text-green-600" : "tw-text-blue-500"}
+                      />{" "}
+                      {statusOf(unit)[1]}
                     </>
                   )
                 }

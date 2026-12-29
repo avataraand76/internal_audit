@@ -72,7 +72,6 @@ const PendingList = () => {
             violation,
           }
         }
-        canEdit={false}
         canRemediate={data.can_remediate}
         onClose={() => setSelected(null)}
         onChanged={load}

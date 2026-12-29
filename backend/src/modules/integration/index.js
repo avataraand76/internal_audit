@@ -3,11 +3,16 @@
 const express = require("express");
 const handleErrors = require("../../utils/handleErrors");
 const createDailyRepository = require("../daily/daily.repository");
+const createUserUnits = require("../userUnits");
 const createIntegrationService = require("./integration.service");
+const createRejectionNotifier = require("./integration.rejection");
 const { requireApiKey } = require("./integration.middleware");
 
-const createIntegrationRouter = (pool) => {
-  const service = createIntegrationService(createDailyRepository(pool));
+// notifications: service của module notifications
+const createIntegrationRouter = (pool, { notifications }) => {
+  const service = createIntegrationService(createDailyRepository(pool), {
+    onRejected: createRejectionNotifier({ notifications, userUnits: createUserUnits(pool) }),
+  });
   const router = express.Router();
   router.use(requireApiKey);
   router.get(

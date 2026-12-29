@@ -2,11 +2,10 @@
 // Tiêu chí của một phiếu, chia theo checklist và nhóm, bố cục giống trang chấm điểm bộ phận
 // (DetailedPhasePage). Dùng cho màn hình chấm theo tiêu chí và trang điểm của một NLĐ.
 import React, { useState } from "react";
-import { Collapse, Tag } from "antd";
+import { Collapse } from "antd";
 import { normalize } from "./format";
-import { describeRoles } from "./roles";
 
-// [{ id, name, roles, id_checklist, name_checklist, deduct_points, criteria }]
+// [{ id, name, id_checklist, name_checklist, deduct_points, criteria }]
 export const toGroups = (criteria) => {
   const groups = new Map();
   criteria.forEach((c) => {
@@ -15,7 +14,6 @@ export const toGroups = (criteria) => {
         id: c.id_group,
         // Phiếu trước khi có checklist không có số nhóm
         name: c.group_no ? `${c.group_no}. ${c.name_group}` : c.name_group,
-        roles: c.roles || [],
         id_checklist: c.id_checklist,
         name_checklist: c.name_checklist,
         deduct_points: c.deduct_points,
@@ -55,7 +53,7 @@ export const matchesKeyword = (criterion, keyword) =>
   ).includes(normalize(keyword.trim()));
 
 // expandAll: đang tìm hoặc lọc thì mở hết để thấy kết quả
-// extraOf(group): phần bên phải tên nhóm; renderCriterion(criterion): một ô tiêu chí
+// extraOf(group): phần bên phải tên nhóm (không bắt buộc); renderCriterion(criterion): một ô tiêu chí
 const CriteriaGroups = ({ groups, expandAll, extraOf, renderCriterion }) => {
   const [collapsed, setCollapsed] = useState([]);
   return byChecklist(groups).map((checklist) => (
@@ -82,17 +80,8 @@ const CriteriaGroups = ({ groups, expandAll, extraOf, renderCriterion }) => {
         }}
         items={checklist.groups.map((group) => ({
           key: group.id,
-          label: (
-            <span className="tw-inline-flex tw-flex-wrap tw-items-center tw-gap-2">
-              <span className="tw-font-semibold">{group.name}</span>
-              {group.roles.length > 0 && (
-                <Tag color="blue" className="!tw-m-0">
-                  {describeRoles(group.roles)}
-                </Tag>
-              )}
-            </span>
-          ),
-          extra: extraOf(group),
+          label: <span className="tw-font-semibold">{group.name}</span>,
+          extra: extraOf?.(group),
           style: {
             background: "#fff",
             border: "1px solid #f0f0f0",

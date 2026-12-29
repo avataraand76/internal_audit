@@ -25,4 +25,16 @@ module.exports = {
   },
   // Khoá cho hệ thống khác (Tiện ích nội bộ) gọi /integration. Để trống = gọi không cần khoá.
   integrationApiKey: process.env.INTEGRATION_API_KEY?.trim() || null,
+  // Gọi sang Tiện ích nội bộ khi đã xem xét xong điểm NLĐ không đồng ý. Khoá do bên Tiện ích cấp
+  tienIch: {
+    apiUrl: process.env.TIEN_ICH_API_URL?.trim().replace(/\/+$/, "") || null,
+    apiKey: process.env.TRAT_TU_INTEGRATION_KEY?.trim() || null,
+  },
+  // Thông báo đẩy. Tạo khoá bằng: npx web-push generate-vapid-keys. Để trống = không đẩy. Mỗi máy chủ
+  // một cặp khoá; đổi khoá thì mọi người phải bật lại thông báo.
+  webPush: {
+    publicKey: process.env.VAPID_PUBLIC_KEY?.trim() || null,
+    privateKey: process.env.VAPID_PRIVATE_KEY?.trim() || null,
+    subject: process.env.VAPID_SUBJECT?.trim() || "mailto:no-reply@example.com",
+  },
 };

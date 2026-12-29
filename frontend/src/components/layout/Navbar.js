@@ -9,13 +9,17 @@ import {
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
 import logo from "../../assets/icon_vlh.jpg";
+import { removePush } from "../../utils/push";
 import { clearSession } from "../../utils/session";
+import NotificationBell from "../notifications/NotificationBell";
 import { GUIDE_URL } from "./Sidebar";
 
 const Navbar = ({ user, onToggleSidebar }) => {
   const navigate = useNavigate();
 
-  const handleLogout = () => {
+  // Gỡ thông báo đẩy trước khi xoá phiên, để người dùng sau trên máy này không nhận nhầm
+  const handleLogout = async () => {
+    await removePush();
     clearSession();
     navigate("/login", { replace: true });
   };
@@ -70,26 +74,29 @@ const Navbar = ({ user, onToggleSidebar }) => {
         >
           <BarsOutlined className="tw-text-2xl" />
         </button>
-        <Dropdown
-          menu={{ items }}
-          trigger={["hover", "click"]}
-          placement="bottomRight"
-        >
-          <button
-            type="button"
-            aria-label={`Tài khoản ${user.ten_nv || ""}`}
-            className="tw-flex tw-items-center tw-gap-1 tw-border-0 tw-bg-transparent tw-p-0"
+        <div className="tw-flex tw-items-center tw-gap-4">
+          <NotificationBell />
+          <Dropdown
+            menu={{ items }}
+            trigger={["hover", "click"]}
+            placement="bottomRight"
           >
-            <Avatar
-              src={logo}
-              alt=""
-              shape="square"
-              className="tw-hidden md:tw-inline-block"
-            />
-            <span className="tw-hidden md:tw-inline-block">{user.ten_nv}</span>
-            <SettingOutlined className="tw-text-[20px] md:tw-hidden" />
-          </button>
-        </Dropdown>
+            <button
+              type="button"
+              aria-label={`Tài khoản ${user.ten_nv || ""}`}
+              className="tw-flex tw-items-center tw-gap-1 tw-border-0 tw-bg-transparent tw-p-0"
+            >
+              <Avatar
+                src={logo}
+                alt=""
+                shape="square"
+                className="tw-hidden md:tw-inline-block"
+              />
+              <span className="tw-hidden md:tw-inline-block">{user.ten_nv}</span>
+              <SettingOutlined className="tw-text-[20px] md:tw-hidden" />
+            </button>
+          </Dropdown>
+        </div>
       </div>
     </header>
   );

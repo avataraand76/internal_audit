@@ -1,6 +1,6 @@
 // frontend/src/components/daily/ScoreTable.js
 // Bảng điểm theo tháng: thẻ các bộ phận, và bảng điểm + tiền thưởng của từng NLĐ khi mở một bộ
-// phận. Chỉ tính những ngày bộ phận đã xác nhận phiếu điểm.
+// phận. Chỉ tính những ngày đã chốt điểm (tổ trưởng và KSNB đều đã khoá phiếu).
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, DatePicker, Empty, Input, Spin, Table, Tooltip } from "antd";
 import { ArrowLeftOutlined, SearchOutlined } from "@ant-design/icons";
@@ -47,7 +47,7 @@ export const ScoreTableUnits = ({ month, onSelect }) => {
   if (error) return <Alert type="error" showIcon message={error} />;
   if (!data) return <Spin className="tw-block tw-my-10" />;
   if (!data.units.length) {
-    return <Empty description="Tháng này chưa có phiếu điểm nào được xác nhận" />;
+    return <Empty description="Tháng này chưa có ngày nào được chốt điểm" />;
   }
   return (
     <UnitCards
@@ -56,7 +56,7 @@ export const ScoreTableUnits = ({ month, onSelect }) => {
         `tiền thưởng ${formatMoney(units.reduce((sum, unit) => sum + unit.bonus, 0))}`
       }
       tag={(unit) => <span className="tw-font-semibold">{formatMoney(unit.bonus)}</span>}
-      info={(unit) => `Đã xác nhận ${unit.confirmed_days} ngày`}
+      info={(unit) => `Đã chốt ${unit.confirmed_days} ngày`}
       onSelect={onSelect}
     />
   );
@@ -112,7 +112,7 @@ export const UnitScoreTable = ({ idBoPhan, month, onMonth, onBack }) => {
     ...data.days.map(({ date, confirmed }) => ({
       title: (
         <Tooltip
-          title={`${dayjs(date).format("dddd DD/MM/YYYY")}${confirmed ? "" : ": chưa xác nhận"}`}
+          title={`${dayjs(date).format("dddd DD/MM/YYYY")}${confirmed ? "" : ": chưa chốt điểm"}`}
         >
           <span className={confirmed ? undefined : "tw-font-normal tw-text-gray-400"}>
             {dayjs(date).format("D")}
@@ -162,7 +162,7 @@ export const UnitScoreTable = ({ idBoPhan, month, onMonth, onBack }) => {
           {data && (
             <div className="tw-text-sm tw-text-gray-500">
               {dayjs(data.from).format("DD/MM/YYYY")} - {dayjs(data.to).format("DD/MM/YYYY")} · đã
-              xác nhận {confirmedDays} ngày · tổng tiền thưởng <strong>{formatMoney(data.bonus)}</strong>
+              chốt {confirmedDays} ngày · tổng tiền thưởng <strong>{formatMoney(data.bonus)}</strong>
             </div>
           )}
         </div>
@@ -172,7 +172,7 @@ export const UnitScoreTable = ({ idBoPhan, month, onMonth, onBack }) => {
       {error && <Alert type="error" showIcon message={error} />}
       {!data && !error && <Spin className="tw-block tw-my-10" />}
       {data && !data.workers.length && (
-        <Empty description="Tháng này bộ phận chưa có phiếu điểm nào được xác nhận" />
+        <Empty description="Tháng này bộ phận chưa có ngày nào được chốt điểm" />
       )}
       {data && data.workers.length > 0 && (
         <>
@@ -196,7 +196,7 @@ export const UnitScoreTable = ({ idBoPhan, month, onMonth, onBack }) => {
             scroll={{ x: "max-content", y: "calc(100dvh - 330px)" }}
           />
           <div className="tw-text-sm tw-text-gray-500 tw-mt-2">
-            Chỉ tính những ngày đã xác nhận phiếu điểm. Ô trống: ngày chưa xác nhận hoặc NLĐ không
+            Chỉ tính những ngày đã chốt điểm. Ô trống: ngày chưa chốt hoặc NLĐ không
             thuộc bộ phận hôm đó. Chữ (F, KH...): vắng, nghỉ.
           </div>
         </>

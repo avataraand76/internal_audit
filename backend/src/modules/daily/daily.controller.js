@@ -51,6 +51,13 @@ const createDailyController = (service) => ({
     );
     ok(res, null, isActive ? "Đã dùng lại checklist" : "Đã ngưng checklist");
   }),
+  setGroupActive: handleErrors(async (req, res) => {
+    const isActive = req.body?.is_active;
+    await service.checklists.setGroupActive(
+      toId(req.params.id, "Mã nhóm"), isActive, actorCode(req.user)
+    );
+    ok(res, null, isActive ? "Đã hiện nhóm" : "Đã ẩn nhóm");
+  }),
   listChecklistVersions: handleErrors(async (req, res) =>
     ok(res, await service.checklists.listVersions(toId(req.params.id, "Mã checklist")))
   ),
@@ -82,6 +89,32 @@ const createDailyController = (service) => ({
       await service.getSheet(req.user, toId(req.params.idBoPhan, "Mã bộ phận"), req.query.date)
     )
   ),
+  listDays: handleErrors(async (req, res) => ok(res, await service.schedule.list(req.user))),
+  openDays: handleErrors(async (req, res) => {
+    const count = await service.schedule.open(req.user, req.body, actorCode(req.user));
+    ok(res, null, `Đã mở ${count} ngày chấm`);
+  }),
+  // ?date=&criterion=: người của bộ phận khác có thể ghi lỗi ở tiêu chí này
+  listOthers: handleErrors(async (req, res) =>
+    ok(
+      res,
+      await service.listOthers(
+        req.user, toId(req.params.idBoPhan, "Mã bộ phận"), req.query.date,
+        toId(req.query.criterion, "Mã tiêu chí")
+      )
+    )
+  ),
+  // ?pb=10,30: chỉ huỷ ở các phòng ban này
+  cancelDays: handleErrors(async (req, res) => {
+    const phongBan = req.query.pb
+      ? String(req.query.pb).split(",").map((id) => toId(id, "Mã phòng ban"))
+      : null;
+    await service.schedule.cancel(
+      req.user, req.params.date, toId(req.params.idChecklist, "Mã checklist"), phongBan,
+      actorCode(req.user)
+    );
+    ok(res, null, "Đã huỷ ngày chấm");
+  }),
   scoreTableUnits: handleErrors(async (req, res) =>
     ok(res, await service.scoreTable.listUnits(req.user, req.query.month))
   ),
@@ -93,6 +126,10 @@ const createDailyController = (service) => ({
       )
     )
   ),
+  saveAnswers: handleErrors(async (req, res) => {
+    await service.saveAnswers(req.user, req.body, actorCode(req.user));
+    ok(res, null, "Đã lưu");
+  }),
   addViolations: handleErrors(async (req, res) =>
     ok(res, await service.addViolations(req.user, req.body, actorCode(req.user)), "Đã lưu")
   ),
@@ -103,8 +140,20 @@ const createDailyController = (service) => ({
     ok(res, null, "Đã lưu");
   }),
   confirm: handleErrors(async (req, res) => {
-    await service.confirm(req.user, req.body, actorCode(req.user));
-    ok(res, null, "Đã xác nhận chấm xong");
+    const isFinal = await service.confirm(req.user, req.body, actorCode(req.user));
+    ok(
+      res,
+      { is_final: isFinal },
+      isFinal ? "Đã khoá phiếu và chốt điểm" : "Đã khoá phần của bạn. Điểm được chốt khi bên kia cũng khoá"
+    );
+  }),
+  closeReview: handleErrors(async (req, res) => {
+    const result = await service.closeReview(req.user, req.body, actorCode(req.user));
+    const text = result.is_done
+      ? (result.is_sent && "Đã chốt xem xét và báo sang Tiện ích") ||
+        "Đã chốt xem xét nhưng chưa báo được sang Tiện ích. Vui lòng gửi lại sau"
+      : "Đã chốt phần của bạn. Khi bên kia cũng chốt thì báo sang Tiện ích";
+    ok(res, result, text);
   }),
   unlock: handleErrors(async (req, res) => {
     await service.unlock(req.user, req.body, actorCode(req.user));

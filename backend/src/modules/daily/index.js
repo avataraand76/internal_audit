@@ -5,7 +5,8 @@
 const express = require("express");
 const multer = require("multer");
 const createHiTimeSheet = require("../../database/hiTimeSheet");
-const { hiTimeSheet } = require("../../config/env");
+const { hiTimeSheet, tienIch } = require("../../config/env");
+const createTienIchClient = require("../integration/integration.client");
 const createDailyRepository = require("./daily.repository");
 const createDailyAttendance = require("./daily.attendance");
 const createDailyService = require("./daily.service");
@@ -39,6 +40,7 @@ const createDailyRouter = (pool, { requireSupervisor, findRolesFor, drive }) => 
       userUnits: createUserUnits(pool),
       findRolesFor,
       drive,
+      reviewClient: createTienIchClient(tienIch),
     })
   );
 
@@ -52,16 +54,25 @@ const createDailyRouter = (pool, { requireSupervisor, findRolesFor, drive }) => 
   router.put("/checklists/:id", requireSupervisor, controller.updateChecklist);
   router.patch("/checklists/:id/active", requireSupervisor, controller.setChecklistActive);
   router.get("/checklists/:id/versions", controller.listChecklistVersions);
+  router.patch("/groups/:id/active", requireSupervisor, controller.setGroupActive);
   router.put("/groups/:id/points", requireSupervisor, controller.saveGroupPoints);
   router.delete("/groups/:id/points/:date", requireSupervisor, controller.cancelGroupPoints);
 
   // Chấm điểm: service kiểm tra phạm vi bộ phận và ngày
   router.get("/units", controller.listUnits);
   router.get("/sheets/:idBoPhan", controller.getSheet);
+  router.get("/sheets/:idBoPhan/others", controller.listOthers);
+  // Ngày chấm của checklist theo đợt: service kiểm tra quyền (kiểm soát viên, admin)
+  router.get("/days", controller.listDays);
+  router.post("/days", controller.openDays);
+  router.delete("/days/:date/:idChecklist", controller.cancelDays);
   router.get("/score-table", controller.scoreTableUnits);
   router.get("/score-table/:idBoPhan", controller.scoreTable);
+  router.put("/answers", controller.saveAnswers);
   router.post("/confirm", controller.confirm);
   router.post("/unlock", controller.unlock);
+  // Chốt xem xét lại cho một NLĐ không đồng ý điểm: { id_bo_phan, date, ma_nv }
+  router.post("/reviews/close", controller.closeReview);
   router.post("/violations", controller.addViolations);
   router.put("/violations/:id", controller.updateViolation);
   router.get("/violations/pending", controller.pending);

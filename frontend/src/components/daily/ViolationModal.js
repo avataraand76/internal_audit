@@ -16,7 +16,7 @@ import axios from "axios";
 import API_URL from "../../data/api";
 import ImageHandler from "../ImageHandler";
 import { apiErrorMessage } from "../criteriaV2/labels";
-import { itemLetter } from "./format";
+import { itemLetter, recordedBy } from "./format";
 import PersonName from "./PersonName";
 import useModalLayout from "./useModalLayout";
 import { driveThumb, driveView, toPhotoForm } from "../../utils/images";
@@ -66,7 +66,6 @@ const SavedImages = ({ images, canDelete, onDelete }) => (
 
 const ViolationModal = ({
   target: openTarget,
-  canEdit,
   canRemediate,
   onClose,
   onChanged,
@@ -82,6 +81,7 @@ const ViolationModal = ({
   if (openTarget) lastTarget.current = openTarget;
   const target = openTarget || lastTarget.current;
   const violation = target?.violation || null;
+  const canEdit = Boolean(violation?.can_edit);
   const targetKey =
     openTarget && `${openTarget.worker.ma_nv}-${openTarget.criterion?.id}`;
 
@@ -164,7 +164,7 @@ const ViolationModal = ({
         axios.delete(`${API_URL}/daily/violations/${violation.id_violation}`),
       {
         close: true,
-        success: "Đã chấm đạt",
+        success: "Đã bỏ lỗi",
       }
     );
 
@@ -196,14 +196,14 @@ const ViolationModal = ({
         </Button>
         {canEdit && violation && (
           <Popconfirm
-            title="Chấm tiêu chí này là đạt?"
+            title="Bỏ lỗi của người này?"
             description="Ghi chú và ảnh của lỗi sẽ bị xoá."
-            okText="Đạt"
+            okText="Bỏ lỗi"
             cancelText="Hủy"
             onConfirm={removeViolation}
           >
             <Button color="green" variant="solid" disabled={saving}>
-              Đạt
+              Bỏ lỗi
             </Button>
           </Popconfirm>
         )}
@@ -253,6 +253,11 @@ const ViolationModal = ({
           <div className="tw-font-normal tw-text-[#1677ff] tw-break-words">
             <PersonName person={target.worker} />
           </div>
+          {violation?.from_bo_phan && (
+            <div className="tw-text-sm tw-font-normal tw-text-gray-500 tw-break-words">
+              Người của {violation.ten_bo_phan}, {recordedBy(violation)}
+            </div>
+          )}
         </div>
       }
       footer={footer}

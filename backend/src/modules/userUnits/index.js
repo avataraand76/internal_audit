@@ -125,6 +125,22 @@ const createUserUnits = (pool) => {
     return full.size || boPhan.size ? { full, boPhan } : null;
   };
 
+  // Người trực tiếp phụ trách một bộ phận (tổ trưởng); không có ai thì người phụ trách cả phòng ban.
+  // → [{ user_type, ma_nv }]
+  const findLeadersOf = async (idPhongBan, idBoPhan) => {
+    const [auto, manual] = await Promise.all([findAllAuto(), findAllManual()]);
+    const toUser = ({ user_type: type = "VLH", ma_nv: maNv }) => ({ user_type: type, ma_nv: maNv });
+    const direct = [
+      ...auto.filter((r) => r.kind === "bp" && r.id === idBoPhan),
+      ...manual.filter((r) => r.bo_phan_ids.includes(idBoPhan)),
+    ];
+    if (direct.length) return direct.map(toUser);
+    return [
+      ...auto.filter((r) => r.kind === "pb" && r.id === idPhongBan),
+      ...manual.filter((r) => r.phong_ban_ids.includes(idPhongBan) && !r.bo_phan_ids.length),
+    ].map(toUser);
+  };
+
   // Bộ phận (idPhongBan, idBoPhan) có thuộc phạm vi không
   const contains = (unit, idPhongBan, idBoPhan) =>
     Boolean(unit) && (unit.full.has(Number(idPhongBan)) || unit.boPhan.has(Number(idBoPhan)));
@@ -138,6 +154,7 @@ const createUserUnits = (pool) => {
     findAllAuto,
     toAutoScope,
     findUnit,
+    findLeadersOf,
     contains,
   };
 };

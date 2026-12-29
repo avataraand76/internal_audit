@@ -35,7 +35,8 @@ const toItem = ({ sheet, ma_nv, ten_nv, score, bonus, leave, deductions, respons
   response,
 });
 
-const createIntegrationService = (repository) => {
+// onRejected(điểm, lý do): gọi khi NLĐ không đồng ý điểm
+const createIntegrationService = (repository, { onRejected } = {}) => {
   // Điểm trong các phiếu đã xác nhận, kèm response = phản hồi mới nhất của NLĐ (null = chưa có).
   // maNv bỏ trống = mọi NLĐ
   const loadScores = async (from, to, maNv) => {
@@ -47,9 +48,10 @@ const createIntegrationService = (repository) => {
       repository.findResponses(ids),
     ]);
     const responseOf = new Map(
-      responses.map(({ id_sheet, ma_nv, agreed, reason, at }) => [
+      responses.map(({ id_sheet, ma_nv, agreed, reason, at, reviewed_at }) => [
         `${id_sheet}|${ma_nv}`,
-        { agreed: Number(agreed) === 1, reason, at },
+        // reviewed_at: KSNB đã xem xét xong lần không đồng ý này lúc nào, null = chưa
+        { agreed: Number(agreed) === 1, reason, at, reviewed_at: reviewed_at || null },
       ])
     );
     return scoreSheets(
@@ -97,11 +99,22 @@ const createIntegrationService = (repository) => {
     const [row] = await loadScores(date, date, maNv);
     if (!row) throw ApiError.notFound("Ngày này chưa có điểm được xác nhận.");
     if (row.leave) throw ApiError.badRequest("Ngày này nghỉ nên không có điểm để phản hồi.");
+    // Gửi lại y như lần đang chờ xem xét thì giữ nguyên lượt đó, không báo thêm
+    const { response: last } = row;
+    if (!agreed && last && !last.agreed && !last.reviewed_at && last.reason === reason) {
+      return toItem(row);
+    }
     const { score, bonus } = row;
     const saved = await repository.insertResponse(row.sheet, {
       maNv, score, bonus, agreed, reason: agreed ? null : reason,
     });
     if (!saved) throw ApiError.conflict("Điểm vừa được KSNB thay đổi. Vui lòng xem lại điểm.");
+    // Không chờ, và lỗi thông báo không làm hỏng phản hồi
+    if (!agreed) {
+      Promise.resolve(onRejected?.(row, reason)).catch((error) =>
+        console.error("Lỗi gửi thông báo không đồng ý điểm:", error.message)
+      );
+    }
     return toItem((await loadScores(date, date, maNv))[0] || row);
   };
 

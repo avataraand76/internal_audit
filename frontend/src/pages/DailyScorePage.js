@@ -1,9 +1,10 @@
 // frontend/src/pages/DailyScorePage.js
 // Chấm điểm cá nhân NLĐ hằng ngày (chỉ có ở cấu trúc mới).
-// Trạng thái nằm trên URL (?tab=&date=&month=&by=&pb=&bp=&cl=&view=&nv=) để nút Back và tải lại trang giữ đúng chỗ.
+// xl: mã NV mở từ thông báo không đồng ý điểm. Trạng thái nằm trên URL (?tab=&date=&month=&by=&pb=&bp=&cl=&view=&nv=&xl=) để nút Back và tải lại trang giữ đúng chỗ.
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, DatePicker, Segmented, Spin, Tabs } from "antd";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Alert, Button, DatePicker, Segmented, Spin, Tabs } from "antd";
+import { CalendarOutlined } from "@ant-design/icons";
+import { Navigate, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import dayjs from "dayjs";
 import moment from "moment";
@@ -11,6 +12,8 @@ import API_URL from "../data/api";
 // TẠM ẨN KHẮC PHỤC
 // import PendingList from "../components/daily/PendingList";
 import AreaView from "../components/daily/AreaView";
+import DaySchedule from "../components/daily/DaySchedule";
+import OpenDaysModal from "../components/daily/OpenDaysModal";
 import ScoreSheet from "../components/daily/ScoreSheet";
 import {
   MonthPicker,
@@ -25,6 +28,8 @@ import { apiErrorMessage } from "../components/criteriaV2/labels";
 const DailyUnits = ({ date, by, idPhongBan, onBy, onPhongBan, onSelect }) => {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [opening, setOpening] = useState(false);
+  const [version, setVersion] = useState(0); // tăng lên để tải lại sau khi mở ngày chấm
 
   useEffect(() => {
     let active = true;
@@ -37,24 +42,35 @@ const DailyUnits = ({ date, by, idPhongBan, onBy, onPhongBan, onSelect }) => {
     return () => {
       active = false;
     };
-  }, [date]);
+  }, [date, version]);
 
   if (error) return <Alert type="error" showIcon message={error} />;
   if (!data) return <Spin className="tw-block tw-my-10" />;
   const cards = <UnitList data={data} onSelect={(id) => onSelect(id, null)} />;
-  if (!data.is_manager || !data.units.length) return cards;
+  if (!data.is_manager || !(data.units.length || data.sessions.length)) return cards;
   const isByUnit = by === "unit";
   return (
     <>
-      <Segmented
-        aria-label="Cách chọn chỗ chấm"
-        className="tw-mb-4"
-        value={isByUnit ? "unit" : "area"}
-        onChange={(value) => onBy(value === "unit" ? value : null)}
-        options={[
-          { value: "area", label: "Theo khu vực" },
-          { value: "unit", label: "Theo bộ phận" },
-        ]}
+      <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-2 tw-mb-4">
+        <Segmented
+          aria-label="Cách chọn chỗ chấm"
+          value={isByUnit ? "unit" : "area"}
+          onChange={(value) => onBy(value === "unit" ? value : null)}
+          options={[
+            { value: "area", label: "Theo khu vực" },
+            { value: "unit", label: "Theo bộ phận" },
+          ]}
+        />
+        {data.is_today && data.sessions.length > 0 && (
+          <Button icon={<CalendarOutlined />} onClick={() => setOpening(true)}>
+            Mở ngày chấm
+          </Button>
+        )}
+      </div>
+      <OpenDaysModal
+        open={opening}
+        onClose={() => setOpening(false)}
+        onOpened={() => setVersion((prev) => prev + 1)}
       />
       {isByUnit ? (
         cards
@@ -72,6 +88,9 @@ const DailyUnits = ({ date, by, idPhongBan, onBy, onPhongBan, onSelect }) => {
 
 const DailyScorePage = () => {
   const [params, setParams] = useSearchParams();
+  const { key: visit } = useLocation();
+  const { isSupervisor, isAdmin } = useOutletContext();
+  const isManager = isSupervisor || isAdmin;
   const today = moment().format("YYYY-MM-DD");
   const date = params.get("date") || today;
   const idBoPhan = Number(params.get("bp")) || null;
@@ -80,11 +99,15 @@ const DailyScorePage = () => {
   const by = params.get("by");
   const idPhongBan = Number(params.get("pb")) || null;
   const idChecklist = Number(params.get("cl")) || null;
-  // Đang mở một người thì quay lại danh sách NLĐ
-  const view = maNv || params.get("view") === "workers" ? "workers" : "criteria";
+  // TẠM ẨN DANH SÁCH NLĐ: link cũ ?view=workers mở phần Theo tiêu chí
+  // const view = maNv || params.get("view") === "workers" ? "workers" : "criteria";
+  const view = maNv ? "workers" : "criteria";
   // TẠM ẨN KHẮC PHỤC: link cũ ?tab=pending mở thẻ Chấm điểm
   // const tab = params.get("tab") || "score";
-  const tab = params.get("tab") === "table" ? "table" : "score";
+  const tab =
+    (params.get("tab") === "table" && "table") ||
+    (isManager && params.get("tab") === "schedule" && "schedule") ||
+    "score";
   const thisMonth = today.slice(0, 7);
   const month = params.get("month") || thisMonth;
 
@@ -118,6 +141,8 @@ const DailyScorePage = () => {
         view={view}
         maNv={maNv}
         idChecklist={idChecklist}
+        reviewOf={params.get("xl")}
+        visit={visit}
         onShowAll={() => goSheet({ cl: null }, { replace: true })}
         onView={(next) =>
           goSheet({ view: next === "workers" && next }, { replace: true })
@@ -185,6 +210,10 @@ const DailyScorePage = () => {
               />
             ),
           },
+          // Mở ngày chấm cho checklist theo đợt: chỉ kiểm soát viên, admin
+          ...(isManager
+            ? [{ key: "schedule", label: "Lịch chấm", children: <DaySchedule /> }]
+            : []),
           {
             key: "table",
             label: "Bảng điểm",

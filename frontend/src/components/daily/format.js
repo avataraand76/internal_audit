@@ -2,6 +2,14 @@
 // 7.5 -> "7,5"
 export const formatPoints = (value) => String(value).replace(".", ",");
 
+// Lỗi ghi từ bộ phận khác, vd "CHUYỀN 01+02 ghi (TRẦN THỊ KIM DUYÊN)". Ghi tại bộ phận gốc thì ""
+export const recordedBy = (violation) =>
+  violation?.from_ten_bo_phan
+    ? `${violation.from_ten_bo_phan} ghi${
+        violation.created_by_name ? ` (${violation.created_by_name})` : ""
+      }`
+    : "";
+
 // Mục con của tiêu chí: 0 -> "a", 1 -> "b"
 export const itemLetter = (index) => String.fromCharCode(97 + index);
 

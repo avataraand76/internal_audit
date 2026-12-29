@@ -20,7 +20,6 @@ import {
   normalize,
 } from "./format";
 import PersonName from "./PersonName";
-import { appliesTo } from "./roles";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "Tất cả trạng thái" },
@@ -30,21 +29,22 @@ const STATUS_OPTIONS = [
   // { value: "notFixed", label: "Chưa khắc phục" },
 ];
 
-const matchesStatus = (status, violation) => {
-  if (status === "passed") return !violation;
-  if (status === "failed") return Boolean(violation);
+const matchesStatus = (status, violation, auditFailed) => {
+  if (status === "passed") return !violation && !auditFailed;
+  if (status === "failed") return Boolean(violation) || auditFailed;
   if (status === "notFixed")
     return Boolean(violation) && !violation.remediated_at;
   return true;
 };
 
-const CriterionCard = ({ criterion, violation, onClick }) => (
+// auditFailed: bị trừ vì KSNB chấm Không, không có lỗi riêng để mở
+const CriterionCard = ({ criterion, violation, auditFailed, onClick }) => (
   <button
     type="button"
     disabled={!violation}
     onClick={onClick}
     className={`tw-flex tw-flex-col tw-w-full tw-h-full tw-text-left tw-text-gray-900 tw-rounded-lg tw-p-3 tw-border-solid ${
-      violation
+      violation || auditFailed
         ? "tw-border-2 tw-border-[#FF0000] tw-bg-[#FFEBEE]"
         : "tw-border tw-border-gray-200 tw-bg-white"
     } ${violation ? "tw-cursor-pointer hover:tw-shadow-md" : "tw-cursor-default"}`}
@@ -63,6 +63,11 @@ const CriterionCard = ({ criterion, violation, onClick }) => (
         // </Tag>
         <Tag color="red" className="!tw-m-0">
           Không đạt
+        </Tag>
+      )}
+      {auditFailed && (
+        <Tag color="red" className="!tw-m-0">
+          KSNB chấm Không
         </Tag>
       )}
     </div>
@@ -96,9 +101,10 @@ const WorkerScore = ({
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("all");
   const [criterionId, setCriterionId] = useState(null);
-  const { workers, can_edit: canEdit, max_score: maxScore } = sheet;
+  const { workers, max_score: maxScore } = sheet;
 
   const worker = workers.find((w) => w.ma_nv === maNv);
+  const canEdit = sheet.can_edit && Boolean(worker?.can_score);
   const isPresent = worker?.status === "present";
 
   const header = (
@@ -152,14 +158,13 @@ const WorkerScore = ({
       .filter((v) => v.ma_nv === maNv)
       .map((v) => [v.id_daily_criteria, v])
   );
-  const criteria = sheet.criteria.filter(
-    (c) => appliesTo(c.roles, worker.role) || violationOf.has(c.id)
-  );
+  const { criteria } = sheet;
   const groups = toGroups(criteria);
+  const auditFailed = new Set(worker.audit_failed);
   const deductedIds = new Set(worker.deductions.map((d) => d.id_group));
   const shown = filterGroups(
     groups,
-    (c) => matchesKeyword(c, keyword) && matchesStatus(status, violationOf.get(c.id))
+    (c) => matchesKeyword(c, keyword) && matchesStatus(status, violationOf.get(c.id), auditFailed.has(c.id))
   );
 
   const criterion = criteria.find((c) => c.id === criterionId);
@@ -187,7 +192,7 @@ const WorkerScore = ({
             </div>
             {isPresent && (
               <div className="tw-text-sm tw-text-gray-500">
-                Số tiêu chí không đạt: {violationOf.size} / {criteria.length}
+                Số tiêu chí không đạt: {violationOf.size + auditFailed.size} / {criteria.length}
               </div>
             )}
           </div>
@@ -243,6 +248,13 @@ const WorkerScore = ({
           type="info"
           showIcon
           message={`${worker.leave_label || "Nghỉ"}: người này không chấm điểm ngày này.`}
+        />
+      )}
+      {worker.declared_leave && (
+        <Alert
+          type="warning"
+          showIcon
+          message={`Đã khai báo nghỉ (${worker.declared_leave}) nhưng còn lỗi. Bỏ hết lỗi của người này thì phiếu mới xác nhận được.`}
         />
       )}
       {isPresent && !criteria.length && (
@@ -318,6 +330,7 @@ const WorkerScore = ({
                 <CriterionCard
                   criterion={c}
                   violation={violationOf.get(c.id)}
+                  auditFailed={auditFailed.has(c.id)}
                   onClick={() => setCriterionId(c.id)}
                 />
               )}
@@ -330,7 +343,6 @@ const WorkerScore = ({
 
       <ViolationModal
         target={target}
-        canEdit={canEdit && Boolean(criterion?.can_score)}
         canRemediate={sheet.can_remediate}
         onClose={() => setCriterionId(null)}
         onChanged={onChanged}

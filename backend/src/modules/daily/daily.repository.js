@@ -141,11 +141,13 @@ const createDailyRepository = (pool) => {
     WHERE k.id_sheet = ${sheet}.id_sheet
       AND k.created_at >= DATE_ADD(${sheet}.score_date, INTERVAL 1 DAY)) AS unlocked_later`;
 
+  // Huỷ ngày chấm có thể làm phiếu hết tiêu chí: coi như chưa mở phiếu, ensureSheet sẽ dùng lại
   const SHEET_SELECT = `
     SELECT id_sheet, ${day("score_date")} AS score_date, id_bo_phan, id_phong_ban,
            ten_bo_phan, ten_phong_ban, criteria, bonus_bands, confirmed_at, confirmed_by,
+           self_confirmed_at, self_confirmed_by, audit_confirmed_at, audit_confirmed_by,
            ${unlockedLater("tb_daily_sheet")}
-    FROM tb_daily_sheet WHERE deleted_at IS NULL`;
+    FROM tb_daily_sheet WHERE deleted_at IS NULL AND JSON_LENGTH(criteria) > 0`;
 
   const findSheet = async (conn, date, idBoPhan) =>
     (
@@ -155,21 +157,52 @@ const createDailyRepository = (pool) => {
   const findDaySheets = async (date) =>
     (await db.query(`${SHEET_SELECT} AND score_date = ?`, [date]))[0];
 
-  // NLĐ của mọi phiếu trong ngày kèm số lỗi: [{ id_sheet, ma_nv, ten_nv, role, status, violations }]
+  // Như findDaySheets, của một số phòng ban, và khoá lại để sửa tiêu chí của phiếu
+  const lockDaySheets = async (conn, date, phongBanIds) =>
+    (
+      await conn.query(`${SHEET_SELECT} AND score_date = ? AND id_phong_ban IN (?) FOR UPDATE`, [
+        date, phongBanIds,
+      ])
+    )[0];
+
+  const updateSheetCriteria = (conn, idSheet, criteria, actor) =>
+    conn.query("UPDATE tb_daily_sheet SET criteria = ?, updated_by = ? WHERE id_sheet = ?", [
+      JSON.stringify(criteria), actor, idSheet,
+    ]);
+
+  // NLĐ của mọi phiếu trong ngày kèm số lỗi:
+  // [{ id_sheet, ma_nv, ten_nv, role, home_bo_phan, status, violations }]
   const findDayWorkers = async (date) =>
     (
       await db.query(
-        `SELECT w.id_sheet, w.ma_nv, w.ten_nv, w.role, w.status,
+        `SELECT w.id_sheet, w.ma_nv, w.ten_nv, w.role, w.home_bo_phan, w.status,
                 COUNT(v.id_violation) AS violations
          FROM tb_daily_sheet s
          JOIN tb_daily_sheet_worker w ON w.id_sheet = s.id_sheet
          LEFT JOIN tb_daily_violation v
            ON v.id_sheet = w.id_sheet AND v.ma_nv = w.ma_nv AND v.deleted_at IS NULL
          WHERE s.deleted_at IS NULL AND s.score_date = ?
-         GROUP BY w.id_sheet, w.ma_nv, w.ten_nv, w.role, w.status`,
+         GROUP BY w.id_sheet, w.ma_nv, w.ten_nv, w.role, w.home_bo_phan, w.status`,
         [date]
       )
     )[0].map((row) => ({ ...row, violations: Number(row.violations) }));
+
+  // Ai đã được tính điểm ở phiếu nào trong ngày: phiếu đã xác nhận, hoặc đã có lỗi trong phiếu.
+  // Người chuyển bộ phận giữa ngày thì giữ ở phiếu đó, không vào thêm phiếu khác.
+  // → [{ ma_nv, id_bo_phan, ten_bo_phan, confirmed }]
+  const findHeldWorkers = async (date, conn = db) =>
+    (
+      await conn.query(
+        `SELECT w.ma_nv, s.id_bo_phan, s.ten_bo_phan, s.confirmed_at IS NOT NULL AS confirmed
+         FROM tb_daily_sheet s
+         JOIN tb_daily_sheet_worker w ON w.id_sheet = s.id_sheet AND w.status = 'present'
+         WHERE s.deleted_at IS NULL AND s.score_date = ?
+           AND (s.confirmed_at IS NOT NULL OR EXISTS (
+             SELECT 1 FROM tb_daily_violation v
+             WHERE v.id_sheet = w.id_sheet AND v.ma_nv = w.ma_nv AND v.deleted_at IS NULL))`,
+        [date]
+      )
+    )[0];
 
   // ---- bảng điểm theo tháng ----
   // Phiếu đã xác nhận trong khoảng ngày, cũ trước. Lọc thêm (nếu có): idBoPhan = của một bộ phận,
@@ -202,19 +235,106 @@ const createDailyRepository = (pool) => {
       sheetIds
     );
 
-  const findFailures = (sheetIds) =>
-    findBySheets(
-      `SELECT id_sheet, ma_nv, id_daily_criteria, failed_items FROM tb_daily_violation
-       WHERE deleted_at IS NULL AND id_sheet IN (?)`,
-      sheetIds
+  // Lỗi đã ghi, và tiêu chí kiểm soát viên chấm Không tính cho tổ trưởng có mặt (daily.answers.js)
+  const findFailures = async (sheetIds) =>
+    (
+      await Promise.all([
+        findBySheets(
+          `SELECT id_sheet, ma_nv, id_daily_criteria, failed_items FROM tb_daily_violation
+           WHERE deleted_at IS NULL AND id_sheet IN (?)`,
+          sheetIds
+        ),
+        findBySheets(
+          `SELECT a.id_sheet, w.ma_nv, a.id_daily_criteria, NULL AS failed_items
+           FROM tb_daily_answer a
+           JOIN tb_daily_sheet_worker w
+             ON w.id_sheet = a.id_sheet AND w.role = 'to_truong' AND w.status = 'present'
+           WHERE a.deleted_at IS NULL AND a.side = 'audit' AND a.is_yes = 0 AND a.id_sheet IN (?)
+             AND NOT EXISTS (
+               SELECT 1 FROM tb_daily_violation v
+               WHERE v.id_sheet = a.id_sheet AND v.ma_nv = w.ma_nv
+                 AND v.id_daily_criteria = a.id_daily_criteria AND v.deleted_at IS NULL)`,
+          sheetIds
+        ),
+      ])
+    ).flat();
+
+  // ---- trả lời Có / Không ----
+  // → [{ id_daily_criteria, side, is_yes }]
+  const findAnswers = async (conn, idSheet) =>
+    (
+      await conn.query(
+        `SELECT id_daily_criteria, side, is_yes FROM tb_daily_answer
+         WHERE id_sheet = ? AND deleted_at IS NULL`,
+        [idSheet]
+      )
+    )[0];
+
+  // answers: [{ idCriteria, isYes }]
+  const saveAnswers = (conn, idSheet, side, answers, actor) =>
+    conn.query(
+      `INSERT INTO tb_daily_answer
+         (id_sheet, id_daily_criteria, side, is_yes, created_by, updated_by) VALUES ?
+       ON DUPLICATE KEY UPDATE is_yes = VALUES(is_yes), updated_by = VALUES(updated_by),
+         deleted_at = NULL, deleted_by = NULL`,
+      [
+        answers.map(({ idCriteria, isYes }) => [
+          idSheet, idCriteria, side, isYes ? 1 : 0, actor, actor,
+        ]),
+      ]
+    );
+
+  const removeAnswers = (conn, idSheet, criteriaIds, actor) =>
+    conn.query(
+      `UPDATE tb_daily_answer SET deleted_at = NOW(), deleted_by = ?
+       WHERE id_sheet = ? AND id_daily_criteria IN (?) AND deleted_at IS NULL`,
+      [actor, idSheet, criteriaIds]
     );
 
   // ---- NLĐ phản hồi điểm ----
-  // Phản hồi cho lần xác nhận hiện tại của phiếu, cũ trước: [{ id_sheet, ma_nv, agreed, reason, at }]
+  // Phản hồi mới nhất của một người ở một phiếu
+  const LATEST_RESPONSE = (idSheet, maNv) => `(
+    SELECT MAX(x.id_response) FROM tb_daily_score_response x
+    WHERE x.id_sheet = ${idSheet} AND x.ma_nv = ${maNv} AND x.deleted_at IS NULL)`;
+
+  // Các lượt không đồng ý chưa xem xét xong, hoặc xong mà chưa báo được sang Tiện ích (daily.review.js)
+  const findReviews = async (conn, idSheet) =>
+    (
+      await conn.query(
+        `SELECT r.id_response, r.ma_nv, r.reason, r.self_reviewed_at, r.audit_reviewed_at,
+                r.reviewed_at, r.send_error, DATE_FORMAT(r.created_at, '%Y-%m-%d %H:%i:%s') AS at
+         FROM tb_daily_score_response r
+         WHERE r.id_sheet = ? AND r.agreed = 0 AND r.sent_at IS NULL
+           AND r.id_response = ${LATEST_RESPONSE("r.id_sheet", "r.ma_nv")}
+         ORDER BY r.id_response`,
+        [idSheet]
+      )
+    )[0];
+
+  const closeReview = (conn, idResponse, side, isDone, actor) =>
+    conn.query(
+      `UPDATE tb_daily_score_response
+       SET ${side}_reviewed_at = NOW(), ${side}_reviewed_by = ?, updated_by = ?
+           ${isDone ? ", reviewed_at = NOW()" : ""}
+       WHERE id_response = ?`,
+      [actor, actor, idResponse]
+    );
+
+  // error: null = Tiện ích đã nhận
+  const markReviewSent = (idResponse, error) =>
+    db.query(
+      `UPDATE tb_daily_score_response SET sent_at = ${error === null ? "NOW()" : "NULL"}, send_error = ?
+       WHERE id_response = ?`,
+      [error, idResponse]
+    );
+
+  // Phản hồi cho lần xác nhận hiện tại của phiếu, cũ trước:
+  // [{ id_sheet, ma_nv, agreed, reason, at, reviewed_at }]
   const findResponses = (sheetIds) =>
     findBySheets(
       `SELECT r.id_sheet, r.ma_nv, r.agreed, r.reason,
-              DATE_FORMAT(r.created_at, '%Y-%m-%d %H:%i:%s') AS at
+              DATE_FORMAT(r.created_at, '%Y-%m-%d %H:%i:%s') AS at,
+              DATE_FORMAT(r.reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at
        FROM tb_daily_score_response r
        JOIN tb_daily_sheet s ON s.id_sheet = r.id_sheet AND s.confirmed_at = r.confirmed_at
        WHERE r.deleted_at IS NULL AND r.id_sheet IN (?)
@@ -237,44 +357,66 @@ const createDailyRepository = (pool) => {
       )
     )[0].affectedRows > 0;
 
-  // Hai người mở cùng lúc: người sau dùng lại phiếu của người trước
+  // Hai người mở cùng lúc: người sau dùng lại phiếu của người trước. Phiếu đã hết tiêu chí thì chốt
+  // lại từ đầu (criteria phải gán sau cùng vì các cột trước còn xét giá trị cũ của nó).
   const ensureSheet = async (conn, sheet, actor) => {
     const [result] = await conn.query(
       `INSERT INTO tb_daily_sheet
          (score_date, id_bo_phan, id_phong_ban, ten_bo_phan, ten_phong_ban, criteria,
           bonus_bands, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE id_sheet = LAST_INSERT_ID(id_sheet)`,
+       ON DUPLICATE KEY UPDATE id_sheet = LAST_INSERT_ID(id_sheet),
+         bonus_bands = IF(JSON_LENGTH(criteria) = 0, VALUES(bonus_bands), bonus_bands),
+         criteria = IF(JSON_LENGTH(criteria) = 0, VALUES(criteria), criteria)`,
       [
         sheet.score_date, sheet.id_bo_phan, sheet.id_phong_ban, sheet.ten_bo_phan,
         sheet.ten_phong_ban, JSON.stringify(sheet.criteria),
         JSON.stringify(sheet.bonus_bands), actor, actor,
       ]
     );
+    // Bảng phiếu bị xoá trắng bằng tay thì mã phiếu chạy lại từ đầu: bỏ câu trả lời còn sót của phiếu
+    // cũ trùng mã (có trước khi phiếu này được tạo)
+    await conn.query(
+      `UPDATE tb_daily_answer a JOIN tb_daily_sheet s ON s.id_sheet = a.id_sheet
+       SET a.deleted_at = NOW(), a.deleted_by = ?
+       WHERE a.id_sheet = ? AND a.deleted_at IS NULL AND a.updated_at < s.created_at`,
+      [actor, result.insertId]
+    );
     return result.insertId;
   };
 
-  const confirmSheet = (conn, idSheet, actor) =>
+  // Khoá phần của một bên (self | audit). isLast: bên kia đã khoá nên chốt điểm luôn
+  const confirmSheet = (conn, idSheet, side, isLast, actor) =>
     conn.query(
-      `UPDATE tb_daily_sheet SET confirmed_at = NOW(), confirmed_by = ?, updated_by = ?
+      `UPDATE tb_daily_sheet
+       SET ${side}_confirmed_at = NOW(), ${side}_confirmed_by = ?, updated_by = ?
+           ${isLast ? ", confirmed_at = NOW(), confirmed_by = ?" : ""}
        WHERE id_sheet = ?`,
-      [actor, actor, idSheet]
+      [actor, actor, ...(isLast ? [actor] : []), idSheet]
     );
 
-  // Bỏ xác nhận, ghi lại ai mở khoá và lần xác nhận bị huỷ. → false nếu phiếu không còn khoá
-  const unlockSheet = (idSheet, actor) =>
+  // Bỏ khoá của một bên, hoặc cả hai (side = null): điểm không còn được chốt. Ghi lại ai mở khoá và lần
+  // khoá bị huỷ. → false nếu phần đó không còn khoá
+  const unlockSheet = (idSheet, side, actor) =>
     inTransaction(async (conn) => {
       await lockSheet(conn, idSheet);
+      const lockedAt = side
+        ? `COALESCE(${side}_confirmed_at, confirmed_at)`
+        : "COALESCE(confirmed_at, self_confirmed_at, audit_confirmed_at)";
       const [log] = await conn.query(
         `INSERT INTO tb_daily_sheet_unlock
-           (id_sheet, confirmed_at, confirmed_by, created_by, updated_by)
-         SELECT id_sheet, confirmed_at, confirmed_by, ?, ? FROM tb_daily_sheet
-         WHERE id_sheet = ? AND confirmed_at IS NOT NULL`,
-        [actor, actor, idSheet]
+           (id_sheet, side, confirmed_at, confirmed_by, created_by, updated_by)
+         SELECT id_sheet, ?, ${lockedAt}, ${lockedAt.replaceAll("_at", "_by")}, ?, ?
+         FROM tb_daily_sheet WHERE id_sheet = ? AND ${lockedAt} IS NOT NULL`,
+        [side, actor, actor, idSheet]
       );
       if (!log.affectedRows) return false;
       await conn.query(
-        `UPDATE tb_daily_sheet SET confirmed_at = NULL, confirmed_by = NULL, updated_by = ?
+        `UPDATE tb_daily_sheet
+         SET confirmed_at = NULL, confirmed_by = NULL, updated_by = ?
+             ${(side ? [side] : ["self", "audit"])
+               .map((s) => `, ${s}_confirmed_at = NULL, ${s}_confirmed_by = NULL`)
+               .join("")}
          WHERE id_sheet = ?`,
         [actor, idSheet]
       );
@@ -309,8 +451,11 @@ const createDailyRepository = (pool) => {
   const findSheetWorkers = async (conn, idSheet) =>
     (
       await conn.query(
-        `SELECT ma_nv, ten_nv, role, status, leave_label
-         FROM tb_daily_sheet_worker WHERE id_sheet = ? ORDER BY ma_nv`,
+        `SELECT w.ma_nv, w.ten_nv, w.role, w.status, w.leave_label, w.home_bo_phan,
+                TRIM(hb.ten_bo_phan) AS home_ten_bo_phan
+         FROM tb_daily_sheet_worker w
+         LEFT JOIN ${HR}.sync_bo_phan hb ON hb.id = w.home_bo_phan
+         WHERE w.id_sheet = ? ORDER BY w.ma_nv`,
         [idSheet]
       )
     )[0];
@@ -320,11 +465,12 @@ const createDailyRepository = (pool) => {
     if (!workers.length) return;
     await conn.query(
       `INSERT INTO tb_daily_sheet_worker
-         (id_sheet, ma_nv, ten_nv, role, status, leave_label, created_by, updated_by)
+         (id_sheet, ma_nv, ten_nv, role, home_bo_phan, status, leave_label, created_by, updated_by)
        VALUES ?`,
       [
         workers.map((w) => [
-          idSheet, w.ma_nv, w.ten_nv, w.role ?? null, w.status, w.leave_label, actor, actor,
+          idSheet, w.ma_nv, w.ten_nv, w.role ?? null, w.home_bo_phan ?? null, w.status,
+          w.leave_label, actor, actor,
         ]),
       ]
     );
@@ -334,15 +480,36 @@ const createDailyRepository = (pool) => {
   const VIOLATION_SELECT = `
     SELECT v.id_violation, v.id_sheet, v.ma_nv, v.id_daily_criteria, v.failed_items, v.note, v.remediated_at,
            v.remediated_by, v.created_at, ${day("s.score_date")} AS score_date, s.id_bo_phan,
-           s.id_phong_ban, s.ten_bo_phan, s.ten_phong_ban, s.criteria, s.confirmed_at, w.ten_nv,
+           s.id_phong_ban, s.ten_bo_phan, s.ten_phong_ban, s.criteria, s.confirmed_at,
+           s.self_confirmed_at, s.audit_confirmed_at, w.ten_nv, w.role,
+           w.home_bo_phan, TRIM(hb.ten_bo_phan) AS home_ten_bo_phan,
+           rv.id_response AS id_review, rv.self_reviewed_at, rv.audit_reviewed_at, rv.reviewed_at,
+           v.from_bo_phan, v.side, fb.id_phong_ban AS from_phong_ban, TRIM(fb.ten_bo_phan) AS from_ten_bo_phan,
+           COALESCE(cn.ten_nv, cu.ten_nv) AS created_by_name,
            ${unlockedLater("s")}
     FROM tb_daily_violation v
     JOIN tb_daily_sheet s ON s.id_sheet = v.id_sheet AND s.deleted_at IS NULL
     LEFT JOIN tb_daily_sheet_worker w ON w.id_sheet = v.id_sheet AND w.ma_nv = v.ma_nv
+    LEFT JOIN ${HR}.sync_bo_phan fb ON fb.id = v.from_bo_phan
+    LEFT JOIN ${HR}.sync_bo_phan hb ON hb.id = w.home_bo_phan
+    LEFT JOIN tb_daily_score_response rv
+      ON rv.agreed = 0 AND rv.id_response = ${LATEST_RESPONSE("v.id_sheet", "v.ma_nv")}
+    LEFT JOIN ${HR}.sync_nhan_vien cn ON cn.ma_nv = v.created_by
+    LEFT JOIN tb_user cu ON cu.user_type = 'CT' AND CONCAT('CT-', cu.ma_nv) = v.created_by
     WHERE v.deleted_at IS NULL`;
 
   const findSheetViolations = async (conn, idSheet) =>
     (await conn.query(`${VIOLATION_SELECT} AND v.id_sheet = ?`, [idSheet]))[0];
+
+  // Lỗi ghi từ một bộ phận cho người của bộ phận khác, nằm trong phiếu của các bộ phận đó
+  const findOutsideViolations = async (idBoPhan, date) =>
+    (
+      await db.query(
+        `${VIOLATION_SELECT} AND v.from_bo_phan = ? AND s.id_bo_phan <> ? AND s.score_date = ?
+         ORDER BY v.id_violation`,
+        [idBoPhan, idBoPhan, date]
+      )
+    )[0];
 
   const findViolation = async (id) =>
     (await db.query(`${VIOLATION_SELECT} AND v.id_violation = ?`, [id]))[0][0] || null;
@@ -357,34 +524,46 @@ const createDailyRepository = (pool) => {
     )[0];
 
   // Lỗi đã bỏ rồi chấm lại: dùng lại dòng cũ, bắt đầu như lỗi mới
-  const saveViolation = async (conn, { idSheet, maNv, idCriteria, failedItems, note }, actor) => {
+  // fromBoPhan: bộ phận nơi ghi lỗi nếu khác bộ phận của phiếu; side: bên ghi lỗi (daily.answers.js).
+  // Sửa lỗi đang có thì giữ nguyên cả hai
+  const saveViolation = async (
+    conn,
+    { idSheet, maNv, idCriteria, failedItems, note, fromBoPhan = null, side = null },
+    actor
+  ) => {
     const [result] = await conn.query(
       `INSERT INTO tb_daily_violation
-         (id_sheet, ma_nv, id_daily_criteria, failed_items, note, created_by, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+         (id_sheet, ma_nv, id_daily_criteria, failed_items, note, from_bo_phan, side,
+          created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          id_violation = LAST_INSERT_ID(id_violation), failed_items = VALUES(failed_items),
          note = VALUES(note),
+         from_bo_phan = IF(deleted_at IS NULL, from_bo_phan, VALUES(from_bo_phan)),
+         side = IF(deleted_at IS NULL, side, VALUES(side)),
+         created_at = IF(deleted_at IS NULL, created_at, NOW()),
+         created_by = IF(deleted_at IS NULL, created_by, VALUES(created_by)),
          remediated_at = IF(deleted_at IS NULL, remediated_at, NULL),
          remediated_by = IF(deleted_at IS NULL, remediated_by, NULL),
          updated_by = VALUES(updated_by), deleted_at = NULL, deleted_by = NULL`,
       [
-        idSheet, maNv, idCriteria, failedItems && JSON.stringify(failedItems), note, actor, actor,
+        idSheet, maNv, idCriteria, failedItems && JSON.stringify(failedItems), note, fromBoPhan,
+        side, actor, actor,
       ]
     );
     return result.insertId;
   };
 
-  // → false nếu phiếu vừa được xác nhận (đã khoá)
-  const deleteViolation = async (id, actor) =>
+  // isLocked(phiếu): người bỏ lỗi còn sửa được phiếu không. → false nếu phiếu vừa bị khoá
+  const deleteViolation = async (id, isLocked, actor) =>
     inTransaction(async (conn) => {
       const [[sheet]] = await conn.query(
-        `SELECT s.confirmed_at FROM tb_daily_sheet s
+        `SELECT s.confirmed_at, s.self_confirmed_at, s.audit_confirmed_at FROM tb_daily_sheet s
          JOIN tb_daily_violation v ON v.id_sheet = s.id_sheet
          WHERE v.id_violation = ? FOR UPDATE`,
         [id]
       );
-      if (sheet.confirmed_at) return false;
+      if (isLocked(sheet)) return false;
       await conn.query(
         "UPDATE tb_daily_image SET deleted_at = NOW(), deleted_by = ? WHERE id_violation = ? AND deleted_at IS NULL",
         [actor, id]
@@ -453,12 +632,21 @@ const createDailyRepository = (pool) => {
     bonusBands,
     findSheet,
     findDaySheets,
+    lockDaySheets,
+    updateSheetCriteria,
     findDayWorkers,
+    findHeldWorkers,
     findConfirmedSheets,
     countPresent,
     findWorkersOfSheets,
     findFailures,
+    findAnswers,
+    saveAnswers,
+    removeAnswers,
     findResponses,
+    findReviews,
+    closeReview,
+    markReviewSent,
     insertResponse,
     ensureSheet,
     confirmSheet,
@@ -469,6 +657,7 @@ const createDailyRepository = (pool) => {
     findSheetWorkers,
     replaceSheetWorkers,
     findSheetViolations,
+    findOutsideViolations,
     findViolation,
     findPendingViolations,
     saveViolation,

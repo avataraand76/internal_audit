@@ -14,6 +14,7 @@ import ChecklistEditor from "./ChecklistEditor";
 import ChecklistHistory from "./ChecklistHistory";
 import { EMPTY_CHECKLIST, countCriteria } from "./checklistDraft";
 import { normalize } from "./format";
+import { SCHEDULE_OPTIONS, SESSION } from "./schedule";
 
 const NEW = "new";
 const STATUS_OPTIONS = [
@@ -21,6 +22,7 @@ const STATUS_OPTIONS = [
   { value: "inactive", label: "Đã ngưng" },
   { value: "all", label: "Tất cả" },
 ];
+const SCHEDULE_FILTERS = [{ value: "all", label: "Mọi lịch chấm" }, ...SCHEDULE_OPTIONS];
 
 const scopeText = (checklist, index) =>
   describeScope(checklist, index)
@@ -29,6 +31,7 @@ const scopeText = (checklist, index) =>
 
 const ChecklistItem = ({ checklist, index, selected, onClick }) => {
   const count = countCriteria(checklist);
+  const hidden = checklist.groups.filter((group) => !group.is_active).length;
   return (
     <button
       type="button"
@@ -47,6 +50,10 @@ const ChecklistItem = ({ checklist, index, selected, onClick }) => {
       <div className="tw-flex tw-flex-wrap tw-gap-1 tw-mt-1">
         <Tag bordered={false} className="!tw-m-0">
           {checklist.groups.length} nhóm, {count} tiêu chí
+          {hidden > 0 && `, ${hidden} nhóm ẩn`}
+        </Tag>
+        <Tag color={checklist.schedule === SESSION ? "blue" : "green"} className="!tw-m-0">
+          {SCHEDULE_OPTIONS.find((item) => item.value === checklist.schedule)?.label}
         </Tag>
         {!checklist.is_active && <Tag className="!tw-m-0">Đã ngưng</Tag>}
         {checklist.is_active && !count && (
@@ -74,6 +81,7 @@ const DailyChecklists = () => {
   const [bonusOpen, setBonusOpen] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("active");
+  const [schedule, setSchedule] = useState("all");
   const [unit, setUnit] = useState(null);
 
   const units = useMemo(() => {
@@ -111,6 +119,7 @@ const DailyChecklists = () => {
   const shown = checklists.filter(
     (c) =>
       (status === "all" || c.is_active === (status === "active")) &&
+      (schedule === "all" || c.schedule === schedule) &&
       (!unit || c.phong_ban_ids.includes(unit)) &&
       normalize(
         [
@@ -166,16 +175,27 @@ const DailyChecklists = () => {
     });
   };
 
-  // Điểm trừ lưu riêng: chỉ thay mức của nhóm đó, giữ nguyên bản đang sửa dở
-  const setPoints = (idGroup, points) =>
+  // Điểm trừ và ẩn / hiện lưu riêng: chỉ thay phần đó của nhóm, giữ nguyên bản đang sửa dở
+  const patchGroup = (idGroup, patch) =>
     setChecklists((prev) =>
       prev.map((checklist) => ({
         ...checklist,
         groups: checklist.groups.map((group) =>
-          group.id_group === idGroup ? { ...group, points } : group
+          group.id_group === idGroup ? { ...group, ...patch } : group
         ),
       }))
     );
+  const toggleGroup = async (idGroup, isActive) => {
+    try {
+      const response = await axios.patch(`${API_URL}/daily/groups/${idGroup}/active`, {
+        is_active: isActive,
+      });
+      patchGroup(idGroup, { is_active: isActive });
+      message.success(response.data.message);
+    } catch (err) {
+      message.error(apiErrorMessage(err));
+    }
+  };
 
   return (
     <>
@@ -216,21 +236,27 @@ const DailyChecklists = () => {
                 options={STATUS_OPTIONS}
               />
               <Select
-                aria-label="Phòng ban áp dụng"
+                aria-label="Lịch chấm"
                 className="tw-flex-1 tw-min-w-0"
-                allowClear
-                showSearch
-                optionFilterProp="label"
-                placeholder="Phòng ban"
-                popupMatchSelectWidth={false}
-                value={unit}
-                onChange={(value) => setUnit(value ?? null)}
-                options={units.companies.map((company) => ({
-                  label: company.name,
-                  options: company.phongBan.map((pb) => ({ value: pb.id, label: pb.name })),
-                }))}
+                value={schedule}
+                onChange={setSchedule}
+                options={SCHEDULE_FILTERS}
               />
             </div>
+            <Select
+              aria-label="Phòng ban áp dụng"
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder="Phòng ban"
+              popupMatchSelectWidth={false}
+              value={unit}
+              onChange={(value) => setUnit(value ?? null)}
+              options={units.companies.map((company) => ({
+                label: company.name,
+                options: company.phongBan.map((pb) => ({ value: pb.id, label: pb.name })),
+              }))}
+            />
           </div>
           {shown.length ? (
             <div className="tw-flex tw-flex-col tw-gap-2 lg:tw-max-h-[65vh] tw-overflow-y-auto">
@@ -269,7 +295,8 @@ const DailyChecklists = () => {
               }}
               onToggle={toggle}
               onHistory={setHistoryOf}
-              onPointsSaved={setPoints}
+              onPointsSaved={(idGroup, points) => patchGroup(idGroup, { points })}
+              onToggleGroup={toggleGroup}
             />
           ) : (
             <Card>

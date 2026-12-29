@@ -83,7 +83,8 @@ const MainLayout = () => {
           }
         />
         <main className="tw-flex-1 tw-bg-gray-100 tw-p-3 md:tw-p-6">
-          <Outlet />
+          {/* Trang bên trong lấy vai trò bằng useOutletContext() */}
+          <Outlet context={roles} />
         </main>
       </div>
       {/* Trang báo cáo đã có nút điều hướng riêng ở góc này */}

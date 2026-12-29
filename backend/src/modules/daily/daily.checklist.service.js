@@ -2,14 +2,19 @@
 // Cấu hình checklist chấm điểm cá nhân (admin / kiểm soát viên) và tiêu chí áp dụng theo ngày.
 // - Lưu cả checklist một lần (thông tin, phạm vi, nhóm, tiêu chí); có thay đổi thì thêm MỘT phiên
 //   bản, chỉ áp dụng cho phiếu mở sau đó. Phiếu đã mở giữ bản chốt của mình.
+// - Checklist chấm hằng ngày, hoặc theo đợt: chỉ chấm ở phòng ban và ngày đã mở (daily.schedule.js).
 // - Điểm trừ thuộc về nhóm và có ngày áp dụng riêng, không nằm trong phiên bản.
 const ApiError = require("../../utils/ApiError");
 const { normalizeScope } = require("../criteria/criteria.scope");
 const { attachStale } = require("../criteria/criteria.service");
 const { MAX_ITEMS, itemLetter, parseJson } = require("./daily.score");
-const { normalizeRoles } = require("./daily.roles");
 const { today, text, isPoints, POINTS_RULE, parseEffectiveFrom } = require("./daily.common");
 const {
+  DAILY,
+  SESSION,
+  SCHEDULE_LABELS,
+  isUsed,
+  boPhanOf,
   toSnapshot,
   hashOf,
   appliedBoPhan,
@@ -87,6 +92,11 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
     if (!scope.phong_ban_ids.length) {
       throw ApiError.badRequest("Vui lòng chọn ít nhất một phòng ban áp dụng.");
     }
+    // Bỏ trống = hằng ngày
+    const schedule = input.schedule ?? DAILY;
+    if (!Object.hasOwn(SCHEDULE_LABELS, schedule)) {
+      throw ApiError.badRequest("Lịch chấm không hợp lệ.");
+    }
     const groupId = createIdChecker(current.map((group) => group.id_group));
     const criterionId = createIdChecker(
       current.flatMap((group) => group.criteria.map((c) => c.id_daily_criteria))
@@ -102,7 +112,6 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
       return {
         id_group: id,
         name_group: nameGroup,
-        roles: normalizeRoles(group.roles),
         ...(id === null ? { deduct_points: group.deduct_points } : {}),
         criteria: listOf(group.criteria).map((c, k) => {
           const number = `${i + 1}.${k + 1}`;
@@ -123,7 +132,13 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
         }),
       };
     });
-    return { name_checklist: name, description: text(input.description), ...scope, groups };
+    return {
+      name_checklist: name,
+      description: text(input.description),
+      ...scope,
+      schedule,
+      groups,
+    };
   };
 
   // ---- tạo, sửa ----
@@ -169,6 +184,14 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
     if (typeof isActive !== "boolean") throw ApiError.badRequest("Trạng thái không hợp lệ.");
     await getOrThrow(db, id);
     await repository.setActive(id, isActive, actor);
+  };
+
+  // Ẩn / hiện một nhóm: như trên, nội dung nhóm giữ nguyên
+  const setGroupActive = async (idGroup, isActive, actor) => {
+    if (typeof isActive !== "boolean") throw ApiError.badRequest("Trạng thái không hợp lệ.");
+    if (!(await repository.setGroupActive(idGroup, isActive, actor))) {
+      throw ApiError.notFound("Không tìm thấy nhóm tiêu chí.");
+    }
   };
 
   // Lịch sử phiên bản, mới nhất trước, kèm nội dung đánh dấu thêm / bỏ so với bản liền
@@ -218,9 +241,9 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
   };
 
   // ---- dùng khi chấm điểm ----
-  // Checklist như trong ngày `date`: ngày cũ thì lấy nội dung, phạm vi của phiên bản lúc đó.
-  // Bật / tắt không lưu theo ngày nên lấy theo hiện tại.
-  const checklistsOn = async (date) => {
+  // Checklist như trong ngày `date`: ngày cũ thì lấy nội dung, phạm vi, lịch chấm của phiên bản lúc
+  // đó. Bật / tắt checklist và nhóm không lưu theo ngày nên lấy theo hiện tại.
+  const contentOn = async (date) => {
     if (date === today()) return repository.findAll();
     const [checklists, versions] = await Promise.all([
       repository.findAll(),
@@ -231,16 +254,72 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
       .filter((checklist) => versionOf.has(checklist.id_checklist))
       .map((checklist) => {
         const { version_no, data } = versionOf.get(checklist.id_checklist);
-        return { ...checklist, ...parseJson(data), version_no };
+        const content = parseJson(data);
+        const hidden = new Set(
+          checklist.groups.filter((group) => !group.is_active).map((group) => group.id_group)
+        );
+        return {
+          ...checklist,
+          schedule: DAILY, // ảnh chụp không ghi lịch chấm khi là hằng ngày
+          ...content,
+          groups: content.groups.map((group) => ({
+            ...group,
+            is_active: !hidden.has(group.id_group),
+          })),
+          version_no,
+        };
       });
   };
+
+  // Kèm open_phong_ban: Set phòng ban đã mở ngày chấm, null nếu chấm hằng ngày
+  const checklistsOn = async (date) => {
+    const [checklists, days] = await Promise.all([
+      contentOn(date),
+      repository.findDays(date, date),
+    ]);
+    return checklists.map((checklist) => ({
+      ...checklist,
+      open_phong_ban:
+        checklist.schedule === SESSION
+          ? new Set(
+              days
+                .filter((d) => d.id_checklist === checklist.id_checklist)
+                .map((d) => d.id_phong_ban)
+            )
+          : null,
+    }));
+  };
+
+  // Các checklist theo đợt đang dùng, mỗi phòng ban trong phạm vi một dòng, đúng thứ tự phòng ban:
+  // [{ id_checklist, name_checklist, id_phong_ban, ten_phong_ban, is_open }]
+  const sessionsOn = async (date, units) =>
+    (await checklistsOn(date))
+      .filter((c) => c.open_phong_ban && isUsed(c))
+      .flatMap((c) => {
+        const inScope = new Set(boPhanOf({ ...c, open_phong_ban: null }, units));
+        return units.phongBan
+          .filter((pb) => pb.boPhan.some((bp) => inScope.has(bp.id)))
+          .map((pb) => ({
+            id_checklist: c.id_checklist,
+            name_checklist: c.name_checklist,
+            id_phong_ban: pb.id,
+            ten_phong_ban: pb.name,
+            is_open: c.open_phong_ban.has(pb.id),
+          }));
+      });
 
   // Bộ phận được chấm trong ngày: Set id
   const appliedOn = async (date, units) => appliedBoPhan(await checklistsOn(date), units);
 
-  // → hàm lấy tiêu chí của một bộ phận trong ngày, dạng chốt vào phiếu. Đọc DB một lần cho mọi bộ phận
-  const loadCriteria = async (date, units) => {
-    const [checklists, points] = await Promise.all([checklistsOn(date), repository.findPoints()]);
+  // → hàm lấy tiêu chí của một bộ phận trong ngày, dạng chốt vào phiếu. Đọc DB một lần cho mọi bộ phận.
+  // only: chỉ lấy các checklist này, coi như đã mở ở mọi phòng ban (dùng khi đang mở ngày chấm)
+  const loadCriteria = async (date, units, only = null) => {
+    const [checklists, points] = await Promise.all([
+      only
+        ? contentOn(date).then((list) => list.filter((c) => only.includes(c.id_checklist)))
+        : checklistsOn(date),
+      repository.findPoints(),
+    ]);
     const pointOf = new Map(
       [...points].flatMap(([idGroup, rows]) => {
         const row = rows.filter((item) => item.effective_from <= date).pop();
@@ -256,10 +335,12 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
     create,
     update,
     setActive,
+    setGroupActive,
     listVersions,
     savePoints,
     cancelPoints,
     appliedOn,
+    sessionsOn,
     loadCriteria,
     criteriaOn,
   };
