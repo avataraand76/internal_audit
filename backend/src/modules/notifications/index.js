@@ -13,6 +13,7 @@ const createNotifications = (pool) => {
   const service = createService({
     repository: createRepository(pool),
     push: createPush(env.webPush),
+    onlyUsers: env.notifyOnly,
   });
   const send = (res, data = null) => res.json({ success: true, message: "", data });
 

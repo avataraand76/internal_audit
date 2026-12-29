@@ -1,6 +1,7 @@
 // frontend/src/components/daily/CriteriaBoard.js
 // Chấm một bộ phận theo tiêu chí: trả lời Có / Không từng câu. Chọn Không thì mở cửa sổ để chọn những NLĐ
-// không đạt (không bắt buộc). Kiểm soát viên chấm Không thì tổ trưởng tự bị trừ điểm.
+// không đạt, phải chọn ít nhất một người thì câu Không mới được lưu. Tổ trưởng và KSNB thấy chung một kết
+// quả, KSNB chấm lại thì ghi đè.
 // Hiện đủ các câu, trả lời theo thứ tự nào cũng được.
 import React, { useState } from "react";
 import { Button, Empty, Input, Modal, Segmented, message } from "antd";
@@ -13,7 +14,7 @@ import CriterionModal from "./CriterionModal";
 import { CriterionItemList } from "./CriterionItems";
 import { ReviewAction, ReviewTag } from "./ReviewList";
 import YesNo from "./YesNo";
-import { answerOf } from "./answers";
+import { answerOf, isAudited, mustPick } from "./answers";
 import { anchors, answersInReview } from "./reviews";
 
 const SHOW_FILTERS = false; // TẠM ẨN ô tìm và bộ lọc tiêu chí: đổi thành true để hiện lại
@@ -25,8 +26,8 @@ const cardStyle = (answer, isFailed) => {
   return "tw-border tw-border-gray-200 tw-bg-white";
 };
 
-// answer: câu trả lời của bên mình; isFailed: trả lời Không, hoặc có người không đạt
-// reviews: những người không đồng ý điểm bị trừ vì câu này
+// answer: kết quả chung của câu này; isFailed: trả lời Không, hoặc có người không đạt
+// isRequired: chọn Không thì phải chọn người; reviews: những người không đồng ý điểm bị trừ vì câu này
 const CriterionCard = ({
   criterion,
   answer,
@@ -34,12 +35,13 @@ const CriterionCard = ({
   isFailed,
   idBoPhan,
   canAnswer,
-  canPick,
+  isRequired,
   reviews,
   busy,
   onAnswer,
   onOpen,
-  onCloseReview,
+  onOpenReview,
+  onResendReview,
 }) => (
   <div
     id={anchors.criterion(criterion.id)}
@@ -59,7 +61,13 @@ const CriterionCard = ({
       </div>
     )}
     {failures.length > 0 ? (
-      <div className="tw-text-sm tw-text-red-600 tw-mt-1">
+      // Bấm vào tên để xem, sửa: phiếu đã khoá hoặc câu chưa chọn Không thì không mở bằng nút Không được
+      <button
+        type="button"
+        title="Xem người không đạt"
+        onClick={onOpen}
+        className="tw-block tw-w-full tw-text-left tw-text-sm tw-text-red-600 tw-mt-1 tw-p-0 tw-border-0 tw-bg-transparent tw-cursor-pointer hover:tw-underline"
+      >
         {failures.slice(0, MAX_NAMES).map((v) => (
           <div key={v.id_violation} className="tw-break-words">
             {v.ma_nv} - {v.ten_nv}
@@ -69,7 +77,7 @@ const CriterionCard = ({
           </div>
         ))}
         {failures.length > MAX_NAMES && <div>và {failures.length - MAX_NAMES} người khác</div>}
-      </div>
+      </button>
     ) : (
       <CriterionItemList items={criterion.items} />
     )}
@@ -84,7 +92,12 @@ const CriterionCard = ({
           </b>{" "}
           không đồng ý: {review.reason}
         </span>
-        <ReviewAction review={review} busy={busy} onClose={onCloseReview} />
+        <ReviewAction
+          review={review}
+          busy={busy}
+          onOpen={onOpenReview}
+          onResend={onResendReview}
+        />
       </div>
     ))}
     <div className="tw-mt-auto tw-pt-3">
@@ -94,11 +107,9 @@ const CriterionCard = ({
         disabled={!canAnswer}
         onChange={onAnswer}
       />
-      {(failures.length > 0 || (answer === false && canPick)) && (
-        <Button type="link" className="!tw-px-0 !tw-h-auto !tw-mt-2" onClick={onOpen}>
-          {failures.length
-            ? `Xem ${failures.length} người không đạt`
-            : "Chọn người không đạt (nếu có)"}
+      {isRequired && answer === false && !failures.length && (
+        <Button type="link" danger className="!tw-px-0 !tw-h-auto !tw-mt-2" onClick={onOpen}>
+          Chọn ít nhất 1 người không đạt
         </Button>
       )}
     </div>
@@ -107,6 +118,7 @@ const CriterionCard = ({
 
 // idChecklist: chỉ hiện checklist này (chọn theo khu vực), null = mọi checklist
 // onAnswer([mã tiêu chí], isYes) → true nếu lưu được
+// onRecorded(mã tiêu chí, [lỗi]), onRemoved([mã lỗi]): đổi phiếu ngay khi vừa ghi, bỏ lỗi; onChanged: tải lại
 const CriteriaBoard = ({
   sheet,
   idBoPhan,
@@ -115,15 +127,19 @@ const CriteriaBoard = ({
   onShowAll,
   busy,
   onAnswer,
-  onCloseReview,
+  onRecorded,
+  onRemoved,
+  onOpenReview,
+  onResendReview,
   onChanged,
 }) => {
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("all");
-  const [selected, setSelected] = useState({ id: null, open: false });
+  const [selected, setSelected] = useState({ id: null, open: false }); // isNo: vừa bấm Không
   const { workers, violations, side } = sheet;
   // Bộ phận chỉ có quản lý, tổ trưởng thì người phụ trách chỉ trả lời, không chọn người
   const canPick = sheet.can_edit && workers.some((w) => w.can_score);
+  const isRequired = canPick && mustPick(sheet);
   const inChecklist = sheet.criteria.filter((c) => c.id_checklist === idChecklist);
   // Checklist không còn trong phiếu (link cũ) thì hiện tất cả
   const isNarrowed = Boolean(idChecklist) && inChecklist.length > 0;
@@ -149,15 +165,9 @@ const CriteriaBoard = ({
   );
   const criterion = criteria.find((c) => c.id === selected.id);
 
-  // Lỗi bên mình ghi từ bộ phận này (chưa rõ bên nào thì tính cho cả hai): phải bỏ mới chọn Có được
+  // Lỗi ghi từ bộ phận này, của cả hai bên: phải bỏ mới chọn Có được
   const ownFailures = (id) =>
-    failuresOf
-      .get(id)
-      .filter(
-        (v) =>
-          (v.id_bo_phan !== idBoPhan || !v.from_bo_phan) &&
-          (!v.side || v.side === side)
-      );
+    failuresOf.get(id).filter((v) => v.id_bo_phan !== idBoPhan || !v.from_bo_phan);
   const removeThenYes = async (id, failures) => {
     try {
       for (const v of failures) {
@@ -168,11 +178,16 @@ const CriteriaBoard = ({
       await onChanged();
       return;
     }
+    onRemoved(failures.map((v) => v.id_violation));
     await onAnswer([id], true);
   };
   const answer = async (c, isYes) => {
     if (!sheet.can_edit) {
       if (isYes) onAnswer([c.id], true);
+      return;
+    }
+    if (isAudited(sheet, c.id) && isYes !== answerOf(sheet, c.id)) {
+      message.info("KSNB đã chấm câu này nên chỉ KSNB đổi được.");
       return;
     }
     if (isYes) {
@@ -185,7 +200,7 @@ const CriteriaBoard = ({
         title: "Chuyển sang Có?",
         content: (
           <>
-            <div>Những người này sẽ được bỏ lỗi ở câu {c.codename}, kể cả ghi chú và ảnh:</div>
+            <div>Những người này sẽ được chuyển thành Đạt ở câu {c.codename}, ghi chú và ảnh vi phạm sẽ bị xoá:</div>
             <ul className="tw-my-2 tw-pl-5">
               {failures.map((v) => (
                 <li key={v.id_violation} className="tw-break-words">
@@ -195,14 +210,17 @@ const CriteriaBoard = ({
             </ul>
           </>
         ),
-        okText: "Bỏ lỗi, chọn Có",
+        okText: "Chuyển thành Đạt",
         cancelText: "Hủy",
         onOk: () => removeThenYes(c.id, failures),
       });
       return;
     }
-    if (answerOf(sheet, c.id) !== false) onAnswer([c.id], false);
-    if (canPick) setSelected({ id: c.id, open: true });
+    // Phải chọn người thì chưa lưu vội: ghi được người không đạt là câu này thành Không, đóng cửa sổ mà
+    // chưa chọn ai thì giữ câu trả lời cũ
+    const waitsForPick = isRequired && !failuresOf.get(c.id).length;
+    if (!waitsForPick && answerOf(sheet, c.id) !== false) onAnswer([c.id], false);
+    if (canPick) setSelected({ id: c.id, open: true, isNo: true });
   };
 
   return (
@@ -251,10 +269,11 @@ const CriteriaBoard = ({
               isFailed={isFailed(c)}
               idBoPhan={idBoPhan}
               canAnswer={sheet.can_edit || reviewAnswers.has(c.id)}
-              canPick={canPick}
+              isRequired={isRequired}
               reviews={reviewsOf(c)}
               busy={busy}
-              onCloseReview={onCloseReview}
+              onOpenReview={onOpenReview}
+              onResendReview={onResendReview}
               onAnswer={(isYes) => answer(c, isYes)}
               onOpen={() => setSelected({ id: c.id, open: true })}
             />
@@ -276,12 +295,15 @@ const CriteriaBoard = ({
           unitName={sheet.ten_bo_phan}
           date={date}
           // Đang là Có thì chỉ xem lỗi bên kia ghi; muốn ghi người thì chọn Không trước
-          canEdit={canPick && answerOf(sheet, criterion.id) !== true}
+          canEdit={canPick && (selected.isNo || answerOf(sheet, criterion.id) !== true)}
+          isRequired={isRequired}
           isAudit={side === "audit"}
           reviewCodes={sheet.reviews.map((review) => review.ma_nv)}
           canRemediate={sheet.can_remediate}
           onClose={() => setSelected((prev) => ({ ...prev, open: false }))}
           afterClose={() => setSelected({ id: null, open: false })}
+          onRecorded={(recorded) => onRecorded(criterion.id, recorded)}
+          onRemoved={onRemoved}
           onChanged={onChanged}
         />
       )}

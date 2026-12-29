@@ -77,8 +77,8 @@ Ví dụ `?date=2026-12-01&ma_nv=00533`:
 - `response`: NLĐ đã phản hồi điểm ngày đó chưa. `null` = chưa; có rồi thì là `{ agreed, reason, at, reviewed_at }`.
   `reviewed_at`: lần không đồng ý đó đã được tổ trưởng và KSNB xem xét xong lúc nào, `null` = chưa.
 
-**`items` rỗng không có nghĩa là 0 đồng**: điểm ngày đó chưa được chốt (tổ trưởng và KSNB khoá riêng, cả hai đã
-khoá thì mới chốt), hoặc người đó không có trong phiếu. Nên hiện "Chưa có" thay vì 0.
+**`items` rỗng không có nghĩa là 0 đồng**: điểm ngày đó chưa được chốt (tổ trưởng khoá phiếu thì điểm được
+chốt; tạm thời không cần KSNB khoá), hoặc người đó không có trong phiếu. Nên hiện "Chưa có" thay vì 0.
 
 **Số của ngày cũ có thể đổi**: admin KSNB mở khoá phiếu để chấm lại thì ngày đó tạm mất khỏi kết quả cho tới
 khi xác nhận lại. Nếu Tiện ích lưu số về DB của mình thì cần lấy lại trước khi chốt lương.
@@ -116,7 +116,8 @@ Thành công thì `data` là điểm của ngày đó, cùng dạng với một 
   thì không báo thêm.
 - Không đồng ý **không tự đổi điểm**. Tổ trưởng và KSNB xem xét lại, sửa lỗi của người đó nếu cần, mỗi bên chốt một
   lần. Đủ hai bên thì KSNB gọi sang Tiện ích (xem phần dưới).
-- Phiếu xác nhận lại thì `response` về `null`: NLĐ xem điểm mới và phản hồi lại.
+- Phiếu xác nhận lại thì `response` về `null`: NLĐ xem điểm mới và phản hồi lại. Riêng lần không đồng ý còn đang
+  xem xét thì vẫn giữ (`reviewed_at` = `null`) cho tới khi hai bên chốt.
 
 ## KSNB báo đã xem xét xong
 

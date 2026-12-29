@@ -1,6 +1,6 @@
 // frontend/src/components/daily/ScoreSheet.js
 // Phiếu chấm của một bộ phận trong một ngày. Chấm theo tiêu chí: trả lời Có / Không từng câu, Không thì
-// chọn thêm người không đạt nếu có. Danh sách NLĐ để xem điểm và lỗi của từng người. Mỗi thao tác lưu
+// chọn người không đạt. Danh sách NLĐ để xem điểm và lỗi của từng người. Mỗi thao tác lưu
 // ngay.
 import React, {
   useCallback,
@@ -19,8 +19,17 @@ import LeaveConflicts from "./LeaveConflicts";
 import SheetHeader from "./SheetHeader";
 import WorkerList from "./WorkerList";
 import ReviewList from "./ReviewList";
+import ReviewModal from "./ReviewModal";
 import UnlockModal from "./UnlockModal";
-import { SIDE_LABELS, OTHER_SIDE, leaveConflicts, missingAnswers } from "./answers";
+import {
+  LOCK_SIDES,
+  OTHER_SIDE,
+  SIDE_LABELS,
+  isLastLock,
+  leaveConflicts,
+  missingAnswers,
+  unpickedAnswers,
+} from "./answers";
 import { showReview } from "./reviews";
 import WorkerScore from "./WorkerScore";
 
@@ -44,6 +53,7 @@ const ScoreSheet = ({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
+  const [reviewing, setReviewing] = useState({ maNv: null, open: false });
   const [keyword, setKeyword] = useState("");
   const [filter, setFilter] = useState("all");
   const latest = useRef(0);
@@ -97,7 +107,12 @@ const ScoreSheet = ({
     setSheet((prev) => {
       const answers = { ...prev.answers };
       ids.forEach((id) => {
-        answers[id] = { self: null, audit: null, ...answers[id], [prev.side]: isYes };
+        answers[id] = {
+          self: null,
+          audit: null,
+          ...answers[id],
+          [prev.side]: isYes,
+        };
       });
       return { ...prev, answers };
     });
@@ -117,6 +132,65 @@ const ScoreSheet = ({
     savingAnswers.current.delete(request);
     if (!savingAnswers.current.size) await load();
     return saved;
+  };
+
+  // Vừa ghi hoặc bỏ lỗi xong thì đổi thẻ tiêu chí ngay, không chờ tải lại phiếu (phải đọc Hi-TimeSheet
+  // nên lâu hơn). Nơi gọi vẫn tải lại sau đó để có điểm mới.
+  // recorded: các lỗi vừa ghi của tiêu chí idCriteria, cùng dạng với lỗi trong phiếu
+  const showRecorded = (idCriteria, recorded) => {
+    latest.current += 1; // bỏ lần tải đang dở, kết quả của nó chưa có các lỗi này
+    const isHere = (v) => v.id_bo_phan === idBoPhan;
+    setSheet((prev) => ({
+      ...prev,
+      answers: {
+        ...prev.answers,
+        [idCriteria]: {
+          self: null,
+          audit: null,
+          ...prev.answers[idCriteria],
+          [prev.side]: false,
+        },
+      },
+      violations: [...prev.violations, ...recorded.filter(isHere)],
+      outside_violations: [
+        ...prev.outside_violations,
+        ...recorded.filter((v) => !isHere(v)),
+      ],
+    }));
+  };
+  const showRemoved = (ids) => {
+    latest.current += 1;
+    const isLeft = (v) => !ids.includes(v.id_violation);
+    setSheet((prev) => {
+      const next = {
+        ...prev,
+        violations: prev.violations.filter(isLeft),
+        outside_violations: prev.outside_violations.filter(isLeft),
+      };
+      // Như backend (refreshNoAnswers): phiếu chưa khoá thì Không mà không còn ai không đạt về chưa trả
+      // lời, Không của KSNB mà không còn lỗi nào KSNB ghi trở lại câu trả lời của tổ trưởng; phiếu đã khoá
+      // thì không còn ai không đạt là thành Có
+      const isLocked = (side) => Boolean(prev.confirmed_at || prev.locks[side]);
+      const refresh = (side, value, left, hasOwn) => {
+        if (value !== false) return value;
+        if (isLocked(side)) return left.length === 0;
+        return hasOwn ? false : null;
+      };
+      const answers = { ...prev.answers };
+      [...prev.violations, ...prev.outside_violations]
+        .filter((v) => !isLeft(v))
+        .forEach(({ id_daily_criteria: id }) => {
+          const left = [...next.violations, ...next.outside_violations].filter(
+            (v) => v.id_daily_criteria === id
+          );
+          const { self = null, audit = null } = answers[id] || {};
+          answers[id] = {
+            self: refresh("self", self, left, left.length > 0),
+            audit: refresh("audit", audit, left, left.some((v) => v.side === "audit")),
+          };
+        });
+      return { ...next, answers };
+    });
   };
 
   // Mở một người thì lên đầu trang, quay lại thì về đúng chỗ đang xem trong danh sách
@@ -192,6 +266,18 @@ const ScoreSheet = ({
       });
       return;
     }
+    const unpicked = unpickedAnswers(current);
+    if (unpicked.length) {
+      Modal.warning({
+        title: "Chưa chọn người không đạt",
+        content: `Câu ${unpicked
+          .map((c) => c.codename)
+          .join(", ")} đang chọn Không. Chọn ít nhất 1 người không đạt, hoặc đổi thành Có.`,
+        okText: "Đã hiểu",
+        onOk: () => onView("criteria"),
+      });
+      return;
+    }
     const blocking = new Set(leaveConflicts(current).map((v) => v.ma_nv));
     const onLeave = current.workers.filter((w) => blocking.has(w.ma_nv));
     if (onLeave.length) {
@@ -210,7 +296,9 @@ const ScoreSheet = ({
                 </li>
               ))}
             </ul>
-            <div>Bỏ lỗi của họ ở khung cảnh báo đầu phiếu rồi xác nhận lại.</div>
+            <div>
+              Chuyển họ thành Đạt ở khung cảnh báo đầu phiếu rồi xác nhận lại.
+            </div>
           </>
         ),
         okText: "Đã hiểu",
@@ -218,9 +306,16 @@ const ScoreSheet = ({
       });
       return;
     }
-    const present = current.workers.filter((w) => w.status === "present").length;
+    const present = current.workers.filter(
+      (w) => w.status === "present"
+    ).length;
     const other = SIDE_LABELS[OTHER_SIDE[current.side]];
-    const isLast = Boolean(current.locks[OTHER_SIDE[current.side]]);
+    let lockNote = `Khoá phần chấm của ${SIDE_LABELS[current.side]}. Điểm và tiền thưởng được chốt khi ${other} cũng khoá phiếu.`;
+    if (LOCK_SIDES.length === 1) {
+      lockNote = `Khoá là chốt điểm và tiền thưởng, ${other} cũng không chấm thêm được.`;
+    } else if (isLastLock(current)) {
+      lockNote = `${other} đã khoá phiếu, nên bạn khoá là chốt điểm và tiền thưởng.`;
+    }
     Modal.confirm({
       title: "Xác nhận phiếu điểm?",
       content: (
@@ -230,10 +325,7 @@ const ScoreSheet = ({
             nghỉ · {current.violations.length} lỗi của người lao động.
           </div>
           <div className="tw-mt-2">
-            {isLast
-              ? `${other} đã khoá phiếu, nên bạn khoá là chốt điểm và tiền thưởng hôm đó.`
-              : `Khoá phần chấm của ${SIDE_LABELS[current.side]}. Điểm và tiền thưởng được chốt khi ${other} cũng khoá phiếu.`}{" "}
-            Khoá rồi thì bạn không sửa được nữa.
+            {lockNote} Khoá rồi thì bạn không sửa được nữa.
           </div>
           {current.moved_away.length > 0 && (
             <div className="tw-mt-2">
@@ -252,7 +344,11 @@ const ScoreSheet = ({
     });
   };
 
-  const closeReview = (review) => post("reviews/close", { ma_nv: review.ma_nv });
+  const openReview = (review) => setReviewing({ maNv: review.ma_nv, open: true });
+  const hideReview = () => setReviewing((prev) => ({ ...prev, open: false }));
+  // Hoàn tất phần của bên đang xem, hoặc gửi lại kết quả sang Tiện ích
+  const closeReview = (review) =>
+    post("reviews/close", { ma_nv: review.ma_nv });
 
   // Lỗi trong phiếu này (đang chấm được), và lỗi mình ghi cho người của bộ phận khác
   const conflicts = [
@@ -281,7 +377,28 @@ const ScoreSheet = ({
         canRemediate={sheet.can_remediate}
         onChanged={load}
       />
-      <ReviewList sheet={sheet} busy={busy} onClose={closeReview} />
+      <ReviewList
+        sheet={sheet}
+        busy={busy}
+        onOpen={openReview}
+        onResend={closeReview}
+      />
+      <ReviewModal
+        // Đổi người thì bỏ nội dung của người trước
+        key={reviewing.maNv}
+        open={reviewing.open}
+        review={sheet.reviews.find((item) => item.ma_nv === reviewing.maNv)}
+        violations={sheet.violations.filter((v) => v.ma_nv === reviewing.maNv)}
+        busy={busy}
+        canRemediate={sheet.can_remediate}
+        onFinish={async (review) => {
+          await closeReview(review);
+          hideReview();
+        }}
+        onRemoved={showRemoved}
+        onChanged={load}
+        onClose={hideReview}
+      />
       {/* TẠM ẨN DANH SÁCH NLĐ: bỏ comment ở đây (thêm lại import Segmented) và ở DailyScorePage
       <Segmented
         aria-label="Cách xem phiếu"
@@ -316,7 +433,10 @@ const ScoreSheet = ({
             onShowAll={onShowAll}
             busy={busy}
             onAnswer={saveAnswers}
-            onCloseReview={closeReview}
+            onRecorded={showRecorded}
+            onRemoved={showRemoved}
+            onOpenReview={openReview}
+            onResendReview={closeReview}
             onChanged={load}
           />
         )

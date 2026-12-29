@@ -6,12 +6,16 @@
 //
 //   node scripts/seedDailySampleTest.js 2026-12-01 2026-12-29 --dry   chạy thử, không lưu gì
 //   node scripts/seedDailySampleTest.js 2026-12-01 2026-12-29         tạo (bỏ qua phiếu đã có)
+//   node scripts/seedDailySampleTest.js 2026-12-01 2026-12-29 --fail 00533                           người này ngày nào đi làm cũng bị trừ điểm,
+//                                                                     phiếu của họ luôn đã chốt
 //   node scripts/seedDailySampleTest.js --remove                      xoá phiếu mẫu, giữ phiếu chấm tay
 //   node scripts/seedDailySampleTest.js --clear                       xoá MỌI phiếu, kể cả phiếu chấm tay;
 //                                                                     giữ checklist và cấu hình
 //
 // NLĐ và vắng nghỉ lấy từ Hi-TimeSheet của đúng từng ngày. Bỏ qua Chủ nhật và ngày nghỉ. Một số phiếu để
-// thiếu khoá của một hoặc cả hai bên nên điểm chưa chốt.
+// thiếu khoá nên điểm chưa chốt. Bên nào phải khoá: LOCK_SIDES ở daily.locks.js.
+// Mỗi lúc chỉ chạy được một lượt (kể cả --dry, --remove, --clear, từ máy khác), vì hai lượt cùng ghi sẽ
+// bị deadlock.
 require("dotenv").config({ path: require("path").join(__dirname, "../.env") });
 const mysql = require("mysql2");
 const moment = require("moment");
@@ -23,8 +27,12 @@ const createHiTimeSheet = require("../src/database/hiTimeSheet");
 const { hiTimeSheet } = require("../src/config/env");
 const createDailyAttendance = require("../src/modules/daily/daily.attendance");
 const { SELF, AUDIT } = require("../src/modules/daily/daily.answers");
+const { LOCK_SIDES } = require("../src/modules/daily/daily.locks");
 const { roleOf, isLeader } = require("../src/modules/daily/daily.roles");
-const { indexAbsences, buildRoster } = require("../src/modules/daily/daily.roster");
+const {
+  indexAbsences,
+  buildRoster,
+} = require("../src/modules/daily/daily.roster");
 const { itemLetter } = require("../src/modules/daily/daily.score");
 
 const ACTOR = "MAU";
@@ -36,9 +44,12 @@ const NOT_SCORED = { past: 0.03, today: 0.15 }; // tỉ lệ bộ phận chưa c
 // Tỉ lệ các bên đã khoá: cả hai, chỉ tổ trưởng, chỉ KSNB, còn lại là chưa bên nào
 const LOCKS = { past: [0.9, 0.05, 0.03], today: [0.4, 0.3, 0.1] };
 const WORKER_FAIL = 0.004; // mỗi NLĐ, mỗi tiêu chí: tổ trưởng ghi không đạt
-const SELF_NO = 0.02; // tổ trưởng trả lời No mà không chọn ai
-const AUDIT_NO = 0.02; // KSNB chấm No (tổ trưởng bị trừ)
+const AUDIT_NO = 0.02; // KSNB chấm lại thành No, kèm một người không đạt
 const GUESTS_PER_DAY = 3; // người chuyển tạm sang bộ phận khác
+
+// Mọi bên phải khoá đã khoá thì điểm được chốt, như daily.locks.js
+const isFinalWith = (selfLocked, auditLocked) =>
+  (selfLocked || !LOCK_SIDES.includes(SELF)) && (auditLocked || !LOCK_SIDES.includes(AUDIT));
 
 const TABLES = [
   "tb_daily_image",
@@ -71,11 +82,25 @@ const checklistService = createChecklistService({
 const chance = (rate) => Math.random() < rate;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
+// Giữ khoá trên MySQL tới khi script kết thúc; bị tắt ngang thì MySQL tự nhả
+const lockRun = async () => {
+  const conn = await repository.db.getConnection();
+  const [[{ locked }]] = await conn.query("SELECT GET_LOCK(?, 0) AS locked", [
+    `seedDailySampleTest.${process.env.DB_NAME}`,
+  ]);
+  if (Number(locked) !== 1) {
+    throw new Error(
+      "Đang có một lượt khác của script này chạy. Đợi lượt đó xong rồi chạy lại."
+    );
+  }
+};
+
 const remove = () =>
   repository.inTransaction(async (conn) => {
-    const [sheets] = await conn.query("SELECT id_sheet FROM tb_daily_sheet WHERE created_by = ?", [
-      ACTOR,
-    ]);
+    const [sheets] = await conn.query(
+      "SELECT id_sheet FROM tb_daily_sheet WHERE created_by = ?",
+      [ACTOR]
+    );
     const ids = sheets.map((row) => row.id_sheet);
     if (ids.length) {
       await conn.query(
@@ -98,14 +123,23 @@ const clear = async () => {
 };
 
 // Các bộ phận có phiếu mẫu trong ngày: [{ pb, bp, criteria, roster }], roster đã chuyển tạm vài người
-const planDay = async (date, isToday, { units, unitOfSql, criteriaOf, foremen }) => {
+// failCode: mã NV luôn phải có lỗi, null = không có ai
+const planDay = async (
+  date,
+  isToday,
+  { units, unitOfSql, criteriaOf, foremen, failCode }
+) => {
   const sqlIds = [...unitOfSql.keys()];
-  const [workers, leaveCodes, quit, heldRows] = await Promise.all([
-    isToday ? attendance.findWorkers(sqlIds) : attendance.findWorkersOn(date, sqlIds),
+  const [workers, leaveCodes, quit, heldRows, sheets] = await Promise.all([
+    isToday
+      ? attendance.findWorkers(sqlIds)
+      : attendance.findWorkersOn(date, sqlIds),
     attendance.findLeaveCodes(date),
     repository.findQuit(date),
     repository.findHeldWorkers(date), // người đã được tính ở phiếu có sẵn
+    repository.findDaySheets(date),
   ]);
+  const scored = new Set(sheets.map((sheet) => sheet.id_bo_phan));
   const held = new Set(heldRows.map((row) => row.ma_nv));
   const workersByUnit = new Map();
   workers
@@ -115,7 +149,10 @@ const planDay = async (date, isToday, { units, unitOfSql, criteriaOf, foremen })
       if (!workersByUnit.has(id)) workersByUnit.set(id, []);
       workersByUnit
         .get(id)
-        .push({ ...worker, role: roleOf(worker.kh, foremen.has(worker.ma_nv)) });
+        .push({
+          ...worker,
+          role: roleOf(worker.kh, foremen.has(worker.ma_nv)),
+        });
     });
   const absences = indexAbsences({ leaveCodes, quit });
 
@@ -124,17 +161,28 @@ const planDay = async (date, isToday, { units, unitOfSql, criteriaOf, foremen })
     for (const bp of pb.boPhan) {
       const criteria = criteriaOf(bp.id);
       const roster = buildRoster(workersByUnit.get(bp.id) || [], absences);
-      if (!criteria.length || !roster.some((w) => w.status === "present")) continue;
-      if (await repository.findSheet(repository.db, date, bp.id)) continue;
-      if (chance(isToday ? NOT_SCORED.today : NOT_SCORED.past)) continue;
-      plan.push({ pb, bp, criteria, roster, guests: [] });
+      if (!criteria.length || !roster.some((w) => w.status === "present"))
+        continue;
+      if (scored.has(bp.id)) continue;
+      const target = roster.find(
+        (w) => w.ma_nv === failCode && w.status === "present"
+      );
+      if (!target && chance(isToday ? NOT_SCORED.today : NOT_SCORED.past))
+        continue;
+      plan.push({ pb, bp, criteria, roster, guests: [], target });
     }
   }
   const lines = plan.filter(({ bp }) => /^CHUYỀN\b/i.test(bp.name.trim()));
   for (let i = 0; i < GUESTS_PER_DAY && lines.length > 1; i += 1) {
     const [from, to] = [pick(lines), pick(lines)];
     const worker = pick(
-      from.roster.filter((w) => w.status === "present" && !isLeader(w.role) && !w.home_bo_phan)
+      from.roster.filter(
+        (w) =>
+          w.status === "present" &&
+          !isLeader(w.role) &&
+          !w.home_bo_phan &&
+          w.ma_nv !== failCode
+      )
     );
     if (from === to || !worker) continue;
     from.roster = from.roster.filter((w) => w !== worker);
@@ -145,27 +193,39 @@ const planDay = async (date, isToday, { units, unitOfSql, criteriaOf, foremen })
 };
 
 // Câu trả lời và lỗi của một phiếu → { answers: [[id, side, isYes]], violations: [[mã NV, tiêu chí, side]] }
-const scoreSheet = ({ criteria, roster, guests }, isPartial) => {
-  const present = roster.filter((w) => w.status === "present" && !isLeader(w.role));
+const scoreSheet = ({ criteria, roster, guests, target }, isPartial) => {
+  const present = roster.filter(
+    (w) => w.status === "present" && !isLeader(w.role)
+  );
   const violations = new Map();
   const fail = (maNv, criterion, side) =>
     violations.set(`${maNv}|${criterion.id}`, [maNv, criterion, side]);
   // Người chuyển tạm phải có lỗi ở nơi chuyển tới
   guests.forEach((maNv) => fail(maNv, pick(criteria), SELF));
+  // Tổ trưởng, quản lý chỉ KSNB ghi lỗi được
+  if (target)
+    fail(target.ma_nv, pick(criteria), isLeader(target.role) ? AUDIT : SELF);
+  const isFailedBy = (criterion, side) =>
+    [...violations.values()].some(
+      ([, x, by]) => x === criterion && by === side
+    );
 
   const answers = [];
   criteria.forEach((c) => {
     present.forEach((w) => chance(WORKER_FAIL) && fail(w.ma_nv, c, SELF));
-    const isFailed = [...violations.values()].some(([, x]) => x === c);
+    const isFailed = isFailedBy(c, SELF);
     // Phiếu đang chấm dở: còn vài câu chưa trả lời
     if (isFailed || !isPartial || chance(0.5)) {
-      answers.push([c.id, SELF, !isFailed && !chance(SELF_NO)]);
+      answers.push([c.id, SELF, !isFailed]);
     }
-    if (isPartial && chance(0.6)) return;
-    const isAuditNo = chance(AUDIT_NO);
-    answers.push([c.id, AUDIT, !isAuditNo]);
-    const worker = isAuditNo && chance(0.5) && present.length ? pick(present) : null;
-    if (worker && !violations.has(`${worker.ma_nv}|${c.id}`)) fail(worker.ma_nv, c, AUDIT);
+    // Câu trả lời của KSNB ghi đè tổ trưởng nên chỉ có ở những câu KSNB chấm lại
+    if (!isFailedBy(c, AUDIT)) {
+      if (!present.length || !chance(AUDIT_NO)) return;
+      const worker = pick(present);
+      if (violations.has(`${worker.ma_nv}|${c.id}`)) return;
+      fail(worker.ma_nv, c, AUDIT);
+    }
+    answers.push([c.id, AUDIT, false]);
   });
   return { answers, violations: [...violations.values()] };
 };
@@ -176,117 +236,207 @@ const failedItemsOf = ({ items }) => {
   return JSON.stringify([...new Set([pick(letters), pick(letters)])].sort());
 };
 
-const ROLLBACK = new Error("Chạy thử");
+// Ghi mọi phiếu của một ngày bằng vài lệnh gộp, vì mỗi lệnh phải chờ một lượt đi về tới máy chủ.
+// rows: [{ item (planDay), answers, violations (scoreSheet), selfLocked, auditLocked }]
+const saveDay = async (conn, date, rows, bonusBands, { scoredAt, selfAt, auditAt }) => {
+  // Phiếu đã hết tiêu chí thì dùng lại, như ensureSheet
+  await conn.query(
+    `INSERT INTO tb_daily_sheet
+       (score_date, id_bo_phan, id_phong_ban, ten_bo_phan, ten_phong_ban, criteria, bonus_bands,
+        created_by, updated_by) VALUES ?
+     ON DUPLICATE KEY UPDATE
+       bonus_bands = IF(JSON_LENGTH(criteria) = 0, VALUES(bonus_bands), bonus_bands),
+       criteria = IF(JSON_LENGTH(criteria) = 0, VALUES(criteria), criteria)`,
+    [
+      rows.map(({ item: { pb, bp, criteria } }) => [
+        date, bp.id, pb.id, bp.name, pb.name, JSON.stringify(criteria), JSON.stringify(bonusBands),
+        ACTOR, ACTOR,
+      ]),
+    ]
+  );
+  const [sheets] = await conn.query(
+    "SELECT id_sheet, id_bo_phan FROM tb_daily_sheet WHERE score_date = ? AND id_bo_phan IN (?)",
+    [date, rows.map(({ item }) => item.bp.id)]
+  );
+  const idOf = new Map(sheets.map((sheet) => [sheet.id_bo_phan, sheet.id_sheet]));
+  const ids = [...idOf.values()];
+  // Mọi dòng của các phiếu: toRows(row, id phiếu) → [giá trị các cột]
+  const collect = (toRows) => rows.flatMap((row) => toRows(row, idOf.get(row.item.bp.id)));
 
-const seedDay = async (date, context, isDry) => {
-  const isToday = date === moment().format(DAY);
-  const at = (time) => moment.min(moment(`${date} ${time}`), moment()).format(TIME);
-  const [scoredAt, selfAt, auditAt] = [at("09:30"), at("16:00"), at("16:30")];
-  const plan = await planDay(date, isToday, context);
-  const bonusBands = (await repository.bonusBands.findFrom(date))[0]?.values || [];
-  const stats = {
-    date, phieu: 0, chot: 0, thieu_khoa: 0, nld: 0, nghi: 0, loi: 0, loi_ksnb: 0, ksnb_no: 0, chuyen_tam: 0,
-  };
-
-  const work = async (conn) => {
-    for (const item of plan) {
-      const { pb, bp, criteria, roster, guests } = item;
-      const [both, onlySelf, onlyAudit] = isToday ? LOCKS.today : LOCKS.past;
-      const dice = Math.random();
-      const selfLocked = dice < both + onlySelf;
-      const auditLocked = dice < both || (dice >= both + onlySelf && dice < both + onlySelf + onlyAudit);
-      const isFinal = selfLocked && auditLocked;
-      const { answers, violations } = scoreSheet(item, !selfLocked && !auditLocked);
-
-      const idSheet = await repository.ensureSheet(
-        conn,
-        {
-          score_date: date,
-          id_bo_phan: bp.id,
-          id_phong_ban: pb.id,
-          ten_bo_phan: bp.name,
-          ten_phong_ban: pb.name,
-          criteria,
-          bonus_bands: bonusBands,
-        },
-        ACTOR
-      );
-      await repository.replaceSheetWorkers(conn, idSheet, roster, ACTOR);
-      if (answers.length) {
-        await conn.query(
-          `INSERT INTO tb_daily_answer
-             (id_sheet, id_daily_criteria, side, is_yes, created_at, created_by, updated_by) VALUES ?`,
-          [answers.map(([id, side, isYes]) => [idSheet, id, side, isYes ? 1 : 0, scoredAt, ACTOR, ACTOR])]
-        );
-      }
-      if (violations.length) {
-        await conn.query(
-          `INSERT INTO tb_daily_violation
-             (id_sheet, ma_nv, id_daily_criteria, failed_items, note, side, created_at, created_by,
-              updated_by) VALUES ?`,
-          [
-            violations.map(([maNv, c, side]) => [
-              idSheet, maNv, c.id, failedItemsOf(c), NOTE, side, scoredAt, ACTOR, ACTOR,
-            ]),
-          ]
-        );
-      }
+  await conn.query("DELETE FROM tb_daily_sheet_worker WHERE id_sheet IN (?)", [ids]);
+  await conn.query(
+    `INSERT INTO tb_daily_sheet_worker
+       (id_sheet, ma_nv, ten_nv, role, home_bo_phan, status, leave_label, created_by, updated_by)
+     VALUES ?`,
+    [
+      collect(({ item }, id) =>
+        item.roster.map((w) => [
+          id, w.ma_nv, w.ten_nv, w.role ?? null, w.home_bo_phan ?? null, w.status, w.leave_label,
+          ACTOR, ACTOR,
+        ])
+      ),
+    ]
+  );
+  const answers = collect((row, id) =>
+    row.answers.map(([idCriteria, side, isYes]) => [
+      id, idCriteria, side, isYes ? 1 : 0, scoredAt, ACTOR, ACTOR,
+    ])
+  );
+  if (answers.length) {
+    await conn.query(
+      `INSERT INTO tb_daily_answer
+         (id_sheet, id_daily_criteria, side, is_yes, created_at, created_by, updated_by) VALUES ?`,
+      [answers]
+    );
+  }
+  const violations = collect((row, id) =>
+    row.violations.map(([maNv, c, side]) => [
+      id, maNv, c.id, failedItemsOf(c), NOTE, side, scoredAt, ACTOR, ACTOR,
+    ])
+  );
+  if (violations.length) {
+    await conn.query(
+      `INSERT INTO tb_daily_violation
+         (id_sheet, ma_nv, id_daily_criteria, failed_items, note, side, created_at, created_by,
+          updated_by) VALUES ?`,
+      [violations]
+    );
+  }
+  // Các phiếu cùng tình trạng khoá thì cập nhật chung một lệnh
+  for (const selfLocked of [true, false]) {
+    for (const auditLocked of [true, false]) {
+      const same = rows
+        .filter((row) => row.selfLocked === selfLocked && row.auditLocked === auditLocked)
+        .map((row) => idOf.get(row.item.bp.id));
+      if (!same.length) continue;
+      const isFinal = isFinalWith(selfLocked, auditLocked);
+      const finalAt = LOCK_SIDES.includes(AUDIT) ? auditAt : selfAt;
       await conn.query(
         `UPDATE tb_daily_sheet
          SET self_confirmed_at = ?, self_confirmed_by = ?, audit_confirmed_at = ?,
              audit_confirmed_by = ?, confirmed_at = ?, confirmed_by = ?, created_at = ?
-         WHERE id_sheet = ?`,
+         WHERE id_sheet IN (?)`,
         [
           selfLocked ? selfAt : null, selfLocked ? ACTOR : null,
           auditLocked ? auditAt : null, auditLocked ? ACTOR : null,
-          isFinal ? auditAt : null, isFinal ? ACTOR : null,
-          scoredAt, idSheet,
+          isFinal ? finalAt : null, isFinal ? ACTOR : null,
+          scoredAt, same,
         ]
       );
-      stats.phieu += 1;
-      stats[isFinal ? "chot" : "thieu_khoa"] += 1;
-      stats.nld += roster.length;
-      stats.nghi += roster.filter((worker) => worker.status === "leave").length;
-      stats.loi += violations.length;
-      stats.loi_ksnb += violations.filter(([, , side]) => side === AUDIT).length;
-      stats.ksnb_no += answers.filter(([, side, isYes]) => side === AUDIT && !isYes).length;
-      stats.chuyen_tam += guests.length;
     }
-    if (isDry) throw ROLLBACK;
+  }
+};
+
+const ROLLBACK = new Error("Chạy thử");
+
+const seedDay = async (date, context, isDry) => {
+  const isToday = date === moment().format(DAY);
+  const at = (time) =>
+    moment.min(moment(`${date} ${time}`), moment()).format(TIME);
+  const [scoredAt, selfAt, auditAt] = [at("09:30"), at("16:00"), at("16:30")];
+  const plan = await planDay(date, isToday, context);
+  const bonusBands =
+    (await repository.bonusBands.findFrom(date))[0]?.values || [];
+  const stats = {
+    date,
+    phieu: 0,
+    chot: 0,
+    thieu_khoa: 0,
+    nld: 0,
+    nghi: 0,
+    loi: 0,
+    loi_ksnb: 0,
+    ksnb_no: 0,
+    chuyen_tam: 0,
+    ...(context.failCode
+      ? { [context.failCode]: "không có phiếu / nghỉ" }
+      : {}),
   };
-  await repository.inTransaction(work).catch((error) => {
-    if (error !== ROLLBACK) throw error;
+
+  const rows = plan.map((item) => {
+    const { roster, guests, target } = item;
+    const [both, onlySelf, onlyAudit] = isToday ? LOCKS.today : LOCKS.past;
+    const dice = target ? 0 : Math.random(); // 0: cả hai bên đã khoá
+    const selfLocked = dice < both + onlySelf;
+    const auditLocked =
+      LOCK_SIDES.includes(AUDIT) &&
+      (dice < both || (dice >= both + onlySelf && dice < both + onlySelf + onlyAudit));
+    const { answers, violations } = scoreSheet(item, !selfLocked && !auditLocked);
+
+    stats.phieu += 1;
+    if (target) {
+      stats[target.ma_nv] = violations
+        .filter(([maNv]) => maNv === target.ma_nv)
+        .map(([, c]) => c.codename)
+        .join(", ");
+    }
+    stats[isFinalWith(selfLocked, auditLocked) ? "chot" : "thieu_khoa"] += 1;
+    stats.nld += roster.length;
+    stats.nghi += roster.filter((worker) => worker.status === "leave").length;
+    stats.loi += violations.length;
+    stats.loi_ksnb += violations.filter(([, , side]) => side === AUDIT).length;
+    stats.ksnb_no += answers.filter(([, side, isYes]) => side === AUDIT && !isYes).length;
+    stats.chuyen_tam += guests.length;
+    return { item, answers, violations, selfLocked, auditLocked };
   });
+  if (!rows.length) return stats;
+
+  await repository
+    .inTransaction(async (conn) => {
+      await saveDay(conn, date, rows, bonusBands, { scoredAt, selfAt, auditAt });
+      if (isDry) throw ROLLBACK;
+    })
+    .catch((error) => {
+      if (error !== ROLLBACK) throw error;
+    });
   return stats;
 };
 
 const main = async () => {
-  if (process.argv[2] === "--remove") return remove();
-  if (process.argv[2] === "--clear") return clear();
+  if (["--remove", "--clear"].includes(process.argv[2])) {
+    await lockRun();
+    return process.argv[2] === "--remove" ? remove() : clear();
+  }
 
   const from = moment(process.argv[2], DAY, true);
   const to = moment(process.argv[3], DAY, true);
-  const isDry = process.argv[4] === "--dry";
+  const options = process.argv.slice(4);
+  const isDry = options.includes("--dry");
+  const failAt = options.indexOf("--fail");
+  const failCode = failAt >= 0 ? options[failAt + 1] : null;
+  const known = (isDry ? 1 : 0) + (failAt >= 0 ? 2 : 0);
   if (
-    !from.isValid() || !to.isValid() || to.isBefore(from) || to.isAfter(moment(), "day") ||
-    (process.argv[4] && !isDry)
+    !from.isValid() ||
+    !to.isValid() ||
+    to.isBefore(from) ||
+    to.isAfter(moment(), "day") ||
+    options.length !== known ||
+    (failAt >= 0 && !/^\d+$/.test(failCode))
   ) {
     throw new Error(
-      "Cách dùng: node scripts/seedDailySampleTest.js <từ ngày> <đến ngày> [--dry] | --remove | --clear"
+      "Cách dùng: node scripts/seedDailySampleTest.js <từ ngày> <đến ngày> [--dry] [--fail <mã NV>] | --remove | --clear"
     );
   }
+  await lockRun();
   const units = await loadUnits();
   // Checklist của hôm nay dùng cho mọi ngày, vì ngày cũ có thể chưa có checklist
-  const criteriaOf = await checklistService.loadCriteria(moment().format(DAY), units);
+  const criteriaOf = await checklistService.loadCriteria(
+    moment().format(DAY),
+    units
+  );
   const boPhanIds = units.phongBan
     .flatMap((pb) => pb.boPhan.map((bp) => bp.id))
     .filter((id) => criteriaOf(id).length);
   if (!boPhanIds.length) throw new Error("Chưa có checklist nào đang dùng.");
   const context = {
+    failCode,
     units,
     criteriaOf,
     unitOfSql: new Map(
-      (await repository.findSourceIds(boPhanIds)).map((row) => [Number(row.id_sql), row.id])
+      (await repository.findSourceIds(boPhanIds)).map((row) => [
+        Number(row.id_sql),
+        row.id,
+      ])
     ),
     foremen: new Set(await repository.findForemen()),
   };

@@ -5,7 +5,7 @@
 // - Người phụ trách và kiểm soát viên mỗi bên chốt riêng, bên nào trước cũng được. Đủ hai bên thì báo sang
 //   Tiện ích. Tổ trưởng, quản lý hoặc chính người phụ trách từ chối thì chỉ cần kiểm soát viên chốt.
 const ApiError = require("../../utils/ApiError");
-const { AUDIT, sideOf } = require("./daily.answers");
+const { AUDIT, AUDIT_DEDUCTS_LEADERS, sideOf } = require("./daily.answers");
 const { isFinal, SIDES } = require("./daily.locks");
 const { isLeader } = require("./daily.roles");
 
@@ -85,7 +85,7 @@ const createReviews = ({ repository, userUnits, client, accessOf, assertCanSee, 
       await repository.lockSheet(conn, sheet.id_sheet);
       const current = await repository.findSheet(conn, date, idBoPhan);
       if (!isFinal(current)) {
-        throw ApiError.conflict("Phiếu đang mở khoá. Hai bên khoá phiếu lại rồi mới chốt xem xét được.");
+        throw ApiError.conflict("Phiếu đang mở khoá. Phiếu phải được khoá lại thì mới hoàn tất xem xét được.");
       }
       const row = (await repository.findReviews(conn, sheet.id_sheet)).find((r) => r.ma_nv === maNv);
       if (!row) throw ApiError.conflict("Lượt xem xét này đã xong. Vui lòng tải lại trang.");
@@ -96,9 +96,9 @@ const createReviews = ({ repository, userUnits, client, accessOf, assertCanSee, 
       );
       const sides = worker ? sidesFor(worker, leaders) : SIDES;
       if (!sides.includes(side) || !worker || !canScoreWorker(access, user, worker)) {
-        throw ApiError.forbidden("Lượt xem xét này do kiểm soát viên chốt.");
+        throw ApiError.forbidden("Lượt xem xét này do kiểm soát viên hoàn tất.");
       }
-      if (row[`${side}_reviewed_at`]) throw ApiError.conflict("Bạn đã chốt phần này rồi.");
+      if (row[`${side}_reviewed_at`]) throw ApiError.conflict("Bạn đã hoàn tất phần này rồi.");
       const isDone = sides.every((s) => s === side || row[`${s}_reviewed_at`]);
       await repository.closeReview(conn, row.id_response, side, isDone, actor);
       return { ...row, is_done: isDone };
@@ -108,7 +108,7 @@ const createReviews = ({ repository, userUnits, client, accessOf, assertCanSee, 
 
   // Kiểm soát viên đổi câu trả lời Không thành Có khi đang xem xét cho tổ trưởng bị trừ vì câu đó
   const canChangeAnswer = async (conn, sheet, access, answers) => {
-    if (!access.isManager || !answers.every((a) => a.isYes)) return false;
+    if (!AUDIT_DEDUCTS_LEADERS || !access.isManager || !answers.every((a) => a.isYes)) return false;
     const [rows, workers] = await Promise.all([
       repository.findReviews(conn, sheet.id_sheet),
       repository.findSheetWorkers(conn, sheet.id_sheet),

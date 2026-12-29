@@ -3,9 +3,10 @@
 // - Người chấm: người phụ trách bộ phận / phòng ban (Hi-TimeSheet hoặc được phân công) chấm
 //   phần mình, trừ tổ trưởng, quản lý và chính mình; kiểm soát viên và admin chấm được mọi
 //   người ở mọi bộ phận.
-// - Mỗi tiêu chí trả lời Có / Không (daily.answers.js): người phụ trách cam kết đã thực hiện, phải trả
-//   lời hết mới xác nhận được phiếu; kiểm soát viên chấm Không thì tổ trưởng bị trừ điểm.
-// - Điểm của NLĐ khác chỉ trừ khi được chọn là không đạt ở tiêu chí trả lời Không (không bắt buộc chọn).
+// - Mỗi tiêu chí trả lời Có / Không (daily.answers.js), chung cho hai bên: người phụ trách cam kết đã thực
+//   hiện, kiểm soát viên chấm lại thì ghi đè. Phải trả lời hết mới xác nhận được phiếu.
+// - Điểm chỉ trừ người được chọn là không đạt ở tiêu chí trả lời Không. Không thì phải chọn ít nhất một
+//   người mới khoá được phiếu.
 // - Mọi nhóm tiêu chí áp dụng cho mọi NLĐ. Chức vụ (daily.roles.js) chốt vào phiếu.
 // - Người làm tạm ở bộ phận khác: nơi đó dò được và ghi lỗi. Ghi lỗi thì họ chuyển tạm sang phiếu của
 //   nơi ghi trong ngày đó, bỏ hết lỗi thì về lại bộ phận gốc. Người đã có lỗi ở phiếu khác và tổ
@@ -22,6 +23,8 @@
 // - Ngày không làm việc (Chủ nhật, ngày nghỉ khai trên Tiện ích nội bộ): không tạo phiếu.
 // - Chỉ chấm được trong ngày. Phiếu ngày cũ khoá với mọi người, admin mở khoá thì mới chấm và xác
 //   nhận được (kể cả admin). NLĐ, tiêu chí và mức điểm lấy theo đúng ngày đó.
+// - TẠM BỎ KHOÁ CỦA KSNB (LOCK_SIDES ở daily.locks.js): người phụ trách khoá là điểm được chốt, kiểm
+//   soát viên và admin không khoá, chỉ chấm được trước lúc đó. Hai đoạn dưới là khi cần cả hai khoá.
 // - Xác nhận chia hai luồng riêng (daily.locks.js): người phụ trách khoá phần của mình, kiểm soát viên
 //   và admin khoá phần của mình, bên nào trước cũng được, bên đã khoá thì không sửa được nữa. Cả hai
 //   bên đã khoá thì điểm mới được chốt: danh sách NLĐ, vắng nghỉ và lỗi giữ nguyên từ lúc đó.
@@ -34,8 +37,25 @@ const { toUnitTree } = require("../criteria/criteria.service");
 const { indexAbsences, applyAbsences, buildRoster } = require("./daily.roster");
 const { createReviews, isReviewing } = require("./daily.review");
 const { roleOf, isLeader } = require("./daily.roles");
-const { AUDIT, sideOf, indexAnswers, missingAnswers, auditFailedOf } = require("./daily.answers");
-const { SIDES, isFinal, isSideLocked, isLockedFor, isAnyLocked } = require("./daily.locks");
+const {
+  SELF,
+  AUDIT,
+  sideOf,
+  indexAnswers,
+  missingAnswers,
+  unpickedAnswers,
+  auditFailedOf,
+} = require("./daily.answers");
+const {
+  SIDES,
+  LOCK_SIDES,
+  isFinal,
+  isSideLocked,
+  isLockedFor,
+  isAnyLocked,
+  isLastLock,
+  lockedAtOf,
+} = require("./daily.locks");
 const {
   MAX_SCORE,
   DEFAULT_DEDUCT,
@@ -469,7 +489,7 @@ const createDailyService = ({
     return {
       ...base,
       has_criteria: applied.size > 0 || sessions.length > 0,
-      // Checklist theo đợt, để sơ đồ biết khu vực nào không chấm trong ngày. Chỉ người xem được cả xưởng
+      // Checklist theo đợt, để biết checklist nào không chấm trong ngày. Chỉ người xem được cả xưởng
       sessions: access.isManager
         ? sessions.map((session) => ({ ...session, next_date: nextDateOf(session) }))
         : [],
@@ -658,7 +678,7 @@ const createDailyService = ({
       ten_bo_phan: unit.ten_bo_phan,
       ten_phong_ban: unit.ten_phong_ban,
       criteria,
-      // Bên của người đang xem, và câu trả lời của hai bên: { [mã tiêu chí]: { self, audit } }
+      // Bên của người đang xem, và câu trả lời của hai bên: { [mã tiêu chí]: { self, audit } }, audit ghi đè self
       side: sideOf(access),
       answers,
       // can_score: người đang xem có được chấm người này không; audit_failed: các tiêu chí kiểm soát
@@ -674,16 +694,11 @@ const createDailyService = ({
       moved_away: movedAway,
       // Lỗi ghi từ bộ phận này cho người của bộ phận khác, không tính vào phiếu này
       outside_violations: await withImages(outside, access, user, absences),
-      // Điểm đã chốt: cả hai bên đã khoá
+      // Điểm đã chốt: mọi bên phải khoá (LOCK_SIDES) đã khoá
       confirmed_at: sheet?.confirmed_at || null,
       confirmed_by: sheet?.confirmed_by || null,
       // Lúc mỗi bên khoá phần của mình, null = chưa khoá
-      locks: Object.fromEntries(
-        SIDES.map((side) => [
-          side,
-          sheet?.[`${side}_confirmed_at`] || sheet?.confirmed_at || null,
-        ])
-      ),
+      locks: Object.fromEntries(SIDES.map((side) => [side, lockedAtOf(sheet, side)])),
       // Còn trong hạn chấm: hôm nay, hoặc ngày cũ admin đã mở
       is_open_day: isOpenDay,
       can_edit: canEdit,
@@ -963,7 +978,15 @@ const createDailyService = ({
     return saved;
   };
 
-  // Trả lời Có / Không, mỗi bên một câu trả lời riêng. body: { id_bo_phan, date,
+  // Kiểm soát viên đã chấm câu này thì người phụ trách không đổi được. answers: như indexAnswers
+  const assertNotAudited = (side, answers, idCriteria, isYes) => {
+    const audited = answers[idCriteria]?.[AUDIT] ?? null;
+    if (side === SELF && audited !== null && audited !== isYes) {
+      throw ApiError.conflict("KSNB đã chấm câu này nên chỉ KSNB đổi được.");
+    }
+  };
+
+  // Trả lời Có / Không: người phụ trách trả lời, kiểm soát viên chấm lại thì ghi đè. body: { id_bo_phan, date,
   // answers: [{ id_daily_criteria, is_yes }] }
   const saveAnswers = async (user, body, actor) => {
     const idBoPhan = parseBoPhan(body?.id_bo_phan);
@@ -978,19 +1001,22 @@ const createDailyService = ({
     const access = await accessOf(user);
     const side = sideOf(access);
     const outside = await repository.findOutsideViolations(idBoPhan, date);
-    const save = async (conn, { idSheet, criteria, violations }) => {
+    const save = async (conn, { idSheet, criteria, violations, isReview = false }) => {
       const ids = new Set(criteria.map((c) => c.id));
       if (answers.some(({ idCriteria }) => !ids.has(idCriteria))) {
         throw ApiError.badRequest("Tiêu chí không áp dụng cho bộ phận này. Vui lòng tải lại trang.");
       }
-      // Lỗi bên này ghi từ bộ phận này thì phải bỏ trước, nếu không Có mà vẫn có người bị trừ
+      const current = indexAnswers(await repository.findAnswers(conn, idSheet));
+      answers.forEach((a) => assertNotAudited(side, current, a.idCriteria, a.isYes));
+      // Lỗi ghi từ bộ phận này, kể cả của bên kia, thì phải bỏ trước, nếu không Có mà vẫn có người bị trừ.
+      // Đang xem xét cho tổ trưởng thì lỗi của người khác ở câu đó vẫn khoá: giữ nguyên, kể cả lỗi
+      // nằm trong phiếu của bộ phận khác
+      const recorded = isReview ? [] : [...violations.filter((v) => !v.from_bo_phan), ...outside];
       const yes = new Set(answers.filter((a) => a.isYes).map((a) => a.idCriteria));
-      const left = [...violations.filter((v) => !v.from_bo_phan), ...outside].filter(
-        (v) => yes.has(v.id_daily_criteria) && (!v.side || v.side === side)
-      );
+      const left = recorded.filter((v) => yes.has(v.id_daily_criteria));
       if (left.length) {
         const names = [...new Set(left.map((v) => `${v.ma_nv} - ${v.ten_nv}`))].join(", ");
-        throw ApiError.conflict(`Còn người bị ghi không đạt: ${names}. Bỏ lỗi của họ rồi chọn Có.`);
+        throw ApiError.conflict(`Còn người bị ghi không đạt: ${names}. Chuyển họ thành Đạt rồi chọn Có.`);
       }
       await repository.saveAnswers(conn, idSheet, side, answers, actor);
     };
@@ -1015,8 +1041,8 @@ const createDailyService = ({
       await save(conn, {
         idSheet: sheet.id_sheet,
         criteria: readCriteria(sheet.criteria),
-        // Đang xem xét cho tổ trưởng: lỗi của người khác ở câu đó vẫn khoá, giữ nguyên
-        violations: isReview ? [] : await repository.findSheetViolations(conn, sheet.id_sheet),
+        violations: await repository.findSheetViolations(conn, sheet.id_sheet),
+        isReview,
       });
     });
   };
@@ -1094,6 +1120,10 @@ const createDailyService = ({
           await readLocked(conn, item, ids.get(item.idBoPhan), actor)
         );
       }
+      const here = opened.get(idBoPhan);
+      assertNotAudited(
+        side, indexAnswers(await repository.findAnswers(conn, here.idSheet)), idCriteria, false
+      );
       const moved = new Set(await moveGuests(conn, { idBoPhan, opened, byUnit }, actor));
       const itemsOf = (home) => new Map(
         [...byUnit].flatMap(([unit, items]) =>
@@ -1127,14 +1157,19 @@ const createDailyService = ({
     });
   };
 
-  // Khoá phần của bên đang xác nhận → true nếu cả hai bên đã khoá, tức là điểm được chốt
+  // Khoá phần của bên đang xác nhận → true nếu mọi bên phải khoá đã khoá, tức là điểm được chốt
   const confirm = (user, body, actor) =>
     editSheet(user, body, actor, async (conn, opened, access) => {
       const { idSheet, sheet, criteria, workers, violations } = opened;
+      const side = sideOf(access);
+      if (!LOCK_SIDES.includes(side)) {
+        throw ApiError.badRequest(
+          "Hiện KSNB không cần khoá phiếu. Điểm được chốt khi tổ trưởng khoá."
+        );
+      }
       if (!workers.length)
         throw ApiError.badRequest("Bộ phận không có NLĐ nào.");
-      const side = sideOf(access);
-      const isLast = SIDES.every((s) => s === side || isSideLocked(sheet, s));
+      const isLast = isLastLock(sheet, side);
       // Lỗi kiểm soát viên ghi thì để kiểm soát viên bỏ, trừ khi lần khoá này chốt điểm
       const blocking = new Set(
         violations.filter((v) => isLast || !isOtherSide(access, v)).map((v) => v.ma_nv)
@@ -1143,22 +1178,36 @@ const createDailyService = ({
       if (onLeave.length) {
         const names = onLeave.map((w) => `${w.ma_nv} - ${w.ten_nv}`).join(", ");
         throw ApiError.conflict(
-          `Chưa xác nhận được: ${names} đã được khai báo nghỉ nhưng còn lỗi. Bỏ lỗi của họ rồi xác nhận lại.`
+          `Chưa xác nhận được: ${names} đã được khai báo nghỉ nhưng còn lỗi. Chuyển họ thành Đạt rồi xác nhận lại.`
         );
       }
       const answers = indexAnswers(await repository.findAnswers(conn, idSheet));
-      const missing = missingAnswers(criteria, answers, side);
+      const missing = missingAnswers(criteria, answers);
       if (missing.length) {
         throw ApiError.conflict(
           `Còn ${missing.length}/${criteria.length} câu chưa chọn Có / Không nên chưa xác nhận được.`
         );
+      }
+      // Bộ phận không có ai đang làm mà người phụ trách chấm được thì không bắt chọn người
+      if (
+        side === SELF &&
+        workers.some((w) => w.status === "present" && canScoreWorker(access, user, w))
+      ) {
+        const outside = await repository.findOutsideViolations(sheet.id_bo_phan, sheet.score_date);
+        const unpicked = unpickedAnswers(criteria, answers, [...violations, ...outside]);
+        if (unpicked.length) {
+          throw ApiError.conflict(
+            `Câu ${unpicked.map((c) => c.codename).join(", ")} chọn Không nhưng chưa chọn người không đạt. Chọn ít nhất 1 người hoặc đổi thành Có.`
+          );
+        }
       }
       await repository.confirmSheet(conn, idSheet, side, isLast, actor);
       return isLast;
     });
 
   // Ngày cũ chưa chốt (kể cả chưa có phiếu): mở lại để hai bên chấm, khoá tiếp; phần đã khoá giữ nguyên.
-  // Còn lại: bỏ khoá của body.side (self | audit), bỏ trống = cả hai.
+  // Còn lại: bỏ khoá của body.side (self | audit), bỏ trống = cả hai. Chỉ một bên phải khoá thì luôn mở cả
+  // phiếu, nếu không phần còn khoá không ai khoá lại để chốt điểm được.
   const unlock = async (user, body, actor) => {
     const date = parseDate(body?.date);
     const [access, sheet] = await Promise.all([
@@ -1167,11 +1216,13 @@ const createDailyService = ({
     ]);
     if (!access.isAdmin)
       throw ApiError.forbidden("Chỉ admin được mở khoá phiếu.");
-    const side = body.side ?? null;
-    if (side !== null && !SIDES.includes(side)) {
+    const wanted = body.side ?? null;
+    if (wanted !== null && !SIDES.includes(wanted)) {
       throw ApiError.badRequest("Phần mở khoá không hợp lệ.");
     }
-    if (isFinal(sheet) || canEditDate(date, sheet)) {
+    const isSingleLock = LOCK_SIDES.length === 1;
+    const side = isSingleLock ? null : wanted;
+    if (isFinal(sheet) || canEditDate(date, sheet) || (isSingleLock && isAnyLocked(sheet))) {
       if (!sheet || !(await repository.unlockSheet(sheet.id_sheet, side, actor))) {
         throw ApiError.conflict("Phiếu này không còn khoá.");
       }
@@ -1223,7 +1274,7 @@ const createDailyService = ({
         );
       }
       if (isOtherSide(access, violation)) {
-        throw ApiError.forbidden("Lỗi này do kiểm soát viên ghi, chỉ kiểm soát viên sửa, bỏ được.");
+        throw ApiError.forbidden("Lỗi này do kiểm soát viên ghi, chỉ kiểm soát viên sửa hoặc chuyển thành Đạt được.");
       }
       assertCanScoreWorker(access, user, violation);
       if (!isReviewing(violation, access)) {
@@ -1270,7 +1321,7 @@ const createDailyService = ({
       actor,
       async (conn, { idSheet, criteria, violations }) => {
         if (!violations.some((v) => v.id_violation === violation.id_violation)) {
-          throw ApiError.notFound("Lỗi này vừa được bỏ.");
+          throw ApiError.notFound("Lỗi này vừa được chuyển thành Đạt.");
         }
         const criterion = criteria.find((c) => c.id === violation.id_daily_criteria);
         await repository.saveViolation(

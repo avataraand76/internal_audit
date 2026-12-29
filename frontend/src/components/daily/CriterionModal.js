@@ -1,5 +1,6 @@
 // frontend/src/components/daily/CriterionModal.js
-// Người không đạt của một tiêu chí đã chọn Không (không bắt buộc có): danh sách người không đạt, và chọn thêm người theo tên hoặc số thẻ. Mục con
+// Người không đạt của một tiêu chí chọn Không: danh sách người không đạt, và chọn thêm người theo tên hoặc
+// số thẻ. Phải chọn ít nhất một người (isRequired). Mục con
 // tick riêng từng người; ghi chú và ảnh lưu giống nhau cho những người đã chọn. Bấm vào một người đã
 // ghi để sửa phần của người đó. Gõ tìm thì ra cả người của bộ phận khác (sang làm tạm): ghi lỗi thì họ
 // chuyển tạm sang phiếu đang chấm trong ngày đó, trừ tổ trưởng và người đã có lỗi ở bộ phận của họ.
@@ -17,11 +18,11 @@ import ImageHandler from "../ImageHandler";
 import { apiErrorMessage } from "../criteriaV2/labels";
 import { useIsMobile } from "../../hooks/useMediaQuery";
 import { toPhotoForm } from "../../utils/images";
-import PersonName, { PersonOption, otherUnitOf } from "./PersonName";
+import OutsiderConfirm from "./OutsiderConfirm";
+import PersonName, { OUTSIDE, PersonOption, otherUnitOf } from "./PersonName";
 import ViolationModal, { MAX_IMAGES } from "./ViolationModal";
 import { itemLetter, normalize, recordedBy } from "./format";
 import { ReviewTag } from "./ReviewList";
-import { presentLeaders } from "./answers";
 import { TITLES } from "./roles";
 import useModalLayout from "./useModalLayout";
 
@@ -36,8 +37,13 @@ const toOption = (person) => ({
   disabled: Boolean(person.blocked) || person.status !== "present",
 });
 
-// Người của bộ phận khác: nền cam ở mọi chỗ trong cửa sổ này
-const OUTSIDE = "tw-bg-orange-100 tw-border-orange-400";
+// Đã khai báo nghỉ mà còn lỗi khác chưa bỏ: không ghi thêm được. Tiêu chí chấm cho công nhân nên không
+// chọn tổ trưởng
+const withBlocked = (w) => {
+  const blocked =
+    w.blocked || w.declared_leave || (w.role === "to_truong" && "không chấm tổ trưởng");
+  return blocked ? { ...w, blocked } : w;
+};
 
 // Một người trong ô chọn. showName: hiện cả tên, không thì chỉ số thẻ
 const PersonTag = ({ person, showName, onClose }) => (
@@ -78,7 +84,7 @@ const FailureRow = ({ violation, isOutside, isReviewing, items, onClick }) => (
       </div>
       {violation.declared_leave && (
         <div className="tw-text-sm tw-text-orange-700">
-          Đã khai báo nghỉ ({violation.declared_leave}), cần bỏ lỗi này
+          Đã khai báo nghỉ ({violation.declared_leave}), cần chuyển thành Đạt
         </div>
       )}
       {!isOutside && violation.home_ten_bo_phan && (
@@ -189,7 +195,8 @@ const PersonItems = ({ person, items, failed, open, onOpen, onToggle }) => {
 };
 
 // violations: các lỗi của tiêu chí này trong phiếu, và lỗi ghi từ đây cho người của bộ phận khác
-// unitName: tên bộ phận đang chấm; isAudit: kiểm soát viên chấm, tổ trưởng tự bị trừ điểm
+// onRecorded([lỗi]), onRemoved([mã lỗi]): gọi ngay khi ghi, bỏ xong; onChanged: tải lại phiếu
+// unitName: tên bộ phận đang chấm; isAudit: kiểm soát viên đang chấm
 const CriterionModal = ({
   open,
   criterion,
@@ -200,20 +207,17 @@ const CriterionModal = ({
   date,
   canEdit,
   isAudit,
+  isRequired,
   reviewCodes = [],
   canRemediate,
   onClose,
   afterClose,
+  onRecorded,
+  onRemoved,
   onChanged,
 }) => {
   const items = criterion.items || [];
-  // Đã khai báo nghỉ mà còn lỗi khác chưa bỏ: không ghi thêm được
-  const leaders = isAudit ? presentLeaders(sheetWorkers) : [];
-  const workers = sheetWorkers.map((w) => {
-    const blocked =
-      w.declared_leave || (leaders.includes(w) && "tự bị trừ khi chấm Không");
-    return blocked ? { ...w, blocked } : w;
-  });
+  const workers = sheetWorkers.map(withBlocked);
   const [others, setOthers] = useState([]); // người của bộ phận khác
   const [othersError, setOthersError] = useState("");
   const [search, setSearch] = useState("");
@@ -237,6 +241,8 @@ const CriterionModal = ({
   const [images, setImages] = useState([]);
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  // Người của bộ phận khác đang chờ xác nhận có làm việc ở đây
+  const [confirming, setConfirming] = useState({ open: false, people: [] });
   const layout = useModalLayout();
   const isMobile = useIsMobile();
   const picker = useRef(null);
@@ -250,7 +256,7 @@ const CriterionModal = ({
           params: { date, criterion: criterion.id },
         }
       );
-      setOthers(response.data.data);
+      setOthers(response.data.data.map(withBlocked));
       setOthersError("");
     } catch (error) {
       setOthersError(apiErrorMessage(error));
@@ -290,7 +296,8 @@ const CriterionModal = ({
     ? chosen.filter((code) => !failedOf(code).length)
     : [];
   const problem =
-    (!chosen.length && "Chọn người không đạt.") ||
+    (!chosen.length &&
+      (isRequired ? "Chọn ít nhất 1 người không đạt." : "Chọn người không đạt.")) ||
     (missingItems.length > 0 &&
       `Chọn mục không đạt cho: ${missingItems.join(", ")}.`) ||
     (images.length > MAX_IMAGES && `Tối đa ${MAX_IMAGES} ảnh.`);
@@ -316,6 +323,33 @@ const CriterionModal = ({
     return !missing.length;
   };
 
+  // Lỗi vừa ghi, cùng dạng với lỗi trong phiếu, để hiện ngay trong lúc chờ tải lại
+  const toViolation = ({ ma_nv, id_violation }) => {
+    const { ten_nv, role, id_bo_phan, ten_bo_phan, home_ten_bo_phan, moves } =
+      workerOf.get(ma_nv);
+    // Người của bộ phận khác không chuyển sang được: lỗi nằm ở phiếu của bộ phận họ
+    const isOutside = Boolean(ten_bo_phan) && !moves;
+    return {
+      id_violation,
+      id_daily_criteria: criterion.id,
+      ma_nv,
+      ten_nv,
+      role,
+      side: isAudit ? "audit" : "self",
+      id_bo_phan: isOutside ? id_bo_phan : idBoPhan,
+      ten_bo_phan: isOutside ? ten_bo_phan : unitName,
+      home_ten_bo_phan: isOutside ? null : ten_bo_phan || home_ten_bo_phan || null,
+      from_bo_phan: isOutside ? idBoPhan : null,
+      from_ten_bo_phan: isOutside ? unitName : null,
+      failed_items: failedOf(ma_nv),
+      note: note.trim() || null,
+      images: [],
+      declared_leave: null,
+      can_edit: true,
+      criterion,
+    };
+  };
+
   const save = async () => {
     setSaving(true);
     try {
@@ -333,7 +367,9 @@ const CriterionModal = ({
       });
       const saved = response.data.data.violations;
       // Ảnh lỗi thì giữ cửa sổ mở để bấm vào từng người tải lại
-      if (!images.length || (await uploadImages(saved))) {
+      const isDone = !images.length || (await uploadImages(saved));
+      onRecorded(saved.map(toViolation));
+      if (isDone) {
         message.success(`Đã ghi ${saved.length} người không đạt`);
         onClose();
       }
@@ -349,52 +385,14 @@ const CriterionModal = ({
     }
   };
 
-  // Có người của bộ phận khác thì hỏi lại trước khi ghi, phòng khi chọn nhầm người trùng tên
+  const closeConfirm = () => setConfirming((prev) => ({ ...prev, open: false }));
+  // Có người của bộ phận khác thì phải xác nhận trước khi ghi
   const askSave = () => {
-    const outside = chosen
+    const people = chosen
       .map((code) => workerOf.get(code))
       .filter((w) => w.ten_bo_phan);
-    if (!outside.length) {
-      save();
-      return;
-    }
-    Modal.confirm({
-      title: `Có ${outside.length} người không thuộc ${unitName}`,
-      content: (
-        <>
-          <div className="tw-flex tw-flex-col tw-gap-1">
-            {outside.map((w) => (
-              <div
-                key={w.ma_nv}
-                className={`tw-border tw-border-solid tw-rounded tw-px-2 tw-py-1 tw-break-words ${OUTSIDE}`}
-              >
-                <span className="tw-font-semibold">
-                  {w.ma_nv} - {w.ten_nv}
-                </span>{" "}
-                · {w.ten_bo_phan}
-                {!w.moves && (
-                  <div className="tw-text-sm">
-                    Không chuyển sang: lỗi trừ điểm ở {w.ten_bo_phan}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="tw-mt-2">
-            {outside.some((w) => w.moves)
-              ? `Hôm đó họ được chuyển tạm sang ${unitName}: điểm và thưởng tính ở đây, bộ phận của họ không tính nữa. Bỏ hết lỗi thì họ về lại bộ phận cũ.`
-              : "Tổ trưởng và người đã có lỗi ở bộ phận của họ thì vẫn tính điểm ở bộ phận đó."}
-          </div>
-        </>
-      ),
-      okText: "Tiếp tục",
-      cancelText: "Xem lại",
-      okButtonProps: { danger: true },
-      // Không trả về promise: đóng cảnh báo ngay, cửa sổ chính hiện đang lưu
-      onOk: () => {
-        save();
-      },
-    });
+    if (people.length) setConfirming({ open: true, people });
+    else save();
   };
 
   const editing = violations.find((v) => v.id_violation === editingId);
@@ -420,7 +418,9 @@ const CriterionModal = ({
         <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-end tw-gap-2">
           {canEdit &&
             problem &&
-            (chosen.length > 0 || images.length > MAX_IMAGES) && (
+            (chosen.length > 0 ||
+              images.length > MAX_IMAGES ||
+              (isRequired && !violations.length)) && (
               <span className="tw-w-full sm:tw-w-auto sm:tw-flex-1 tw-text-left tw-text-gray-500">
                 {problem}
               </span>
@@ -476,9 +476,11 @@ const CriterionModal = ({
                 htmlFor="daily-people"
                 className="tw-block tw-font-semibold tw-mb-1"
               >
-                {violations.length
-                  ? "Thêm người không đạt"
-                  : `${isAudit ? "Công nhân" : "Người"} không đạt (nếu có, để trừ điểm)`}
+                {violations.length > 0 && "Thêm người không đạt"}
+                {!violations.length &&
+                  (isRequired
+                    ? "Người không đạt (chọn ít nhất 1 người)"
+                    : "Người không đạt (nếu có, để trừ điểm)")}
               </label>
               <Select
                 ref={picker}
@@ -533,8 +535,8 @@ const CriterionModal = ({
               )}
               {workers.some((w) => !w.can_score) && (
                 <div className="tw-text-sm tw-text-gray-500 tw-mt-1">
-                  Tổ trưởng, quản lý và chính bạn do kiểm soát viên chấm nên
-                  không có trong danh sách.
+                  Tổ trưởng, quản lý và chính bạn không chấm ở đây nên không có
+                  trong danh sách.
                 </div>
               )}
             </div>
@@ -594,12 +596,23 @@ const CriterionModal = ({
         )}
       </div>
 
+      <OutsiderConfirm
+        open={confirming.open}
+        people={confirming.people}
+        unitName={unitName}
+        onClose={closeConfirm}
+        onConfirm={() => {
+          closeConfirm();
+          save();
+        }}
+      />
       <ViolationModal
         target={
           editing ? { worker: editing, criterion, violation: editing } : null
         }
         canRemediate={canRemediate}
         onClose={() => setEditingId(null)}
+        onRemoved={onRemoved}
         onChanged={onChanged}
       />
     </Modal>

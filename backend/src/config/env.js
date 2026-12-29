@@ -30,11 +30,17 @@ module.exports = {
     apiUrl: process.env.TIEN_ICH_API_URL?.trim().replace(/\/+$/, "") || null,
     apiKey: process.env.TRAT_TU_INTEGRATION_KEY?.trim() || null,
   },
-  // Thông báo đẩy. Tạo khoá bằng: npx web-push generate-vapid-keys. Để trống = không đẩy. Mỗi máy chủ
+  // Thông báo đẩy. Tạo khoá bằng: node scripts/createVapidKeys.js. Để trống = không đẩy. Mỗi máy chủ
   // một cặp khoá; đổi khoá thì mọi người phải bật lại thông báo.
   webPush: {
     publicKey: process.env.VAPID_PUBLIC_KEY?.trim() || null,
     privateKey: process.env.VAPID_PRIVATE_KEY?.trim() || null,
     subject: process.env.VAPID_SUBJECT?.trim() || "mailto:no-reply@example.com",
   },
+  // Khi thử: chỉ gửi thông báo (chuông và đẩy) cho các tài khoản này, vd "VLH-09802,VLH-00000".
+  // Để trống = gửi cho mọi người liên quan
+  notifyOnly: (process.env.NOTIFY_ONLY || "")
+    .split(",")
+    .map((user) => user.trim())
+    .filter(Boolean),
 };

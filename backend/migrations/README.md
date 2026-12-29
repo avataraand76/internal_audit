@@ -41,6 +41,7 @@ dùng tên cũ: `tb_phase_test` nay là `tb_phase`, `tb_daily_sheet_test` nay l�
 | `2026_12_29f_ksnb_daily_two_locks.sql` | Hai khoá riêng của phiếu: thêm cột `self_confirmed_*`, `audit_confirmed_*` vào `tb_daily_sheet`, `side` vào `tb_daily_sheet_unlock`. Đã chạy ngày 29/12/2026 |
 | `2026_12_29g_ksnb_notification.sql` | Thông báo: bảng `tb_notification`, `tb_push_device`. Cần `VAPID_*` trong `backend/.env`, và web phải chạy https thì mới đẩy được. Đã chạy ngày 29/12/2026 |
 | `2026_12_29h_ksnb_daily_review.sql` | Xem xét lại khi NLĐ không đồng ý điểm: thêm cột `*_reviewed_*`, `sent_at`, `send_error` vào `tb_daily_score_response`. Cần `TIEN_ICH_API_URL`, `TRAT_TU_INTEGRATION_KEY` trong `backend/.env`. Đã chạy ngày 29/12/2026 |
+| `2026_12_29i_ksnb_daily_self_lock_only.sql` | Tạm bỏ khoá của KSNB: chốt điểm các phiếu mà tổ trưởng đã khoá, đang chờ KSNB. Đã chạy ngày 29/12/2026 (38 phiếu mẫu) |
 | `2026_12_29e_ksnb_daily_guest_worker.sql` | Người chuyển tạm sang bộ phận khác: thêm cột `home_bo_phan` (bộ phận gốc) vào `tb_daily_sheet_worker`. Đã chạy ngày 29/12/2026 |
 
 ## Cấu trúc mới làm gì
@@ -53,10 +54,10 @@ dùng tên cũ: `tb_phase_test` nay là `tb_phase`, `tb_daily_sheet_test` nay l�
   báo cáo (GĐ3), phạm vi khắc phục (GĐ4).
 - Chấm điểm hằng ngày (`/daily`, trang `/daily-score`): bộ phận được chấm là
   bộ phận nằm trong phạm vi của checklist cá nhân đang dùng; bộ phận thuộc nhiều checklist thì phiếu gộp tiêu chí
-  của các checklist đó. Mỗi tiêu chí trả lời Có / Không, người phụ trách và kiểm soát viên lưu riêng
-  (`daily.answers.js`): người phụ trách cam kết đã thực hiện, phải trả lời hết mới xác nhận được phiếu, Không thì chọn
-  thêm NLĐ không đạt nếu có; kiểm soát viên (admin) chấm Không thì mọi tổ trưởng có mặt của bộ phận bị trừ điểm, chọn
-  thêm NLĐ được. Mọi nhóm tiêu chí áp dụng
+  của các checklist đó. Mỗi tiêu chí trả lời Có / Không, một kết quả chung cho hai bên
+  (`daily.answers.js`): người phụ trách cam kết đã thực hiện, kiểm soát viên (admin) chấm lại thì ghi đè và người phụ
+  trách không đổi được nữa. Phải trả lời hết mới xác nhận được phiếu, Không thì phải chọn ít nhất một NLĐ không đạt, chỉ
+  người được chọn bị trừ điểm (không tự trừ tổ trưởng như trước, `AUDIT_DEDUCTS_LEADERS`). Mọi nhóm tiêu chí áp dụng
   cho mọi NLĐ của bộ phận. Chức vụ hiện cạnh tên: tổ trưởng, tổ phó theo mã `KH` của `Hr_NhanVien`, quản đốc
   theo `pm_xac_nhan_cong.pm_phan_quyen_cong_luong` của Tiện ích nội bộ (chỉ đọc), chốt vào phiếu; quy tắc ở
   `src/modules/daily/daily.roles.js`. Người phụ trách bộ phận chỉ chấm công nhân (gồm tổ phó); tổ trưởng, quản đốc, quản
@@ -71,8 +72,8 @@ dùng tên cũ: `tb_phase_test` nay là `tb_phase`, `tb_daily_sheet_test` nay l�
   trong phiếu của những ngày và phòng ban được kiểm soát viên / admin mở (thẻ Lịch chấm, `daily.schedule.js`); bộ
   phận chỉ có checklist theo đợt thì ngày không mở không có phiếu, không có điểm và thưởng. Lỗi của đợt trừ vào điểm
   của chính ngày đó.
-  Kiểm soát viên và admin chọn chỗ chấm theo khu vực của xưởng (`frontend/src/components/daily/areas.js`): khu vực gắn
-  với checklist qua số trong tên checklist, vd "(Check list số 2)".
+  Kiểm soát viên và admin chọn chỗ chấm theo danh sách checklist của từng xưởng
+  (`frontend/src/components/daily/areas.js`).
   NLĐ đang làm việc lấy thẳng từ SQL Server Hi-TimeSheet
   (`Hr_NhanVien`, không qua `sync_nhan_vien` vì bản đồng bộ còn sót người đã xoá / nghỉ), bỏ người đã thôi việc
   (`staff_profile`). Vắng, nghỉ lấy từ SQL Server Hi-TimeSheet (biến `MSSQL_*` trong `.env`, chỉ đọc), cùng
@@ -83,7 +84,9 @@ dùng tên cũ: `tb_phase_test` nay là `tb_phase`, `tb_daily_sheet_test` nay l�
   ngày nào dùng mức của ngày đó và chốt vào phiếu lúc mở phiếu. Xác nhận chia hai luồng riêng
   (`daily.locks.js`): người phụ trách và kiểm soát viên (admin) mỗi bên trả lời hết các câu rồi tự khoá phần của mình,
   trong ngày, bên nào trước cũng được; cả hai đã khoá thì điểm mới được chốt. Chỉ admin mở khoá được, từng bên hoặc
-  cả hai (có lưu lịch sử), mở rồi bên đó phải khoá lại. Ngày cũ vẫn hiện đủ bộ phận; phiếu ngày cũ khoá với mọi người, admin mở khoá
+  cả hai (có lưu lịch sử), mở rồi bên đó phải khoá lại. **Tạm thời bỏ khoá của KSNB** (`LOCK_SIDES` ở
+  `daily.locks.js` và `frontend/src/components/daily/answers.js`): người phụ trách khoá là chốt điểm, kiểm soát viên
+  chỉ chấm được trước lúc đó, admin mở khoá thì mở cả phiếu. Ngày cũ vẫn hiện đủ bộ phận; phiếu ngày cũ khoá với mọi người, admin mở khoá
   thì admin và người phụ trách mới chấm bù và xác nhận được. NLĐ lấy theo
   bảng chấm công của đúng ngày đó. Ngày không làm việc thì không tạo phiếu: Chủ nhật và các ngày trong
   `dang_ky_nghi_phep.leave_holidays` (ngày lễ, phép tập trung, nghỉ bù, Nhân sự tải lên ở Tiện ích nội bộ, chỉ

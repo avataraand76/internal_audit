@@ -8,6 +8,9 @@ import { TITLES } from "./roles";
 // home_ten_bo_phan = người đã chuyển tạm sang phiếu này
 export const otherUnitOf = (person) => person.ten_bo_phan || person.home_ten_bo_phan || null;
 
+// Người của bộ phận khác: nền cam ở mọi chỗ trong cửa sổ chọn người
+export const OUTSIDE = "tw-bg-orange-100 tw-border-orange-400";
+
 export const Title = ({ role, className }) =>
   TITLES[role] ? (
     <Tag color="blue" className={`!tw-mr-0 !tw-ml-2 tw-font-normal ${className || ""}`}>

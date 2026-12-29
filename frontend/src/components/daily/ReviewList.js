@@ -1,7 +1,7 @@
 // frontend/src/components/daily/ReviewList.js
-// Những người không đồng ý điểm, đang chờ xem xét lại: lý do, bên nào đã chốt và nút chốt.
+// Những người không đồng ý điểm, đang chờ xem xét lại: lý do, bên nào đã xem xét và nút xem xét.
 import React from "react";
-import { Button, Popconfirm, Tag } from "antd";
+import { Button, Tag } from "antd";
 import { SIDE_LABELS } from "./answers";
 import { anchors, showCriterion } from "./reviews";
 
@@ -13,36 +13,27 @@ export const ReviewTag = () => (
 
 const statusOf = (review) =>
   review.sides
-    .map((side) => `${SIDE_LABELS[side]} ${review.done[side] ? "đã chốt" : "chưa chốt"}`)
+    .map((side) => `${SIDE_LABELS[side]} ${review.done[side] ? "đã xem xét" : "chưa xem xét"}`)
     .join(" · ");
 
-// onClose(review): chốt phần của mình, hoặc gửi lại sang Tiện ích
-export const ReviewAction = ({ review, busy, onClose }) => {
+// onOpen(review): mở cửa sổ xem xét (ReviewModal); onResend(review): gửi lại kết quả sang Tiện ích
+export const ReviewAction = ({ review, busy, onOpen, onResend }) => {
   if (review.can_resend) {
     return (
-      <Button size="small" loading={busy} onClick={() => onClose(review)}>
+      <Button size="small" loading={busy} onClick={() => onResend(review)}>
         Gửi lại sang Tiện ích
       </Button>
     );
   }
-  if (!review.can_close) return null;
+  if (!review.can_edit) return null;
   return (
-    <Popconfirm
-      title={`Chốt xem xét cho ${review.ma_nv} - ${review.ten_nv}?`}
-      description="Chốt rồi thì bạn không sửa lỗi của người này được nữa. Đủ các bên chốt thì kết quả được báo sang Tiện ích."
-      okText="Chốt"
-      cancelText="Hủy"
-      overlayStyle={{ maxWidth: 340 }}
-      onConfirm={() => onClose(review)}
-    >
-      <Button size="small" type="primary" loading={busy}>
-        Chốt xem xét
-      </Button>
-    </Popconfirm>
+    <Button size="small" type="primary" onClick={() => onOpen(review)}>
+      Xem xét lại
+    </Button>
   );
 };
 
-const ReviewList = ({ sheet, busy, onClose }) => {
+const ReviewList = ({ sheet, busy, onOpen, onResend }) => {
   const nameOf = new Map(sheet.criteria.map((c) => [c.id, c.codename]));
   return sheet.reviews.map((review) => (
     <div
@@ -79,7 +70,7 @@ const ReviewList = ({ sheet, busy, onClose }) => {
           </div>
         )}
       </div>
-      <ReviewAction review={review} busy={busy} onClose={onClose} />
+      <ReviewAction review={review} busy={busy} onOpen={onOpen} onResend={onResend} />
     </div>
   ));
 };

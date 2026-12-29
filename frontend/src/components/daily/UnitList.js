@@ -4,7 +4,7 @@ import React from "react";
 import { Empty, Tag } from "antd";
 import UnitCards from "./UnitCards";
 
-// Tổ trưởng và KSNB khoá riêng, cả hai đã khoá là đã chốt điểm → [màu, chữ]
+// Các bên phải khoá (LOCK_SIDES ở answers.js) đều đã khoá là đã chốt điểm → [màu, chữ]
 export const statusOf = (unit) => {
   if (unit.confirmed) return ["green", "Đã chốt điểm"];
   if (unit.self_locked) return ["blue", "Tổ trưởng đã khoá"];
@@ -20,7 +20,7 @@ const StatusTag = ({ unit }) => {
   );
 };
 
-const UnitList = ({ data, title, onSelect }) => {
+const UnitList = ({ data, onSelect }) => {
   if (!data.units.length) {
     let text = "Ngày này không có bộ phận nào cần chấm";
     if (data.day_off) {
@@ -36,7 +36,6 @@ const UnitList = ({ data, title, onSelect }) => {
   return (
     <UnitCards
       units={data.units}
-      title={title}
       note={(units) =>
         `đã chốt điểm ${units.filter((unit) => unit.confirmed).length}/${units.length} bộ phận`
       }

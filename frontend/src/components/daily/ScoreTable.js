@@ -1,6 +1,6 @@
 // frontend/src/components/daily/ScoreTable.js
 // Bảng điểm theo tháng: thẻ các bộ phận, và bảng điểm + tiền thưởng của từng NLĐ khi mở một bộ
-// phận. Chỉ tính những ngày đã chốt điểm (tổ trưởng và KSNB đều đã khoá phiếu).
+// phận. Chỉ tính những ngày đã chốt điểm (tổ trưởng đã khoá phiếu).
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, DatePicker, Empty, Input, Spin, Table, Tooltip } from "antd";
 import { ArrowLeftOutlined, SearchOutlined } from "@ant-design/icons";

@@ -254,7 +254,7 @@ const WorkerScore = ({
         <Alert
           type="warning"
           showIcon
-          message={`Đã khai báo nghỉ (${worker.declared_leave}) nhưng còn lỗi. Bỏ hết lỗi của người này thì phiếu mới xác nhận được.`}
+          message={`Đã khai báo nghỉ (${worker.declared_leave}) nhưng còn lỗi. Chuyển hết các lỗi của người này thành Đạt thì phiếu mới xác nhận được.`}
         />
       )}
       {isPresent && !criteria.length && (
@@ -302,7 +302,7 @@ const WorkerScore = ({
             </h3>
             {canEdit && (
               <div className="tw-text-sm tw-text-gray-500">
-                Bấm vào tiêu chí không đạt để sửa hoặc bỏ lỗi. Ghi lỗi mới ở phần Theo tiêu chí của
+                Bấm vào tiêu chí không đạt để sửa hoặc chuyển thành Đạt. Ghi lỗi mới ở phần Theo tiêu chí của
                 bộ phận.
               </div>
             )}

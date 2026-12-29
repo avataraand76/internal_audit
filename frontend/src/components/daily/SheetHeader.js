@@ -1,23 +1,25 @@
 // frontend/src/components/daily/SheetHeader.js
 // Đầu phiếu chấm của một bộ phận: tên, trạng thái khoá của hai bên, nút xác nhận / mở khoá và các
-// thông báo. Tổ trưởng và KSNB khoá riêng, cả hai đã khoá thì điểm mới được chốt.
+// thông báo. Các bên phải khoá (LOCK_SIDES) đều đã khoá thì điểm mới được chốt.
 import React from "react";
 import { Alert, Button, Tag } from "antd";
 import { ArrowLeftOutlined, CheckCircleOutlined, UnlockOutlined } from "@ant-design/icons";
 import moment from "moment";
-import { OTHER_SIDE, SIDE_LABELS } from "./answers";
+import { LOCK_SIDES, SIDE_LABELS } from "./answers";
 
 // Vì sao điểm chưa chốt, "" nếu đang chấm bình thường
 const pendingText = (sheet) => {
   const { side, locks, can_edit: canEdit, is_open_day: isOpenDay } = sheet;
   if (canEdit) return "";
+  const missing = LOCK_SIDES.filter((item) => !locks[item])
+    .map((item) => SIDE_LABELS[item])
+    .join(" và ");
+  // Phiếu khoá từ lúc còn cần cả hai bên, chưa được chốt
+  if (!missing) return "Phiếu đã khoá nhưng điểm chưa được chốt. Nhờ admin mở khoá rồi khoá lại.";
   if (isOpenDay) {
-    return `${SIDE_LABELS[side]} đã khoá phần của mình. Điểm được chốt khi ${
-      SIDE_LABELS[OTHER_SIDE[side]]
-    } cũng khoá phiếu.`;
+    return `${SIDE_LABELS[side]} đã khoá phần của mình. Điểm được chốt khi ${missing} cũng khoá phiếu.`;
   }
-  const missing = Object.keys(SIDE_LABELS).filter((item) => !locks[item]);
-  return `${missing.map((item) => SIDE_LABELS[item]).join(" và ")} chưa khoá phiếu nên điểm ngày này không được chốt. ${
+  return `${missing} chưa khoá phiếu nên điểm ngày này không được chốt. ${
     sheet.can_unlock ? "Bấm Mở khoá để chấm tiếp." : "Cần chấm tiếp thì nhờ admin mở khoá."
   }`;
 };
@@ -69,7 +71,7 @@ const SheetHeader = ({ sheet, busy, onConfirm, onUnlock, onBack }) => {
               Mở khoá
             </Button>
           )}
-          {canEdit && (
+          {canEdit && LOCK_SIDES.includes(sheet.side) && (
             <Button
               type="primary"
               loading={busy}

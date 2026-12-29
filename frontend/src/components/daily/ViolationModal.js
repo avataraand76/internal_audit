@@ -68,6 +68,7 @@ const ViolationModal = ({
   target: openTarget,
   canRemediate,
   onClose,
+  onRemoved, // ([mã lỗi]) gọi ngay khi bỏ xong, không bắt buộc; onChanged: tải lại dữ liệu
   onChanged,
 }) => {
   const [note, setNote] = useState("");
@@ -160,11 +161,13 @@ const ViolationModal = ({
 
   const removeViolation = () =>
     run(
-      () =>
-        axios.delete(`${API_URL}/daily/violations/${violation.id_violation}`),
+      async () => {
+        await axios.delete(`${API_URL}/daily/violations/${violation.id_violation}`);
+        onRemoved?.([violation.id_violation]);
+      },
       {
         close: true,
-        success: "Đã bỏ lỗi",
+        success: "Đã chuyển thành Đạt",
       }
     );
 
@@ -196,14 +199,14 @@ const ViolationModal = ({
         </Button>
         {canEdit && violation && (
           <Popconfirm
-            title="Bỏ lỗi của người này?"
-            description="Ghi chú và ảnh của lỗi sẽ bị xoá."
-            okText="Bỏ lỗi"
+            title="Chuyển người này thành Đạt?"
+            description="Ghi chú và ảnh vi phạm sẽ bị xoá."
+            okText="Chuyển thành Đạt"
             cancelText="Hủy"
             onConfirm={removeViolation}
           >
             <Button color="green" variant="solid" disabled={saving}>
-              Bỏ lỗi
+              Chuyển thành Đạt
             </Button>
           </Popconfirm>
         )}

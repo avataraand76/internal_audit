@@ -2,6 +2,7 @@
 // Chỉ chứa SQL. Ghi vào các bảng tb_daily_*; các DB nhân sự CHỈ ĐỌC.
 const { STILL_WORKING } = require("../auth/auth.repository");
 const createChecklistRepository = require("./daily.checklist.repository");
+const { AUDIT_DEDUCTS_LEADERS } = require("./daily.answers");
 
 const HR = "sync_data_hi_time_sheet";
 // Quản đốc X1, X2, X3, X4, Cắt trong pm_phan_quyen_cong_luong_chuc_danh của Tiện ích nội bộ
@@ -235,7 +236,8 @@ const createDailyRepository = (pool) => {
       sheetIds
     );
 
-  // Lỗi đã ghi, và tiêu chí kiểm soát viên chấm Không tính cho tổ trưởng có mặt (daily.answers.js)
+  // Lỗi đã ghi; thêm tiêu chí kiểm soát viên chấm Không tính cho tổ trưởng có mặt nếu có dùng
+  // AUDIT_DEDUCTS_LEADERS (daily.answers.js)
   const findFailures = async (sheetIds) =>
     (
       await Promise.all([
@@ -244,7 +246,7 @@ const createDailyRepository = (pool) => {
            WHERE deleted_at IS NULL AND id_sheet IN (?)`,
           sheetIds
         ),
-        findBySheets(
+        AUDIT_DEDUCTS_LEADERS ? findBySheets(
           `SELECT a.id_sheet, w.ma_nv, a.id_daily_criteria, NULL AS failed_items
            FROM tb_daily_answer a
            JOIN tb_daily_sheet_worker w
@@ -255,7 +257,7 @@ const createDailyRepository = (pool) => {
                WHERE v.id_sheet = a.id_sheet AND v.ma_nv = w.ma_nv
                  AND v.id_daily_criteria = a.id_daily_criteria AND v.deleted_at IS NULL)`,
           sheetIds
-        ),
+        ) : [],
       ])
     ).flat();
 
@@ -290,6 +292,34 @@ const createDailyRepository = (pool) => {
        WHERE id_sheet = ? AND id_daily_criteria IN (?) AND deleted_at IS NULL`,
       [actor, idSheet, criteriaIds]
     );
+
+  // Vừa bỏ một lỗi: Không phải có ít nhất một người (unpickedAnswers ở daily.answers.js), nên
+  // - phiếu chưa khoá: câu Không của người phụ trách mà không còn ai không đạt thì về chưa trả lời; câu
+  //   Không của kiểm soát viên mà không còn lỗi nào họ ghi thì bỏ, trở lại câu trả lời của người phụ trách
+  // - phiếu đã khoá (đang xem xét lại): không trả lời lại được, nên không còn ai không đạt thì thành Có
+  // boPhanIds: bộ phận của người bị ghi và bộ phận nơi ghi
+  const refreshNoAnswers = async (conn, { scoreDate, boPhanIds, idCriteria }, actor) => {
+    const update = (set, isLocked, violationFilter) =>
+      conn.query(
+        `UPDATE tb_daily_answer a JOIN tb_daily_sheet s ON s.id_sheet = a.id_sheet
+         SET ${set}
+         WHERE s.deleted_at IS NULL AND s.score_date = ? AND s.id_bo_phan IN (?)
+           AND COALESCE(s.confirmed_at, IF(a.side = 'audit', s.audit_confirmed_at, s.self_confirmed_at))
+             IS ${isLocked ? "NOT NULL" : "NULL"}
+           AND a.deleted_at IS NULL AND a.is_yes = 0 AND a.id_daily_criteria = ?
+           AND NOT EXISTS (
+             SELECT 1 FROM tb_daily_violation v
+             JOIN tb_daily_sheet vs ON vs.id_sheet = v.id_sheet AND vs.deleted_at IS NULL
+             WHERE v.deleted_at IS NULL AND v.id_daily_criteria = a.id_daily_criteria
+               AND vs.score_date = s.score_date ${violationFilter}
+               AND (vs.id_sheet = s.id_sheet OR v.from_bo_phan = s.id_bo_phan))`,
+        [actor, scoreDate, boPhanIds, idCriteria]
+      );
+    await update(
+      "a.deleted_at = NOW(), a.deleted_by = ?", false, "AND (a.side = 'self' OR v.side = 'audit')"
+    );
+    await update("a.is_yes = 1, a.updated_by = ?", true, "");
+  };
 
   // ---- NLĐ phản hồi điểm ----
   // Phản hồi mới nhất của một người ở một phiếu
@@ -330,14 +360,19 @@ const createDailyRepository = (pool) => {
 
   // Phản hồi cho lần xác nhận hiện tại của phiếu, cũ trước:
   // [{ id_sheet, ma_nv, agreed, reason, at, reviewed_at }]
+  // Phiếu mở khoá rồi xác nhận lại: lần không đồng ý mới nhất vẫn tính nếu còn đang xem xét, hoặc
+  // xem xét xong sau lần xác nhận lại đó, để Tiện ích và phiếu (findReviews) hiện giống nhau
   const findResponses = (sheetIds) =>
     findBySheets(
       `SELECT r.id_sheet, r.ma_nv, r.agreed, r.reason,
               DATE_FORMAT(r.created_at, '%Y-%m-%d %H:%i:%s') AS at,
               DATE_FORMAT(r.reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at
        FROM tb_daily_score_response r
-       JOIN tb_daily_sheet s ON s.id_sheet = r.id_sheet AND s.confirmed_at = r.confirmed_at
+       JOIN tb_daily_sheet s ON s.id_sheet = r.id_sheet AND s.confirmed_at IS NOT NULL
        WHERE r.deleted_at IS NULL AND r.id_sheet IN (?)
+         AND (r.confirmed_at = s.confirmed_at
+           OR (r.agreed = 0 AND (r.reviewed_at IS NULL OR r.reviewed_at >= s.confirmed_at)
+             AND r.id_response = ${LATEST_RESPONSE("r.id_sheet", "r.ma_nv")}))
        ORDER BY r.id_response`,
       sheetIds
     );
@@ -385,7 +420,7 @@ const createDailyRepository = (pool) => {
     return result.insertId;
   };
 
-  // Khoá phần của một bên (self | audit). isLast: bên kia đã khoá nên chốt điểm luôn
+  // Khoá phần của một bên (self | audit). isLast: không còn bên nào phải khoá nên chốt điểm luôn
   const confirmSheet = (conn, idSheet, side, isLast, actor) =>
     conn.query(
       `UPDATE tb_daily_sheet
@@ -558,7 +593,9 @@ const createDailyRepository = (pool) => {
   const deleteViolation = async (id, isLocked, actor) =>
     inTransaction(async (conn) => {
       const [[sheet]] = await conn.query(
-        `SELECT s.confirmed_at, s.self_confirmed_at, s.audit_confirmed_at FROM tb_daily_sheet s
+        `SELECT s.confirmed_at, s.self_confirmed_at, s.audit_confirmed_at, s.id_bo_phan,
+                ${day("s.score_date")} AS score_date, v.from_bo_phan, v.id_daily_criteria
+         FROM tb_daily_sheet s
          JOIN tb_daily_violation v ON v.id_sheet = s.id_sheet
          WHERE v.id_violation = ? FOR UPDATE`,
         [id]
@@ -571,6 +608,15 @@ const createDailyRepository = (pool) => {
       await conn.query(
         "UPDATE tb_daily_violation SET deleted_at = NOW(), deleted_by = ? WHERE id_violation = ?",
         [actor, id]
+      );
+      await refreshNoAnswers(
+        conn,
+        {
+          scoreDate: sheet.score_date,
+          boPhanIds: [sheet.id_bo_phan, sheet.from_bo_phan].filter(Boolean),
+          idCriteria: sheet.id_daily_criteria,
+        },
+        actor
       );
       return true;
     });

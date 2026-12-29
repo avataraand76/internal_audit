@@ -6,7 +6,14 @@ const { isPushEndpoint } = require("./notifications.push");
 
 const MAX_PUSH_BODY = 200; // dịch vụ đẩy giới hạn khoảng 4KB, nội dung đủ nằm ở chuông
 
-const createNotificationsService = ({ repository, push }) => {
+// onlyUsers: ["VLH-09802"] khi thử thì chỉ gửi cho những người này, rỗng = gửi cho mọi người nhận
+const createNotificationsService = ({ repository, push, onlyUsers = [] }) => {
+  if (onlyUsers.length) {
+    console.warn(`NOTIFY_ONLY: chỉ gửi thông báo cho ${onlyUsers.join(", ")}.`);
+  }
+  const isAllowed = (user) =>
+    !onlyUsers.length || onlyUsers.includes(`${user.user_type}-${user.ma_nv}`);
+
   // req.user hoặc { user_type, ma_nv }
   const toUser = (user) => {
     const { userType, maNv } = keyOf(user);
@@ -65,7 +72,10 @@ const createNotificationsService = ({ repository, push }) => {
   // lần. message: { title, body, url }, url bắt đầu bằng "/"
   const notify = async (users, message, actor) => {
     const unique = new Map(
-      users.map(toUser).filter((user) => user.ma_nv).map((user) => [`${user.user_type}|${user.ma_nv}`, user])
+      users
+        .map(toUser)
+        .filter((user) => user.ma_nv && isAllowed(user))
+        .map((user) => [`${user.user_type}|${user.ma_nv}`, user])
     );
     if (!unique.size) return;
     await pushTo(await repository.insert([...unique.values()], message, actor), message);

@@ -3,7 +3,18 @@
 // chọn bên phải (giống trang Bộ câu hỏi của module khảo sát). Checklist áp dụng theo phòng ban / bộ
 // phận, gồm nhiều nhóm tiêu chí, mỗi nhóm có điểm trừ riêng.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, Empty, Input, Modal, Select, Spin, Tag, message } from "antd";
+import {
+  Alert,
+  Button,
+  Card,
+  Empty,
+  Input,
+  Modal,
+  Select,
+  Spin,
+  Tag,
+  message,
+} from "antd";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import axios from "axios";
 import API_URL from "../../data/api";
@@ -22,11 +33,16 @@ const STATUS_OPTIONS = [
   { value: "inactive", label: "Đã ngưng" },
   { value: "all", label: "Tất cả" },
 ];
-const SCHEDULE_FILTERS = [{ value: "all", label: "Mọi lịch chấm" }, ...SCHEDULE_OPTIONS];
+const SCHEDULE_FILTERS = [
+  { value: "all", label: "Mọi lịch chấm" },
+  ...SCHEDULE_OPTIONS,
+];
 
 const scopeText = (checklist, index) =>
   describeScope(checklist, index)
-    .map((item) => (item.boPhan ? `${item.name}: ${item.boPhan.join(", ")}` : item.name))
+    .map((item) =>
+      item.boPhan ? `${item.name}: ${item.boPhan.join(", ")}` : item.name
+    )
     .join("; ");
 
 const ChecklistItem = ({ checklist, index, selected, onClick }) => {
@@ -43,7 +59,9 @@ const ChecklistItem = ({ checklist, index, selected, onClick }) => {
           : "tw-border-gray-200 tw-bg-white hover:tw-border-blue-300"
       }`}
     >
-      <div className="tw-font-medium tw-break-words">{checklist.name_checklist}</div>
+      <div className="tw-font-medium tw-break-words">
+        {checklist.name_checklist}
+      </div>
       <div className="tw-text-xs tw-text-gray-500 tw-mt-1 tw-line-clamp-2">
         {scopeText(checklist, index)}
       </div>
@@ -52,8 +70,14 @@ const ChecklistItem = ({ checklist, index, selected, onClick }) => {
           {checklist.groups.length} nhóm, {count} tiêu chí
           {hidden > 0 && `, ${hidden} nhóm ẩn`}
         </Tag>
-        <Tag color={checklist.schedule === SESSION ? "blue" : "green"} className="!tw-m-0">
-          {SCHEDULE_OPTIONS.find((item) => item.value === checklist.schedule)?.label}
+        <Tag
+          color={checklist.schedule === SESSION ? "blue" : "green"}
+          className="!tw-m-0"
+        >
+          {
+            SCHEDULE_OPTIONS.find((item) => item.value === checklist.schedule)
+              ?.label
+          }
         </Tag>
         {!checklist.is_active && <Tag className="!tw-m-0">Đã ngưng</Tag>}
         {checklist.is_active && !count && (
@@ -99,7 +123,9 @@ const DailyChecklists = () => {
     Promise.all([axios.get(`${API_URL}/daily/options`), load()])
       .then(([response, list]) => {
         setOptions(response.data.data);
-        setSelected((list.find((c) => c.is_active) || list[0])?.id_checklist ?? null);
+        setSelected(
+          (list.find((c) => c.is_active) || list[0])?.id_checklist ?? null
+        );
       })
       .catch((err) => setError(apiErrorMessage(err)));
   }, [load]);
@@ -132,7 +158,9 @@ const DailyChecklists = () => {
       ).includes(search)
   );
   const current =
-    selected === NEW ? EMPTY_CHECKLIST : checklists.find((c) => c.id_checklist === selected);
+    selected === NEW
+      ? EMPTY_CHECKLIST
+      : checklists.find((c) => c.id_checklist === selected);
 
   const select = (next) => {
     if (next === selected) return;
@@ -155,8 +183,8 @@ const DailyChecklists = () => {
     Modal.confirm({
       title: next ? "Dùng lại checklist" : "Ngưng checklist",
       content: next
-        ? `"${checklist.name_checklist}" sẽ được đưa vào các phiếu chấm điểm mở sau.`
-        : `"${checklist.name_checklist}" sẽ không có trong các phiếu chấm điểm mở sau. Phiếu đã mở không bị ảnh hưởng.`,
+        ? `"${checklist.name_checklist}" sẽ được áp dụng vào các phiếu chấm điểm sau này.`
+        : `"${checklist.name_checklist}" sẽ không áp dụng trong các phiếu chấm điểm sau này. Phiếu đã mở không bị ảnh hưởng.`,
       okText: next ? "Dùng lại" : "Ngưng",
       cancelText: "Hủy",
       okButtonProps: { danger: !next },
@@ -187,9 +215,12 @@ const DailyChecklists = () => {
     );
   const toggleGroup = async (idGroup, isActive) => {
     try {
-      const response = await axios.patch(`${API_URL}/daily/groups/${idGroup}/active`, {
-        is_active: isActive,
-      });
+      const response = await axios.patch(
+        `${API_URL}/daily/groups/${idGroup}/active`,
+        {
+          is_active: isActive,
+        }
+      );
       patchGroup(idGroup, { is_active: isActive });
       message.success(response.data.message);
     } catch (err) {
@@ -201,12 +232,16 @@ const DailyChecklists = () => {
     <>
       <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-3 tw-mb-4">
         <div className="tw-text-gray-500">
-          Checklist áp dụng theo phòng ban / bộ phận Hi-TimeSheet. Mỗi lần lưu là một phiên bản, chỉ
-          áp dụng cho phiếu mở sau đó.
+          Checklist áp dụng theo phòng ban / bộ phận Hi-TimeSheet. Mỗi lần lưu
+          là một phiên bản, chỉ áp dụng cho phiếu mở sau đó.
         </div>
         <div className="tw-flex tw-flex-wrap tw-gap-2">
           <Button onClick={() => setBonusOpen(true)}>Mức thưởng</Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => select(NEW)}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => select(NEW)}
+          >
             Tạo checklist
           </Button>
         </div>
@@ -254,7 +289,10 @@ const DailyChecklists = () => {
               onChange={(value) => setUnit(value ?? null)}
               options={units.companies.map((company) => ({
                 label: company.name,
-                options: company.phongBan.map((pb) => ({ value: pb.id, label: pb.name })),
+                options: company.phongBan.map((pb) => ({
+                  value: pb.id,
+                  label: pb.name,
+                })),
               }))}
             />
           </div>
@@ -272,7 +310,11 @@ const DailyChecklists = () => {
             </div>
           ) : (
             <Empty
-              description={checklists.length ? "Không có checklist phù hợp" : "Chưa có checklist"}
+              description={
+                checklists.length
+                  ? "Không có checklist phù hợp"
+                  : "Chưa có checklist"
+              }
             />
           )}
         </Card>
@@ -291,11 +333,14 @@ const DailyChecklists = () => {
                 setSelected(id);
               }}
               onDiscard={() => {
-                if (selected === NEW) setSelected(checklists[0]?.id_checklist ?? null);
+                if (selected === NEW)
+                  setSelected(checklists[0]?.id_checklist ?? null);
               }}
               onToggle={toggle}
               onHistory={setHistoryOf}
-              onPointsSaved={(idGroup, points) => patchGroup(idGroup, { points })}
+              onPointsSaved={(idGroup, points) =>
+                patchGroup(idGroup, { points })
+              }
               onToggleGroup={toggleGroup}
             />
           ) : (
@@ -311,9 +356,15 @@ const DailyChecklists = () => {
         sets={options.bonus_bands}
         maxScore={options.max_score}
         onClose={() => setBonusOpen(false)}
-        onSaved={(sets) => setOptions((prev) => ({ ...prev, bonus_bands: sets }))}
+        onSaved={(sets) =>
+          setOptions((prev) => ({ ...prev, bonus_bands: sets }))
+        }
       />
-      <ChecklistHistory checklist={historyOf} units={units} onClose={() => setHistoryOf(null)} />
+      <ChecklistHistory
+        checklist={historyOf}
+        units={units}
+        onClose={() => setHistoryOf(null)}
+      />
     </>
   );
 };

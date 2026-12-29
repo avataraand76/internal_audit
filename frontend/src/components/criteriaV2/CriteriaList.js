@@ -15,7 +15,12 @@ import {
   Tag,
   Tooltip,
 } from "antd";
-import { EditOutlined, HistoryOutlined, SearchOutlined, StarFilled } from "@ant-design/icons";
+import {
+  EditOutlined,
+  HistoryOutlined,
+  SearchOutlined,
+  StarFilled,
+} from "@ant-design/icons";
 import ScopeSummary from "./ScopeSummary";
 import { FAILING_TYPES } from "./labels";
 import { useIsMobile } from "../../hooks/useMediaQuery";
@@ -38,7 +43,9 @@ const STATUS_OPTIONS = [
 // Tên phòng ban đã ngưng (không còn trong cây đơn vị) để hiển thị phạm vi
 const staleFallback = (item) =>
   item.stale && {
-    phongBan: Object.fromEntries(item.stale.phongBan.map((pb) => [pb.id, pb.name])),
+    phongBan: Object.fromEntries(
+      item.stale.phongBan.map((pb) => [pb.id, pb.name])
+    ),
   };
 
 const CriteriaList = ({
@@ -61,7 +68,10 @@ const CriteriaList = ({
     () =>
       units.companies.map((company) => ({
         label: company.name,
-        options: company.phongBan.map((pb) => ({ value: pb.id, label: pb.name })),
+        options: company.phongBan.map((pb) => ({
+          value: pb.id,
+          label: pb.name,
+        })),
       })),
     [units.companies]
   );
@@ -69,21 +79,27 @@ const CriteriaList = ({
   const filtered = useMemo(() => {
     const search = normalize(keyword.trim());
     return criteria.filter((item) => {
-      if (categoryFilter !== "all" && item.id_category !== categoryFilter) return false;
+      if (categoryFilter !== "all" && item.id_category !== categoryFilter)
+        return false;
       if (statusFilter === "active" && !item.is_active) return false;
       if (statusFilter === "inactive" && item.is_active) return false;
-      if (statusFilter === "no_scope" && item.phong_ban_ids.length) return false;
-      if (statusFilter === "stale" && !(item.is_active && item.stale)) return false;
+      if (statusFilter === "no_scope" && item.phong_ban_ids.length)
+        return false;
+      if (statusFilter === "stale" && !(item.is_active && item.stale))
+        return false;
       if (unitFilter && !item.phong_ban_ids.includes(unitFilter)) return false;
-      return normalize(`${item.codename} ${item.name_criteria} ${item.description}`).includes(
-        search
-      );
+      return normalize(
+        `${item.codename} ${item.name_criteria} ${item.description}`
+      ).includes(search);
     });
   }, [criteria, keyword, categoryFilter, statusFilter, unitFilter]);
 
   const renderFailing = (item) => (
     <Space size={4} wrap>
-      <Tag color={FAILING_TYPES[item.failing_point_type]?.color} className="!tw-m-0">
+      <Tag
+        color={FAILING_TYPES[item.failing_point_type]?.color}
+        className="!tw-m-0"
+      >
         {FAILING_TYPES[item.failing_point_type]?.label}
       </Tag>
       {item.red_star === 1 && (
@@ -123,12 +139,19 @@ const CriteriaList = ({
       render: (_, item) => (
         <div>
           <div className="tw-font-medium">{item.name_criteria}</div>
-          <div className="tw-text-sm tw-text-gray-500 tw-line-clamp-2">{item.description}</div>
+          <div className="tw-text-sm tw-text-gray-500 tw-line-clamp-2">
+            {item.description}
+          </div>
         </div>
       ),
     },
     { title: "Hạng mục", dataIndex: "name_category", width: 150 },
-    { title: "Loại", key: "failing", width: 150, render: (_, item) => renderFailing(item) },
+    {
+      title: "Loại",
+      key: "failing",
+      width: 150,
+      render: (_, item) => renderFailing(item),
+    },
     {
       title: "Phạm vi áp dụng",
       key: "scope",
@@ -163,10 +186,17 @@ const CriteriaList = ({
         />
       ),
     },
-    { title: "", key: "actions", width: 110, render: (_, item) => renderActions(item) },
+    {
+      title: "",
+      key: "actions",
+      width: 110,
+      render: (_, item) => renderActions(item),
+    },
   ];
 
-  const noScopeCount = criteria.filter((item) => !item.phong_ban_ids.length).length;
+  const noScopeCount = criteria.filter(
+    (item) => !item.phong_ban_ids.length
+  ).length;
   const staleItems = criteria.filter((item) => item.is_active && item.stale);
   const noUnitsCount = staleItems.filter((item) => item.stale.noUnits).length;
   const emptyText = <Empty description="Không có tiêu chí nào" />;
@@ -190,7 +220,10 @@ const CriteriaList = ({
           onChange={setCategoryFilter}
           options={[
             { value: "all", label: "Tất cả hạng mục" },
-            ...categories.map((category) => ({ value: category.id, label: category.name })),
+            ...categories.map((category) => ({
+              value: category.id,
+              label: category.name,
+            })),
           ]}
         />
         <Select
@@ -211,7 +244,9 @@ const CriteriaList = ({
           onChange={setStatusFilter}
           options={STATUS_OPTIONS}
         />
-        <span className="tw-text-gray-500 tw-text-sm">{filtered.length} tiêu chí</span>
+        <span className="tw-text-gray-500 tw-text-sm">
+          {filtered.length} tiêu chí
+        </span>
       </div>
 
       {!loading && noScopeCount > 0 && (
@@ -234,7 +269,9 @@ const CriteriaList = ({
           showIcon
           className="tw-mb-4"
           message={`${staleItems.length} tiêu chí đang gán vào phòng ban / bộ phận đã ngưng trên Hi-TimeSheet${
-            noUnitsCount ? `, trong đó ${noUnitsCount} tiêu chí không còn bộ phận nào để chấm` : ""
+            noUnitsCount
+              ? `, trong đó ${noUnitsCount} tiêu chí không còn bộ phận nào để chấm`
+              : ""
           }. Hãy sửa và chọn lại phạm vi.`}
           action={
             <Button size="small" onClick={() => setStatusFilter("stale")}>
@@ -265,7 +302,9 @@ const CriteriaList = ({
                     onChange={() => onToggle(item)}
                   />
                 </div>
-                <div className="tw-text-sm tw-text-gray-500 tw-my-1">{item.description}</div>
+                <div className="tw-text-sm tw-text-gray-500 tw-my-1">
+                  {item.description}
+                </div>
                 <div className="tw-my-2">{renderFailing(item)}</div>
                 <div className="tw-mb-2">
                   <ScopeSummary
@@ -287,7 +326,11 @@ const CriteriaList = ({
           dataSource={filtered}
           loading={loading}
           scroll={{ x: 1300 }}
-          pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
+          pagination={{
+            pageSize: 20,
+            showSizeChanger: false,
+            hideOnSinglePage: true,
+          }}
           locale={{ emptyText }}
         />
       )}

@@ -150,9 +150,9 @@ const createDailyController = (service) => ({
   closeReview: handleErrors(async (req, res) => {
     const result = await service.closeReview(req.user, req.body, actorCode(req.user));
     const text = result.is_done
-      ? (result.is_sent && "Đã chốt xem xét và báo sang Tiện ích") ||
-        "Đã chốt xem xét nhưng chưa báo được sang Tiện ích. Vui lòng gửi lại sau"
-      : "Đã chốt phần của bạn. Khi bên kia cũng chốt thì báo sang Tiện ích";
+      ? (result.is_sent && "Đã hoàn tất xem xét và báo sang Tiện ích") ||
+        "Đã hoàn tất xem xét nhưng chưa báo được sang Tiện ích. Vui lòng gửi lại sau"
+      : "Đã hoàn tất phần của bạn. Khi bên kia cũng hoàn tất thì báo sang Tiện ích";
     ok(res, result, text);
   }),
   unlock: handleErrors(async (req, res) => {
@@ -165,7 +165,7 @@ const createDailyController = (service) => ({
     await service.deleteViolation(
       req.user, toId(req.params.id, "Mã lỗi"), actorCode(req.user)
     );
-    ok(res, null, "Đã bỏ lỗi");
+    ok(res, null, "Đã chuyển thành Đạt");
   }),
 
   // Kiểm tra quyền trước khi nhận file
