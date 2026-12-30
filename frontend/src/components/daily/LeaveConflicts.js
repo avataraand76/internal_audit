@@ -5,11 +5,12 @@ import React, { useState } from "react";
 import { Alert, Button } from "antd";
 import PersonName from "./PersonName";
 import ViolationModal from "./ViolationModal";
+import { SCORE_SIDES } from "./answers";
 
 // Người xem không bỏ được lỗi này thì ai bỏ được
 const ownerOf = (violation) =>
   violation.from_ten_bo_phan && violation.side !== "audit"
-    ? `${violation.from_ten_bo_phan} hoặc kiểm soát viên`
+    ? `${violation.from_ten_bo_phan}${SCORE_SIDES.includes("audit") ? " hoặc kiểm soát viên" : ""}`
     : "Kiểm soát viên";
 
 // violations: chỉ các lỗi có declared_leave. idBoPhan: bộ phận của phiếu đang xem

@@ -24,6 +24,7 @@ import UnlockModal from "./UnlockModal";
 import {
   LOCK_SIDES,
   OTHER_SIDE,
+  SCORE_SIDES,
   SIDE_LABELS,
   isLastLock,
   leaveConflicts,
@@ -312,7 +313,9 @@ const ScoreSheet = ({
     const other = SIDE_LABELS[OTHER_SIDE[current.side]];
     let lockNote = `Khoá phần chấm của ${SIDE_LABELS[current.side]}. Điểm và tiền thưởng được chốt khi ${other} cũng khoá phiếu.`;
     if (LOCK_SIDES.length === 1) {
-      lockNote = `Khoá là chốt điểm và tiền thưởng, ${other} cũng không chấm thêm được.`;
+      lockNote = SCORE_SIDES.includes(OTHER_SIDE[current.side])
+        ? `Khoá là chốt điểm và tiền thưởng, ${other} cũng không chấm thêm được.`
+        : "Khoá là chốt điểm và tiền thưởng.";
     } else if (isLastLock(current)) {
       lockNote = `${other} đã khoá phiếu, nên bạn khoá là chốt điểm và tiền thưởng.`;
     }
@@ -346,7 +349,7 @@ const ScoreSheet = ({
 
   const openReview = (review) => setReviewing({ maNv: review.ma_nv, open: true });
   const hideReview = () => setReviewing((prev) => ({ ...prev, open: false }));
-  // Hoàn tất phần của bên đang xem, hoặc gửi lại kết quả sang Tiện ích
+  // Hoàn tất phần của bên đang xem
   const closeReview = (review) =>
     post("reviews/close", { ma_nv: review.ma_nv });
 
@@ -379,9 +382,7 @@ const ScoreSheet = ({
       />
       <ReviewList
         sheet={sheet}
-        busy={busy}
         onOpen={openReview}
-        onResend={closeReview}
       />
       <ReviewModal
         // Đổi người thì bỏ nội dung của người trước
@@ -431,12 +432,10 @@ const ScoreSheet = ({
             date={date}
             idChecklist={idChecklist}
             onShowAll={onShowAll}
-            busy={busy}
             onAnswer={saveAnswers}
             onRecorded={showRecorded}
             onRemoved={showRemoved}
             onOpenReview={openReview}
-            onResendReview={closeReview}
             onChanged={load}
           />
         )

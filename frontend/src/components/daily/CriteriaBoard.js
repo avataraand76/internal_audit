@@ -37,11 +37,9 @@ const CriterionCard = ({
   canAnswer,
   isRequired,
   reviews,
-  busy,
   onAnswer,
   onOpen,
   onOpenReview,
-  onResendReview,
 }) => (
   <div
     id={anchors.criterion(criterion.id)}
@@ -92,12 +90,7 @@ const CriterionCard = ({
           </b>{" "}
           không đồng ý: {review.reason}
         </span>
-        <ReviewAction
-          review={review}
-          busy={busy}
-          onOpen={onOpenReview}
-          onResend={onResendReview}
-        />
+        <ReviewAction review={review} onOpen={onOpenReview} />
       </div>
     ))}
     <div className="tw-mt-auto tw-pt-3">
@@ -125,12 +118,10 @@ const CriteriaBoard = ({
   date,
   idChecklist,
   onShowAll,
-  busy,
   onAnswer,
   onRecorded,
   onRemoved,
   onOpenReview,
-  onResendReview,
   onChanged,
 }) => {
   const [keyword, setKeyword] = useState("");
@@ -271,9 +262,7 @@ const CriteriaBoard = ({
               canAnswer={sheet.can_edit || reviewAnswers.has(c.id)}
               isRequired={isRequired}
               reviews={reviewsOf(c)}
-              busy={busy}
               onOpenReview={onOpenReview}
-              onResendReview={onResendReview}
               onAnswer={(isYes) => answer(c, isYes)}
               onOpen={() => setSelected({ id: c.id, open: true })}
             />

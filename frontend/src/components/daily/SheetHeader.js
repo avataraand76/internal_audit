@@ -5,7 +5,7 @@ import React from "react";
 import { Alert, Button, Tag } from "antd";
 import { ArrowLeftOutlined, CheckCircleOutlined, UnlockOutlined } from "@ant-design/icons";
 import moment from "moment";
-import { LOCK_SIDES, SIDE_LABELS } from "./answers";
+import { LOCK_SIDES, SCORE_SIDES, SIDE_LABELS } from "./answers";
 
 // Vì sao điểm chưa chốt, "" nếu đang chấm bình thường
 const pendingText = (sheet) => {
@@ -16,11 +16,15 @@ const pendingText = (sheet) => {
     .join(" và ");
   // Phiếu khoá từ lúc còn cần cả hai bên, chưa được chốt
   if (!missing) return "Phiếu đã khoá nhưng điểm chưa được chốt. Nhờ admin mở khoá rồi khoá lại.";
+  const isViewer = !SCORE_SIDES.includes(side);
+  if (isOpenDay && isViewer) return `Bạn chỉ xem phiếu này. Điểm được chốt khi ${missing} khoá phiếu.`;
   if (isOpenDay) {
     return `${SIDE_LABELS[side]} đã khoá phần của mình. Điểm được chốt khi ${missing} cũng khoá phiếu.`;
   }
   return `${missing} chưa khoá phiếu nên điểm ngày này không được chốt. ${
-    sheet.can_unlock ? "Bấm Mở khoá để chấm tiếp." : "Cần chấm tiếp thì nhờ admin mở khoá."
+    sheet.can_unlock
+      ? `Bấm Mở khoá để ${isViewer ? "tổ trưởng " : ""}chấm tiếp.`
+      : "Cần chấm tiếp thì nhờ admin mở khoá."
   }`;
 };
 

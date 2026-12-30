@@ -2,10 +2,10 @@
 // Xem xét lại khi NLĐ không đồng ý điểm (gửi từ Tiện ích nội bộ):
 // - Mỗi người từ chối là một lượt riêng, là phản hồi mới nhất của họ ở phiếu đó.
 // - Trong lúc xem xét, bên chưa chốt sửa, bỏ được lỗi của đúng người đó dù phiếu đã khoá.
-// - Người phụ trách và kiểm soát viên mỗi bên chốt riêng, bên nào trước cũng được. Đủ hai bên thì báo sang
-//   Tiện ích. Tổ trưởng, quản lý hoặc chính người phụ trách từ chối thì chỉ cần kiểm soát viên chốt.
+// - Mỗi bên được chấm (SCORE_SIDES ở daily.answers.js, tạm thời chỉ có người phụ trách) chốt riêng, bên nào
+//   trước cũng được. Đủ các bên thì báo sang Tiện ích. Tổ trưởng, quản lý hoặc chính người phụ trách từ chối thì chỉ cần kiểm soát viên chốt.
 const ApiError = require("../../utils/ApiError");
-const { AUDIT, AUDIT_DEDUCTS_LEADERS, sideOf } = require("./daily.answers");
+const { AUDIT, AUDIT_DEDUCTS_LEADERS, SCORE_SIDES, sideOf } = require("./daily.answers");
 const { isFinal, SIDES } = require("./daily.locks");
 const { isLeader } = require("./daily.roles");
 
@@ -13,16 +13,21 @@ const { isLeader } = require("./daily.roles");
 const isReviewing = (v, access) =>
   Boolean(v.id_review) && !v.reviewed_at && !v[`${sideOf(access)}_reviewed_at`];
 
+// Các bên phải chốt, tuỳ người từ chối; cũng là các bên nhận thông báo (integration.rejection.js).
+// worker: { ma_nv, role }; leaders: người phụ trách bộ phận
+const sidesFor = (worker, leaders) =>
+  isLeader(worker.role) ||
+  leaders.some((user) => user.user_type === "VLH" && user.ma_nv === worker.ma_nv)
+    ? [AUDIT]
+    : SCORE_SIDES;
+
 // client: { sendReviewed({ date, ma_nv }) } báo sang Tiện ích, lỗi thì throw
 const createReviews = ({ repository, userUnits, client, accessOf, assertCanSee, canScoreWorker }) => {
-  // Các bên phải chốt, tuỳ người từ chối. leaders: người phụ trách bộ phận
-  const sidesFor = (worker, leaders) =>
-    isLeader(worker.role) ||
-    leaders.some((user) => user.user_type === "VLH" && user.ma_nv === worker.ma_nv)
-      ? [AUDIT]
-      : SIDES;
+  // Kiểm soát viên chốt được cả khi chỉ xem (SCORE_SIDES), nếu không thì tổ trưởng từ chối không ai chốt
+  const canReview = (access, user, worker) => access.isManager || canScoreWorker(access, user, worker);
 
-  // Các lượt chưa xong của một phiếu, để hiện trên phiếu. workers: NLĐ của phiếu kèm audit_failed
+  // Các lượt chưa hoàn tất của một phiếu, để hiện trên phiếu; hoàn tất rồi thì không hiện nữa, kể cả khi chưa
+  // báo được sang Tiện ích. workers: NLĐ của phiếu kèm audit_failed
   const list = async (sheet, workers, violations, access, user) => {
     const rows = await repository.findReviews(repository.db, sheet.id_sheet);
     if (!rows.length) return [];
@@ -30,11 +35,11 @@ const createReviews = ({ repository, userUnits, client, accessOf, assertCanSee, 
     const side = sideOf(access);
     return rows.flatMap((row) => {
       const worker = workers.find((w) => w.ma_nv === row.ma_nv);
-      if (!worker) return [];
+      if (!worker || row.reviewed_at) return [];
       const sides = sidesFor(worker, leaders);
       const isMyTurn =
-        !row.reviewed_at && sides.includes(side) && !row[`${side}_reviewed_at`] &&
-        canScoreWorker(access, user, worker);
+        sides.includes(side) && !row[`${side}_reviewed_at`] &&
+        canReview(access, user, worker);
       return [
         {
           ma_nv: row.ma_nv,
@@ -50,9 +55,6 @@ const createReviews = ({ repository, userUnits, client, accessOf, assertCanSee, 
           ],
           can_edit: isMyTurn,
           can_close: isMyTurn && isFinal(sheet),
-          // Hai bên đã chốt nhưng chưa báo được sang Tiện ích
-          can_resend: Boolean(row.reviewed_at),
-          send_error: row.send_error,
         },
       ];
     });
@@ -94,9 +96,11 @@ const createReviews = ({ repository, userUnits, client, accessOf, assertCanSee, 
       const worker = (await repository.findSheetWorkers(conn, sheet.id_sheet)).find(
         (w) => w.ma_nv === maNv
       );
-      const sides = worker ? sidesFor(worker, leaders) : SIDES;
-      if (!sides.includes(side) || !worker || !canScoreWorker(access, user, worker)) {
-        throw ApiError.forbidden("Lượt xem xét này do kiểm soát viên hoàn tất.");
+      const sides = worker ? sidesFor(worker, leaders) : SCORE_SIDES;
+      if (!sides.includes(side) || !worker || !canReview(access, user, worker)) {
+        throw ApiError.forbidden(
+          `Lượt xem xét này do ${sides.includes(AUDIT) ? "kiểm soát viên" : "tổ trưởng"} hoàn tất.`
+        );
       }
       if (row[`${side}_reviewed_at`]) throw ApiError.conflict("Bạn đã hoàn tất phần này rồi.");
       const isDone = sides.every((s) => s === side || row[`${s}_reviewed_at`]);
@@ -124,4 +128,4 @@ const createReviews = ({ repository, userUnits, client, accessOf, assertCanSee, 
   return { list, close, canChangeAnswer };
 };
 
-module.exports = { createReviews, isReviewing };
+module.exports = { createReviews, isReviewing, sidesFor };

@@ -4,6 +4,12 @@
 export const OTHER_SIDE = { self: "audit", audit: "self" };
 export const SIDE_LABELS = { self: "Tổ trưởng", audit: "KSNB" };
 
+// Các bên được chấm điểm, bên còn lại chỉ xem (backend: daily.answers.js).
+// TẠM BỎ PHẦN CHẤM CỦA KSNB: chỉ tổ trưởng chấm. Cho KSNB chấm lại thì bỏ comment dòng dưới, xoá dòng sau nó,
+// và làm tương tự ở backend
+// export const SCORE_SIDES = ["self", "audit"];
+export const SCORE_SIDES = ["self"];
+
 // Các bên phải khoá phiếu thì điểm mới được chốt (backend: daily.locks.js).
 // TẠM BỎ KHOÁ CỦA KSNB: chỉ cần tổ trưởng khoá. Dùng lại hai khoá thì bỏ comment dòng dưới, xoá dòng sau
 // nó, và làm tương tự ở backend

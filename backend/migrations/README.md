@@ -84,9 +84,9 @@ dùng tên cũ: `tb_phase_test` nay là `tb_phase`, `tb_daily_sheet_test` nay l�
   ngày nào dùng mức của ngày đó và chốt vào phiếu lúc mở phiếu. Xác nhận chia hai luồng riêng
   (`daily.locks.js`): người phụ trách và kiểm soát viên (admin) mỗi bên trả lời hết các câu rồi tự khoá phần của mình,
   trong ngày, bên nào trước cũng được; cả hai đã khoá thì điểm mới được chốt. Chỉ admin mở khoá được, từng bên hoặc
-  cả hai (có lưu lịch sử), mở rồi bên đó phải khoá lại. **Tạm thời bỏ khoá của KSNB** (`LOCK_SIDES` ở
-  `daily.locks.js` và `frontend/src/components/daily/answers.js`): người phụ trách khoá là chốt điểm, kiểm soát viên
-  chỉ chấm được trước lúc đó, admin mở khoá thì mở cả phiếu. Ngày cũ vẫn hiện đủ bộ phận; phiếu ngày cũ khoá với mọi người, admin mở khoá
+  cả hai (có lưu lịch sử), mở rồi bên đó phải khoá lại. **Tạm thời chỉ tổ trưởng chấm, KSNB và admin chỉ xem** (`SCORE_SIDES` ở
+  `daily.answers.js` và `frontend/src/components/daily/answers.js`). **Tạm thời bỏ khoá của KSNB** (`LOCK_SIDES` ở
+  `daily.locks.js` và `frontend/src/components/daily/answers.js`): người phụ trách khoá là chốt điểm, admin mở khoá thì mở cả phiếu. Ngày cũ vẫn hiện đủ bộ phận; phiếu ngày cũ khoá với mọi người, admin mở khoá
   thì admin và người phụ trách mới chấm bù và xác nhận được. NLĐ lấy theo
   bảng chấm công của đúng ngày đó. Ngày không làm việc thì không tạo phiếu: Chủ nhật và các ngày trong
   `dang_ky_nghi_phep.leave_holidays` (ngày lễ, phép tập trung, nghỉ bù, Nhân sự tải lên ở Tiện ích nội bộ, chỉ

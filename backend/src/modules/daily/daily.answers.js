@@ -10,7 +10,15 @@ const AUDIT = "audit";
 // Tiêu chí hiện tại chấm cho công nhân nên không trừ tổ trưởng
 const AUDIT_DEDUCTS_LEADERS = false;
 
+// Các bên được chấm điểm: trả lời Có / Không, ghi, sửa, bỏ lỗi, xem xét lại. Bên không có ở đây chỉ xem.
+// TẠM BỎ PHẦN CHẤM CỦA KSNB: chỉ tổ trưởng chấm, kiểm soát viên và admin chỉ xem (admin vẫn mở khoá được).
+// Cho KSNB chấm lại thì bỏ comment dòng dưới, xoá dòng sau nó, và làm tương tự ở
+// frontend/src/components/daily/answers.js. LOCK_SIDES (daily.locks.js) chỉ được gồm các bên có ở đây
+// const SCORE_SIDES = [SELF, AUDIT];
+const SCORE_SIDES = [SELF];
+
 const sideOf = (access) => (access.isManager ? AUDIT : SELF);
+const canScore = (access) => SCORE_SIDES.includes(sideOf(access));
 
 // rows: [{ id_daily_criteria, side, is_yes }] → { [mã tiêu chí]: { self, audit } }, chưa trả lời: null
 const indexAnswers = (rows) => {
@@ -48,7 +56,9 @@ module.exports = {
   SELF,
   AUDIT,
   AUDIT_DEDUCTS_LEADERS,
+  SCORE_SIDES,
   sideOf,
+  canScore,
   indexAnswers,
   missingAnswers,
   unpickedAnswers,

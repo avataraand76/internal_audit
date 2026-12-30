@@ -7,8 +7,8 @@
 //   node scripts/sendTestRejection.js 00830 --reason "Xem câu 4.2"  lý do tự nhập
 //   node scripts/sendTestRejection.js --remove                      gỡ mọi lệnh từ chối và thông báo đã thử
 //
-// Chỉ gửi cho các tài khoản trong NOTIFY_ONLY (.env). Để trống thì script không chạy, tránh gửi nhầm cho mọi
-// tổ trưởng và KSNB. Mọi lý do đều bắt đầu bằng "Thử thông báo" để nhận ra và gỡ được.
+// Chỉ gửi cho các tài khoản trong RECIPIENTS bên dưới, tránh gửi nhầm cho mọi tổ trưởng và KSNB.
+// Mọi lý do đều bắt đầu bằng "Thử thông báo" để nhận ra và gỡ được.
 require("dotenv").config({ path: require("path").join(__dirname, "../.env") });
 const mysql = require("mysql2");
 const moment = require("moment");
@@ -22,6 +22,7 @@ const createNotificationsRepository = require("../src/modules/notifications/noti
 const createNotificationsService = require("../src/modules/notifications/notifications.service");
 const createPush = require("../src/modules/notifications/notifications.push");
 
+const RECIPIENTS = ["VLH-09802", "VLH-00000"]; // tài khoản nhận thử
 const MARK = "Thử thông báo";
 const ACTOR = "THU"; // người gỡ, ghi vào deleted_by
 const DAY = "YYYY-MM-DD";
@@ -73,7 +74,7 @@ const createNotifications = () => {
     },
   };
   const push = createPush(env.webPush, client);
-  return createNotificationsService({
+  const service = createNotificationsService({
     repository: {
       ...repository,
       insert: async (users, ...rest) => {
@@ -89,8 +90,12 @@ const createNotifications = () => {
       },
     },
     push,
-    onlyUsers: env.notifyOnly,
   });
+  return {
+    ...service,
+    notify: (users, ...rest) =>
+      service.notify(users.filter((user) => RECIPIENTS.includes(nameOf(user))), ...rest),
+  };
 };
 
 const findLastDay = async (maNv) => {
@@ -127,9 +132,6 @@ const parseArgs = (args) => {
 const main = async () => {
   if (process.argv[2] === "--remove" && process.argv.length === 3) return remove();
   const { maNv, day, reason } = parseArgs(process.argv.slice(2));
-  if (!env.notifyOnly.length) {
-    throw new Error("NOTIFY_ONLY trong .env đang trống. Điền tài khoản nhận thử, vd VLH-09802,VLH-00000.");
-  }
   const date = day || (await findLastDay(maNv));
   const notify = createRejectionNotifier({
     notifications: createNotifications(),

@@ -37,10 +37,4 @@ module.exports = {
     privateKey: process.env.VAPID_PRIVATE_KEY?.trim() || null,
     subject: process.env.VAPID_SUBJECT?.trim() || "mailto:no-reply@example.com",
   },
-  // Khi thử: chỉ gửi thông báo (chuông và đẩy) cho các tài khoản này, vd "VLH-09802,VLH-00000".
-  // Để trống = gửi cho mọi người liên quan
-  notifyOnly: (process.env.NOTIFY_ONLY || "")
-    .split(",")
-    .map((user) => user.trim())
-    .filter(Boolean),
 };

@@ -12,19 +12,36 @@ const parseJson = (value) =>
 const MAX_ITEMS = 26;
 const itemLetter = (index) => String.fromCharCode(97 + index);
 
+// Checklist chỉ có một nhóm trong phiếu (các nhóm khác đang ẩn) thì đánh số lại từ 1: nhóm 4 → 1, câu 4.2 → 1.2.
+// Có từ hai nhóm thì giữ số như ở trang cấu hình.
+const renumberSingleGroup = (criteria) => {
+  const groupsOf = new Map();
+  criteria.forEach((c) => {
+    if (!groupsOf.has(c.id_checklist)) groupsOf.set(c.id_checklist, new Set());
+    groupsOf.get(c.id_checklist).add(c.id_group);
+  });
+  return criteria.map((c) =>
+    c.group_no && groupsOf.get(c.id_checklist).size === 1
+      ? { ...c, group_no: 1, codename: String(c.codename).replace(/^\d+(?=\.)/, "1") }
+      : c
+  );
+};
+
 // Tiêu chí đã chốt trong phiếu. Phiếu trước khi có checklist chia theo hạng mục: đọc hạng mục
 // như một nhóm, không thuộc checklist nào.
 const readCriteria = (value) =>
-  parseJson(value).map(({ id_category, name_category, ...c }) =>
-    id_category === undefined
-      ? c
-      : {
-          ...c,
-          id_checklist: null,
-          name_checklist: null,
-          id_group: id_category,
-          name_group: name_category,
-        }
+  renumberSingleGroup(
+    parseJson(value).map(({ id_category, name_category, ...c }) =>
+      id_category === undefined
+        ? c
+        : {
+            ...c,
+            id_checklist: null,
+            name_checklist: null,
+            id_group: id_category,
+            name_group: name_category,
+          }
+    )
   );
 
 // criteria: kết quả readCriteria; failed: Map mã tiêu chí không đạt → mục con không đạt (["a", "d"],
@@ -85,7 +102,7 @@ const indexFailures = (failures) => {
 
 // Điểm của từng NLĐ trong các phiếu, theo tiêu chí, mức trừ và mức thưởng đã chốt trong phiếu.
 // workers, failures: dòng NLĐ và lỗi của các phiếu đó. Người nghỉ: có leave, không có điểm.
-// → [{ sheet, ma_nv, ten_nv, leave, score, bonus, deductions }]
+// → [{ sheet, ma_nv, ten_nv, role, leave, score, bonus, deductions }]
 const scoreSheets = (sheets, workers, failures) => {
   const failedOf = indexFailures(failures);
   const sheetOf = new Map(
@@ -98,9 +115,9 @@ const scoreSheets = (sheets, workers, failures) => {
       },
     ])
   );
-  return workers.map(({ id_sheet, ma_nv, ten_nv, status, leave_label }) => {
+  return workers.map(({ id_sheet, ma_nv, ten_nv, role, status, leave_label }) => {
     const { sheet, criteria, bands } = sheetOf.get(id_sheet);
-    const worker = { sheet, ma_nv, ten_nv };
+    const worker = { sheet, ma_nv, ten_nv, role };
     if (status !== "present") {
       return {
         ...worker,
@@ -130,6 +147,7 @@ module.exports = {
   scoreOf,
   bonusOf,
   parseJson,
+  renumberSingleGroup,
   readCriteria,
   indexFailures,
   scoreSheets,

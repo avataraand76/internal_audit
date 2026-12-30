@@ -231,7 +231,7 @@ const createDailyRepository = (pool) => {
 
   const findWorkersOfSheets = (sheetIds) =>
     findBySheets(
-      `SELECT id_sheet, ma_nv, ten_nv, status, leave_label FROM tb_daily_sheet_worker
+      `SELECT id_sheet, ma_nv, ten_nv, role, status, leave_label FROM tb_daily_sheet_worker
        WHERE id_sheet IN (?)`,
       sheetIds
     );
@@ -332,7 +332,7 @@ const createDailyRepository = (pool) => {
     (
       await conn.query(
         `SELECT r.id_response, r.ma_nv, r.reason, r.self_reviewed_at, r.audit_reviewed_at,
-                r.reviewed_at, r.send_error, DATE_FORMAT(r.created_at, '%Y-%m-%d %H:%i:%s') AS at
+                r.reviewed_at, DATE_FORMAT(r.created_at, '%Y-%m-%d %H:%i:%s') AS at
          FROM tb_daily_score_response r
          WHERE r.id_sheet = ? AND r.agreed = 0 AND r.sent_at IS NULL
            AND r.id_response = ${LATEST_RESPONSE("r.id_sheet", "r.ma_nv")}

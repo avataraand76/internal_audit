@@ -26,7 +26,7 @@ const createChecklistService = require("../src/modules/daily/daily.checklist.ser
 const createHiTimeSheet = require("../src/database/hiTimeSheet");
 const { hiTimeSheet } = require("../src/config/env");
 const createDailyAttendance = require("../src/modules/daily/daily.attendance");
-const { SELF, AUDIT } = require("../src/modules/daily/daily.answers");
+const { SELF, AUDIT, SCORE_SIDES } = require("../src/modules/daily/daily.answers");
 const { LOCK_SIDES } = require("../src/modules/daily/daily.locks");
 const { roleOf, isLeader } = require("../src/modules/daily/daily.roles");
 const {
@@ -45,6 +45,7 @@ const NOT_SCORED = { past: 0.03, today: 0.15 }; // tỉ lệ bộ phận chưa c
 const LOCKS = { past: [0.9, 0.05, 0.03], today: [0.4, 0.3, 0.1] };
 const WORKER_FAIL = 0.004; // mỗi NLĐ, mỗi tiêu chí: tổ trưởng ghi không đạt
 const AUDIT_NO = 0.02; // KSNB chấm lại thành No, kèm một người không đạt
+const AUDIT_SCORES = SCORE_SIDES.includes(AUDIT); // KSNB chỉ xem thì không tạo lỗi, câu trả lời của KSNB
 const GUESTS_PER_DAY = 3; // người chuyển tạm sang bộ phận khác
 
 // Mọi bên phải khoá đã khoá thì điểm được chốt, như daily.locks.js
@@ -203,7 +204,7 @@ const scoreSheet = ({ criteria, roster, guests, target }, isPartial) => {
   // Người chuyển tạm phải có lỗi ở nơi chuyển tới
   guests.forEach((maNv) => fail(maNv, pick(criteria), SELF));
   // Tổ trưởng, quản lý chỉ KSNB ghi lỗi được
-  if (target)
+  if (target && (AUDIT_SCORES || !isLeader(target.role)))
     fail(target.ma_nv, pick(criteria), isLeader(target.role) ? AUDIT : SELF);
   const isFailedBy = (criterion, side) =>
     [...violations.values()].some(
@@ -220,7 +221,7 @@ const scoreSheet = ({ criteria, roster, guests, target }, isPartial) => {
     }
     // Câu trả lời của KSNB ghi đè tổ trưởng nên chỉ có ở những câu KSNB chấm lại
     if (!isFailedBy(c, AUDIT)) {
-      if (!present.length || !chance(AUDIT_NO)) return;
+      if (!AUDIT_SCORES || !present.length || !chance(AUDIT_NO)) return;
       const worker = pick(present);
       if (violations.has(`${worker.ma_nv}|${c.id}`)) return;
       fail(worker.ma_nv, c, AUDIT);
@@ -368,7 +369,7 @@ const seedDay = async (date, context, isDry) => {
       stats[target.ma_nv] = violations
         .filter(([maNv]) => maNv === target.ma_nv)
         .map(([, c]) => c.codename)
-        .join(", ");
+        .join(", ") || "không ai chấm";
     }
     stats[isFinalWith(selfLocked, auditLocked) ? "chot" : "thieu_khoa"] += 1;
     stats.nld += roster.length;

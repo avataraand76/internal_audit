@@ -16,15 +16,8 @@ const statusOf = (review) =>
     .map((side) => `${SIDE_LABELS[side]} ${review.done[side] ? "đã xem xét" : "chưa xem xét"}`)
     .join(" · ");
 
-// onOpen(review): mở cửa sổ xem xét (ReviewModal); onResend(review): gửi lại kết quả sang Tiện ích
-export const ReviewAction = ({ review, busy, onOpen, onResend }) => {
-  if (review.can_resend) {
-    return (
-      <Button size="small" loading={busy} onClick={() => onResend(review)}>
-        Gửi lại sang Tiện ích
-      </Button>
-    );
-  }
+// onOpen(review): mở cửa sổ xem xét (ReviewModal)
+export const ReviewAction = ({ review, onOpen }) => {
   if (!review.can_edit) return null;
   return (
     <Button size="small" type="primary" onClick={() => onOpen(review)}>
@@ -33,7 +26,7 @@ export const ReviewAction = ({ review, busy, onOpen, onResend }) => {
   );
 };
 
-const ReviewList = ({ sheet, busy, onOpen, onResend }) => {
+const ReviewList = ({ sheet, onOpen }) => {
   const nameOf = new Map(sheet.criteria.map((c) => [c.id, c.codename]));
   return sheet.reviews.map((review) => (
     <div
@@ -64,13 +57,8 @@ const ReviewList = ({ sheet, busy, onOpen, onResend }) => {
           ))}
         </div>
         <div className="tw-text-sm tw-text-gray-600">{statusOf(review)}</div>
-        {review.can_resend && (
-          <div className="tw-text-sm tw-text-red-600">
-            Chưa báo được sang Tiện ích{review.send_error && `: ${review.send_error}`}
-          </div>
-        )}
       </div>
-      <ReviewAction review={review} busy={busy} onOpen={onOpen} onResend={onResend} />
+      <ReviewAction review={review} onOpen={onOpen} />
     </div>
   ));
 };

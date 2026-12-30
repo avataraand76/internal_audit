@@ -151,7 +151,7 @@ const createDailyController = (service) => ({
     const result = await service.closeReview(req.user, req.body, actorCode(req.user));
     const text = result.is_done
       ? (result.is_sent && "Đã hoàn tất xem xét và báo sang Tiện ích") ||
-        "Đã hoàn tất xem xét nhưng chưa báo được sang Tiện ích. Vui lòng gửi lại sau"
+        "Đã hoàn tất xem xét nhưng chưa báo được sang Tiện ích"
       : "Đã hoàn tất phần của bạn. Khi bên kia cũng hoàn tất thì báo sang Tiện ích";
     ok(res, result, text);
   }),

@@ -4,7 +4,7 @@
 // Không đạt một tiêu chí bất kỳ trong nhóm thì bị trừ điểm của cả nhóm, một lần.
 const crypto = require("crypto");
 const { idList, resolveBoPhan } = require("../criteria/criteria.scope");
-const { DEFAULT_DEDUCT } = require("./daily.score");
+const { DEFAULT_DEDUCT, renumberSingleGroup } = require("./daily.score");
 
 // Lịch chấm: hằng ngày, hoặc theo đợt (chỉ chấm những ngày được mở, xem daily.schedule.js).
 // Tên đồng bộ với frontend/src/components/daily/schedule.js
@@ -37,7 +37,8 @@ const toSnapshot = (checklist) => ({
 const hashOf = (snapshot) =>
   crypto.createHash("sha1").update(JSON.stringify(snapshot)).digest("hex");
 
-// Nhóm đang ẩn thì không vào phiếu, số thứ tự các nhóm khác giữ nguyên
+// Nhóm đang ẩn thì không vào phiếu, số thứ tự các nhóm khác giữ nguyên, trừ khi chỉ còn một nhóm
+// (renumberSingleGroup ở daily.score.js)
 const isUsed = (checklist) =>
   checklist.is_active &&
   checklist.groups.some((group) => group.is_active && group.criteria.length);
@@ -58,8 +59,8 @@ const appliedBoPhan = (checklists, units) =>
 
 // Tiêu chí của một bộ phận, dạng chốt vào phiếu. Bộ phận có thể thuộc nhiều checklist.
 // pointOf: Map id nhóm → điểm trừ
-const criteriaFor = (checklists, units, idBoPhan, pointOf) =>
-  checklists
+const criteriaFor = (checklists, units, idBoPhan, pointOf) => {
+  const criteria = checklists
     .filter((c) => c.is_active && boPhanOf(c, units).includes(idBoPhan))
     .flatMap((checklist) =>
       checklist.groups.flatMap((group, i) =>
@@ -79,6 +80,8 @@ const criteriaFor = (checklists, units, idBoPhan, pointOf) =>
         }))
       )
     );
+  return renumberSingleGroup(criteria);
+};
 
 // Các checklist cần chấm ở một bộ phận, để chọn theo khu vực.
 // criteria: tiêu chí của phiếu; failures: [{ id_daily_criteria }]

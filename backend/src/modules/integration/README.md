@@ -70,6 +70,7 @@ Ví dụ `?date=2026-12-01&ma_nv=00533`:
   ```
 
   `codename` là số thứ tự của tiêu chí trong checklist lúc mở phiếu (nhóm 1, tiêu chí 2 → `1.2`).
+  Phiếu chỉ có một nhóm của checklist thì nhóm đó luôn là số 1.
   `failed_items` là các mục con không đạt, mảng rỗng nếu tiêu chí không có mục con.
   `deduct_points` là điểm trừ của **cả nhóm**: không đạt nhiều tiêu chí cùng nhóm cũng chỉ trừ một lần.
   Phiếu chấm trước khi có checklist (28/12/2026): `id_checklist`, `name_checklist` là `null`, `name_group` là tên
@@ -112,10 +113,11 @@ Không đồng ý:
 Thành công thì `data` là điểm của ngày đó, cùng dạng với một dòng `items` ở trên, kèm `response` vừa lưu.
 
 - Gửi lại được, lần sau thay lần trước. KSNB vẫn giữ đủ các lần gửi.
-- Không đồng ý thì KSNB tự gửi thông báo cho tổ trưởng của bộ phận đã chấm và kiểm soát viên. Gửi lại đúng lý do cũ
-  thì không báo thêm.
+- Không đồng ý thì KSNB tự gửi thông báo cho người phụ trách bộ phận đã chấm. Kiểm soát viên và admin chỉ nhận khi
+  chính người phụ trách, tổ trưởng, quản lý không đồng ý điểm của mình. Gửi lại đúng lý do cũ thì không báo thêm.
 - Không đồng ý **không tự đổi điểm**. Tổ trưởng và KSNB xem xét lại, sửa lỗi của người đó nếu cần, mỗi bên chốt một
-  lần. Đủ hai bên thì KSNB gọi sang Tiện ích (xem phần dưới).
+  lần. Đủ hai bên thì KSNB gọi sang Tiện ích (xem phần dưới). Tạm thời chỉ tổ trưởng chấm và xem xét, KSNB chỉ xem:
+  tổ trưởng chốt là xong. Riêng tổ trưởng, quản lý không đồng ý điểm của chính mình thì KSNB chốt.
 - Phiếu xác nhận lại thì `response` về `null`: NLĐ xem điểm mới và phản hồi lại. Riêng lần không đồng ý còn đang
   xem xét thì vẫn giữ (`reviewed_at` = `null`) cho tới khi hai bên chốt.
 
@@ -131,7 +133,8 @@ x-api-key: <TRAT_TU_INTEGRATION_KEY trong backend/.env của KSNB>
 ```
 
 Lời gọi không kèm điểm: Tiện ích gọi lại `GET /integration/daily-scores` để lấy điểm mới của ngày đó. Trả mã 2xx là đã
-nhận. Lỗi thì trên phiếu có nút gửi lại, nên cùng một người, cùng một ngày có thể được báo nhiều lần.
+nhận. Lỗi thì KSNB chỉ ghi lại lỗi (`send_error`), chưa tự gửi lại; `reviewed_at` trong `GET` vẫn cho biết đã xem xét
+xong. Cùng một người, cùng một ngày có thể được báo nhiều lần.
 
 ## Lỗi
 

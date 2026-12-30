@@ -5,7 +5,8 @@ const { SELF, AUDIT, sideOf } = require("./daily.answers");
 
 const SIDES = [SELF, AUDIT];
 
-// Các bên phải khoá phiếu thì điểm mới được chốt và gửi sang Tiện ích.
+// Các bên phải khoá phiếu thì điểm mới được chốt và gửi sang Tiện ích. Chỉ gồm các bên được chấm
+// (SCORE_SIDES ở daily.answers.js).
 // TẠM BỎ KHOÁ CỦA KSNB: chỉ cần tổ trưởng khoá. Dùng lại hai khoá thì bỏ comment dòng dưới, xoá dòng sau
 // nó, và làm tương tự ở frontend/src/components/daily/answers.js
 // const LOCK_SIDES = [SELF, AUDIT];

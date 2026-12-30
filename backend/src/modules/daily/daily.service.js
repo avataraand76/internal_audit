@@ -23,6 +23,8 @@
 // - Ngày không làm việc (Chủ nhật, ngày nghỉ khai trên Tiện ích nội bộ): không tạo phiếu.
 // - Chỉ chấm được trong ngày. Phiếu ngày cũ khoá với mọi người, admin mở khoá thì mới chấm và xác
 //   nhận được (kể cả admin). NLĐ, tiêu chí và mức điểm lấy theo đúng ngày đó.
+// - TẠM BỎ PHẦN CHẤM CỦA KSNB (SCORE_SIDES ở daily.answers.js): chỉ người phụ trách chấm, kiểm soát viên và
+//   admin chỉ xem; admin vẫn mở khoá phiếu được. Những chỗ ghi kiểm soát viên chấm là khi bật lại.
 // - TẠM BỎ KHOÁ CỦA KSNB (LOCK_SIDES ở daily.locks.js): người phụ trách khoá là điểm được chốt, kiểm
 //   soát viên và admin không khoá, chỉ chấm được trước lúc đó. Hai đoạn dưới là khi cần cả hai khoá.
 // - Xác nhận chia hai luồng riêng (daily.locks.js): người phụ trách khoá phần của mình, kiểm soát viên
@@ -40,7 +42,9 @@ const { roleOf, isLeader } = require("./daily.roles");
 const {
   SELF,
   AUDIT,
+  SCORE_SIDES,
   sideOf,
+  canScore,
   indexAnswers,
   missingAnswers,
   unpickedAnswers,
@@ -140,15 +144,25 @@ const createDailyService = ({
     }
   };
 
+  const auditScores = SCORE_SIDES.includes(AUDIT);
+  const assertCanScore = (access) => {
+    if (!canScore(access)) {
+      throw ApiError.forbidden("Hiện chỉ tổ trưởng chấm điểm, KSNB và admin chỉ xem.");
+    }
+  };
+
   // worker: { ma_nv, role } trong phiếu
   const canScoreWorker = (access, user, worker) =>
-    access.isManager ||
-    // Mã thẻ Công Tiến có thể trùng số với người VLH
-    !(isLeader(worker.role) || (user.user_type !== "CT" && worker.ma_nv === text(user.ma_nv)));
+    canScore(access) &&
+    (access.isManager ||
+      // Mã thẻ Công Tiến có thể trùng số với người VLH
+      !(isLeader(worker.role) || (user.user_type !== "CT" && worker.ma_nv === text(user.ma_nv))));
   const assertCanScoreWorker = (access, user, worker) => {
     if (!canScoreWorker(access, user, worker)) {
       throw ApiError.forbidden(
-        `${worker.ma_nv} - ${worker.ten_nv}: tổ trưởng, quản lý và chính bạn chỉ kiểm soát viên và admin chấm được.`
+        `${worker.ma_nv} - ${worker.ten_nv}: tổ trưởng, quản lý và chính bạn ${
+          auditScores ? "chỉ kiểm soát viên và admin chấm được" : "không chấm ở đây"
+        }.`
       );
     }
   };
@@ -631,7 +645,7 @@ const createDailyService = ({
     const violationsOf = groupBy(violations, (v) => v.ma_nv);
     // Người nghỉ (và bộ phận chưa có tiêu chí) không có điểm, không có thưởng
     const isOpenDay = canEditDate(date, sheet);
-    const canEdit = isOpenDay && !isLockedFor(sheet, access);
+    const canEdit = canScore(access) && isOpenDay && !isLockedFor(sheet, access);
     // Chưa chốt: còn hạn chấm thì thấy điểm tạm tính, hết hạn thì không có điểm
     const hasScore = isFinal(sheet) || isOpenDay;
     let roster = stored;
@@ -814,6 +828,7 @@ const createDailyService = ({
   // Người xem được ghi lỗi từ bộ phận này cho người của bộ phận khác không: phải chấm được tiêu chí
   // đó ở chính bộ phận này
   const assertCanScoreFrom = async (access, idBoPhan, date, idCriteria) => {
+    assertCanScore(access);
     const sheet = await repository.findSheet(repository.db, date, idBoPhan);
     let criteria;
     if (sheet) {
@@ -999,6 +1014,7 @@ const createDailyService = ({
       throw ApiError.badRequest("Vui lòng chọn Có hoặc Không.");
     }
     const access = await accessOf(user);
+    assertCanScore(access);
     const side = sideOf(access);
     const outside = await repository.findOutsideViolations(idBoPhan, date);
     const save = async (conn, { idSheet, criteria, violations, isReview = false }) => {
@@ -1096,6 +1112,7 @@ const createDailyService = ({
     if (!byUnit.size) throw ApiError.badRequest("Vui lòng chọn NLĐ không đạt.");
 
     const access = await accessOf(user);
+    assertCanScore(access);
     const side = sideOf(access);
     // Khoá các phiếu theo cùng một thứ tự để hai người ghi cùng lúc không chờ nhau. Luôn có phiếu của
     // bộ phận đang chấm, để ghi câu trả lời Không
@@ -1266,10 +1283,11 @@ const createDailyService = ({
         );
       }
     } else {
+      assertCanScore(access);
       if (!ownsViolation(access, violation)) {
         throw ApiError.forbidden(
           violation.from_bo_phan
-            ? `Lỗi này do ${violation.from_ten_bo_phan} ghi, chỉ nơi ghi và kiểm soát viên sửa được.`
+            ? `Lỗi này do ${violation.from_ten_bo_phan} ghi, chỉ nơi ghi${auditScores ? " và kiểm soát viên" : ""} sửa được.`
             : "Bạn không phụ trách bộ phận này."
         );
       }
