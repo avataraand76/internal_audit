@@ -165,7 +165,7 @@ const createDailyController = (service) => ({
     await service.deleteViolation(
       req.user, toId(req.params.id, "Mã lỗi"), actorCode(req.user)
     );
-    ok(res, null, "Đã chuyển thành Đạt");
+    ok(res, null, 'Đã chuyển thành "CÓ"');
   }),
 
   // Kiểm tra quyền trước khi nhận file

@@ -35,7 +35,7 @@ const LeaveConflicts = ({ violations, idBoPhan, canRemediate, onChanged }) => {
           description={
             <>
               <div>
-                Mở từng lỗi và bấm Chuyển thành Đạt. Nếu họ có đi làm thì nhờ sửa lại khai báo vắng trễ.
+                Mở từng lỗi và bấm Chuyển thành "CÓ". Nếu họ có đi làm thì nhờ sửa lại khai báo vắng trễ.
               </div>
               <div className="tw-flex tw-flex-col tw-gap-2 tw-mt-2">
                 {violations.map((v) => (
@@ -58,7 +58,7 @@ const LeaveConflicts = ({ violations, idBoPhan, canRemediate, onChanged }) => {
                     {v.can_edit ? (
                       <Button onClick={() => setOpenId(v.id_violation)}>Mở lỗi</Button>
                     ) : (
-                      <span className="tw-text-sm tw-text-gray-600">{ownerOf(v)} mới chuyển thành Đạt được</span>
+                      <span className="tw-text-sm tw-text-gray-600">{ownerOf(v)} mới chuyển thành "CÓ" được</span>
                     )}
                   </div>
                 ))}

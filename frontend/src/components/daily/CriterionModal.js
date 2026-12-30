@@ -84,7 +84,7 @@ const FailureRow = ({ violation, isOutside, isReviewing, items, onClick }) => (
       </div>
       {violation.declared_leave && (
         <div className="tw-text-sm tw-text-orange-700">
-          Đã khai báo nghỉ ({violation.declared_leave}), cần chuyển thành Đạt
+          Đã khai báo nghỉ ({violation.declared_leave}), cần chuyển thành "CÓ"
         </div>
       )}
       {!isOutside && violation.home_ten_bo_phan && (

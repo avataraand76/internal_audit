@@ -167,7 +167,7 @@ const ViolationModal = ({
       },
       {
         close: true,
-        success: "Đã chuyển thành Đạt",
+        success: 'Đã chuyển thành "CÓ"',
       }
     );
 
@@ -195,18 +195,18 @@ const ViolationModal = ({
       <div className="tw-flex tw-gap-2 tw-ml-auto">
         <Button onClick={onClose} disabled={saving}>
           {/* TẠM ẨN KHẮC PHỤC: canEdit || canAddAfter */}
-          {canEdit ? "Hủy" : "Đóng"}
+          {canEdit ? "Không thay đổi" : "Đóng"}
         </Button>
         {canEdit && violation && (
           <Popconfirm
-            title="Chuyển người này thành Đạt?"
+            title='Chuyển người này thành "CÓ"?'
             description="Ghi chú và ảnh vi phạm sẽ bị xoá."
-            okText="Chuyển thành Đạt"
+            okText='Chuyển thành "CÓ"'
             cancelText="Hủy"
             onConfirm={removeViolation}
           >
             <Button color="green" variant="solid" disabled={saving}>
-              Chuyển thành Đạt
+              Chuyển thành "CÓ"
             </Button>
           </Popconfirm>
         )}

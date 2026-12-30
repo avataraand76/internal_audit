@@ -1032,7 +1032,7 @@ const createDailyService = ({
       const left = recorded.filter((v) => yes.has(v.id_daily_criteria));
       if (left.length) {
         const names = [...new Set(left.map((v) => `${v.ma_nv} - ${v.ten_nv}`))].join(", ");
-        throw ApiError.conflict(`Còn người bị ghi không đạt: ${names}. Chuyển họ thành Đạt rồi chọn Có.`);
+        throw ApiError.conflict(`Còn người bị ghi không đạt: ${names}. Chuyển họ thành "CÓ" rồi chọn Có.`);
       }
       await repository.saveAnswers(conn, idSheet, side, answers, actor);
     };
@@ -1195,7 +1195,7 @@ const createDailyService = ({
       if (onLeave.length) {
         const names = onLeave.map((w) => `${w.ma_nv} - ${w.ten_nv}`).join(", ");
         throw ApiError.conflict(
-          `Chưa xác nhận được: ${names} đã được khai báo nghỉ nhưng còn lỗi. Chuyển họ thành Đạt rồi xác nhận lại.`
+          `Chưa xác nhận được: ${names} đã được khai báo nghỉ nhưng còn lỗi. Chuyển họ thành "CÓ" rồi xác nhận lại.`
         );
       }
       const answers = indexAnswers(await repository.findAnswers(conn, idSheet));
@@ -1292,7 +1292,7 @@ const createDailyService = ({
         );
       }
       if (isOtherSide(access, violation)) {
-        throw ApiError.forbidden("Lỗi này do kiểm soát viên ghi, chỉ kiểm soát viên sửa hoặc chuyển thành Đạt được.");
+        throw ApiError.forbidden('Lỗi này do kiểm soát viên ghi, chỉ kiểm soát viên sửa hoặc chuyển thành "CÓ" được.');
       }
       assertCanScoreWorker(access, user, violation);
       if (!isReviewing(violation, access)) {
@@ -1339,7 +1339,7 @@ const createDailyService = ({
       actor,
       async (conn, { idSheet, criteria, violations }) => {
         if (!violations.some((v) => v.id_violation === violation.id_violation)) {
-          throw ApiError.notFound("Lỗi này vừa được chuyển thành Đạt.");
+          throw ApiError.notFound('Lỗi này vừa được chuyển thành "CÓ".');
         }
         const criterion = criteria.find((c) => c.id === violation.id_daily_criteria);
         await repository.saveViolation(

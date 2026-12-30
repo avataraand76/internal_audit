@@ -298,7 +298,7 @@ const ScoreSheet = ({
               ))}
             </ul>
             <div>
-              Chuyển họ thành Đạt ở khung cảnh báo đầu phiếu rồi xác nhận lại.
+              Chuyển họ thành "CÓ" ở khung cảnh báo đầu phiếu rồi xác nhận lại.
             </div>
           </>
         ),

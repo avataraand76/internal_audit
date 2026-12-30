@@ -191,7 +191,7 @@ const CriteriaBoard = ({
         title: "Chuyển sang Có?",
         content: (
           <>
-            <div>Những người này sẽ được chuyển thành Đạt ở câu {c.codename}, ghi chú và ảnh vi phạm sẽ bị xoá:</div>
+            <div>Những người này sẽ được chuyển thành "CÓ" ở câu {c.codename}, ghi chú và ảnh vi phạm sẽ bị xoá:</div>
             <ul className="tw-my-2 tw-pl-5">
               {failures.map((v) => (
                 <li key={v.id_violation} className="tw-break-words">
@@ -201,7 +201,7 @@ const CriteriaBoard = ({
             </ul>
           </>
         ),
-        okText: "Chuyển thành Đạt",
+        okText: 'Chuyển thành "CÓ"',
         cancelText: "Hủy",
         onOk: () => removeThenYes(c.id, failures),
       });
