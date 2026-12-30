@@ -34,12 +34,14 @@ const BACKUP_DIR = path.join(__dirname, "../backups");
 const TABLES = [
   "tb_daily_checklist",
   "tb_daily_checklist_version",
+  "tb_daily_audience",
   "tb_daily_group",
   "tb_daily_group_point",
   "tb_daily_criteria",
   "tb_daily_checklist_day",
 ];
-const DAY_TABLE = "tb_daily_checklist_day"; // bản sao lưu trước 29/12/2026 không có bảng này
+// Bản sao lưu cũ không có các bảng này: ngày chấm (trước 29/12/2026), nhóm áp dụng (trước 30/12/2026)
+const LATER_TABLES = { tb_daily_checklist_day: [], tb_daily_audience: [] };
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST,
@@ -178,7 +180,7 @@ const toColumn = (value) => {
 
 const restore = async (file, run) => {
   const { tables: saved, at } = JSON.parse(fs.readFileSync(file, "utf8"));
-  const tables = { [DAY_TABLE]: [], ...saved };
+  const tables = { ...LATER_TABLES, ...saved };
   const missing = TABLES.filter((table) => !Array.isArray(tables[table]));
   if (missing.length) throw new Error(`File sao lưu thiếu bảng: ${missing.join(", ")}`);
   console.log(`Sẽ khôi phục bản sao lưu lúc ${at}:`);

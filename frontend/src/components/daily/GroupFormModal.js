@@ -1,18 +1,21 @@
 // frontend/src/components/daily/GroupFormModal.js
-// Thêm nhóm tiêu chí hoặc đổi tên nhóm trong bản đang sửa. Điểm trừ chỉ nhập khi nhóm chưa lưu; nhóm đã
+// Thêm nhóm tiêu chí, đổi tên hoặc chuyển nhóm sang nhóm áp dụng khác trong bản đang sửa. Điểm trừ chỉ nhập khi nhóm chưa lưu; nhóm đã
 // lưu thì đổi điểm trừ ở GroupPointsModal vì có ngày áp dụng.
 import React, { useEffect, useState } from "react";
-import { Form, Input, InputNumber, Modal } from "antd";
+import { Form, Input, InputNumber, Modal, Select } from "antd";
+import { describeRoles } from "./audiences";
 
-// editing: null = đóng; {} = thêm mới; nhóm = đang sửa
-const GroupFormModal = ({ editing, maxScore, defaultDeduct, onClose, onSubmit }) => {
+// editing: null = đóng; { audienceKey } = thêm mới vào nhóm áp dụng đó; nhóm = đang sửa
+const GroupFormModal = ({ editing, audiences, maxScore, defaultDeduct, onClose, onSubmit }) => {
   const [name, setName] = useState("");
+  const [audienceKey, setAudienceKey] = useState(null);
   const [points, setPoints] = useState(defaultDeduct);
   const isSaved = Boolean(editing?.id_group);
 
   useEffect(() => {
     if (!editing) return;
     setName(editing.name_group || "");
+    setAudienceKey(editing.audienceKey);
     setPoints(editing.deduct_points ?? defaultDeduct);
   }, [editing, defaultDeduct]);
 
@@ -21,6 +24,7 @@ const GroupFormModal = ({ editing, maxScore, defaultDeduct, onClose, onSubmit })
     if (!valid) return;
     onSubmit({
       name_group: name.trim(),
+      audienceKey,
       ...(isSaved ? {} : { deduct_points: points }),
     });
   };
@@ -43,6 +47,17 @@ const GroupFormModal = ({ editing, maxScore, defaultDeduct, onClose, onSubmit })
             placeholder="Ví dụ: An toàn lao động"
             value={name}
             onChange={(e) => setName(e.target.value)}
+          />
+        </Form.Item>
+        <Form.Item label="Nhóm áp dụng" htmlFor="group-audience">
+          <Select
+            id="group-audience"
+            value={audienceKey}
+            onChange={setAudienceKey}
+            options={audiences.map((audience) => ({
+              value: audience.key,
+              label: `${audience.name_audience} (${describeRoles(audience.roles)})`,
+            }))}
           />
         </Form.Item>
         {!isSaved && (

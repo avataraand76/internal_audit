@@ -1,7 +1,7 @@
 // frontend/src/components/daily/DailyChecklists.js
 // Checklist chấm điểm cá nhân (admin / kiểm soát viên): danh sách bên trái, nội dung checklist đang
 // chọn bên phải (giống trang Bộ câu hỏi của module khảo sát). Checklist áp dụng theo phòng ban / bộ
-// phận, gồm nhiều nhóm tiêu chí, mỗi nhóm có điểm trừ riêng.
+// phận, chia thành các nhóm áp dụng (theo chức vụ), mỗi nhóm áp dụng gồm nhiều nhóm tiêu chí có điểm trừ riêng.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -150,6 +150,7 @@ const DailyChecklists = () => {
       normalize(
         [
           c.name_checklist,
+          ...c.audiences.map((audience) => audience.name_audience),
           ...c.groups.flatMap((g) => [
             g.name_group,
             ...g.criteria.flatMap((x) => [x.name_criteria, ...x.items]),

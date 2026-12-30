@@ -23,4 +23,22 @@ const roleOf = (kh, isForeman) => {
 const LEADERS = ["quan_doc", "quan_ly", "to_truong"];
 const isLeader = (role) => LEADERS.includes(role);
 
-module.exports = { roleOf, isLeader };
+// Các chức vụ chọn được cho một nhóm áp dụng của checklist, theo thứ tự hiển thị. Tên đồng bộ với
+// frontend/src/components/daily/audiences.js
+const ROLE_LABELS = {
+  to_truong: "Tổ trưởng",
+  quan_doc: "Quản đốc",
+  quan_ly: "Quản lý",
+  to_pho: "Tổ phó",
+  cong_nhan: "Công nhân",
+  khac: "Nhân viên",
+};
+const ROLES = Object.keys(ROLE_LABELS);
+const WORKER_ROLES = ROLES.filter((role) => !isLeader(role));
+const describeRoles = (roles) => roles.map((role) => ROLE_LABELS[role] || role).join(", ");
+
+// Tiêu chí trong phiếu có áp dụng cho người này không. Phiếu cũ có thể chưa ghi chức vụ của NLĐ
+const appliesTo = (criterion, worker) =>
+  !criterion.roles || !worker.role || criterion.roles.includes(worker.role);
+
+module.exports = { roleOf, isLeader, ROLES, WORKER_ROLES, describeRoles, appliesTo };

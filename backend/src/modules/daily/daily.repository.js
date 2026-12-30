@@ -236,6 +236,20 @@ const createDailyRepository = (pool) => {
       sheetIds
     );
 
+  // Câu gửi sang Tiện ích đang cấu hình của các tiêu chí, kể cả tiêu chí đã bỏ khỏi checklist:
+  // [{ id_daily_criteria, fail_text, items, item_fail_texts }]
+  const findFailTexts = async (criteriaIds) =>
+    criteriaIds.length
+      ? (
+          await db.query(
+            `SELECT id_daily_criteria, fail_text, items, item_fail_texts FROM tb_daily_criteria
+             WHERE (fail_text IS NOT NULL OR item_fail_texts IS NOT NULL)
+               AND id_daily_criteria IN (?)`,
+            [criteriaIds]
+          )
+        )[0]
+      : [];
+
   // Lỗi đã ghi; thêm tiêu chí kiểm soát viên chấm Không tính cho tổ trưởng có mặt nếu có dùng
   // AUDIT_DEDUCTS_LEADERS (daily.answers.js)
   const findFailures = async (sheetIds) =>
@@ -685,6 +699,7 @@ const createDailyRepository = (pool) => {
     findConfirmedSheets,
     countPresent,
     findWorkersOfSheets,
+    findFailTexts,
     findFailures,
     findAnswers,
     saveAnswers,

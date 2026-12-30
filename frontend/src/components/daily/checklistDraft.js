@@ -1,10 +1,33 @@
 // frontend/src/components/daily/checklistDraft.js
-// Bản đang sửa của một checklist (chưa lưu): checklist > nhóm > tiêu chí. Dòng mới chưa có id nên
-// mỗi nhóm / tiêu chí có thêm `key` để React và các thao tác sửa nhận ra.
+// Bản đang sửa của một checklist (chưa lưu): checklist > nhóm áp dụng > nhóm > tiêu chí
+// (group.audienceKey: key của nhóm áp dụng). Dòng mới chưa có id nên
+// mỗi nhóm áp dụng / nhóm / tiêu chí có thêm `key` để React và các thao tác sửa nhận ra.
+import { DEFAULT_AUDIENCE } from "./audiences";
+
 let nextKey = 0;
 export const newKey = () => `new-${(nextKey += 1)}`;
 
 export const MAX_ITEMS = 26; // a đến z
+export const MAX_FAIL_TEXT = 500;
+
+// Câu điền sẵn khi mục con không đạt: "Đeo thẻ" → "Không đeo thẻ", "Không để tóc dài" → "Để tóc dài"
+export const autoFailText = (item) => {
+  const value = item.trim();
+  if (!value) return "";
+  const rest = value.replace(/^không\s+/i, "");
+  if (rest !== value) return rest.charAt(0).toUpperCase() + rest.slice(1);
+  // Chữ viết tắt (BTP...) thì giữ nguyên
+  const isAcronym = /^\p{Lu}{2}/u.test(value);
+  return `Không ${isAcronym ? value : value.charAt(0).toLowerCase() + value.slice(1)}`;
+};
+
+// Mục con trong ô nhập: [{ item, failText }], failText = null là đang dùng câu điền sẵn, tự đổi theo mục con
+export const toItemRows = ({ items, item_fail_texts: failTexts }) =>
+  items.map((item, i) => {
+    const failText = failTexts?.length ? failTexts[i] : null;
+    return { item, failText: failText === autoFailText(item) ? null : failText };
+  });
+export const failTextOf = ({ item, failText }) => failText ?? autoFailText(item);
 
 // Văn bản dán vào -> từng dòng, bỏ dòng trống, số / chữ đầu dòng ("a. ", "2) ", "- ") và dấu nháy
 // Excel thêm vào khi chép một ô có nhiều dòng
@@ -27,8 +50,11 @@ export const EMPTY_CHECKLIST = {
   schedule: "daily",
   is_active: true,
   stale: null,
+  audiences: [DEFAULT_AUDIENCE],
   groups: [],
 };
+
+const audienceKey = ({ id_audience: id }) => `audience-${id ?? "default"}`;
 
 export const toDraft = (checklist) => ({
   name_checklist: checklist.name_checklist,
@@ -36,25 +62,36 @@ export const toDraft = (checklist) => ({
   phong_ban_ids: checklist.phong_ban_ids,
   bo_phan_ids: checklist.bo_phan_ids,
   schedule: checklist.schedule,
+  audiences: checklist.audiences.map((audience) => ({
+    key: audienceKey(audience),
+    id_audience: audience.id_audience,
+    name_audience: audience.name_audience,
+    roles: audience.roles,
+  })),
   groups: checklist.groups.map((group) => ({
     key: `group-${group.id_group}`,
     id_group: group.id_group,
     name_group: group.name_group,
+    audienceKey: audienceKey(checklist.audiences[group.audience]),
     criteria: group.criteria.map((c) => ({
       key: `criterion-${c.id_daily_criteria}`,
       id_daily_criteria: c.id_daily_criteria,
       name_criteria: c.name_criteria,
+      fail_text: c.fail_text,
       description: c.description,
       items: c.items,
+      item_fail_texts: c.item_fail_texts,
     })),
   })),
 });
 
-// Dữ liệu gửi lên máy chủ
+// Dữ liệu gửi lên máy chủ. audience của nhóm: vị trí của nhóm áp dụng trong audiences
 export const toPayload = (draft) => ({
   ...draft,
-  groups: draft.groups.map(({ key, ...group }) => ({
+  audiences: draft.audiences.map(({ key, ...audience }) => audience),
+  groups: draft.groups.map(({ key, audienceKey: owner, ...group }) => ({
     ...group,
+    audience: draft.audiences.findIndex((audience) => audience.key === owner),
     criteria: group.criteria.map(({ key: _, ...c }) => c),
   })),
 });

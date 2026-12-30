@@ -19,6 +19,7 @@ import {
   itemLetter,
   normalize,
 } from "./format";
+import { appliesTo } from "./audiences";
 import PersonName from "./PersonName";
 
 const STATUS_OPTIONS = [
@@ -158,7 +159,10 @@ const WorkerScore = ({
       .filter((v) => v.ma_nv === maNv)
       .map((v) => [v.id_daily_criteria, v])
   );
-  const { criteria } = sheet;
+  // Bỏ tiêu chí không áp dụng cho chức vụ của người này
+  const criteria = sheet.criteria.filter(
+    (c) => appliesTo(c, worker) || violationOf.has(c.id)
+  );
   const groups = toGroups(criteria);
   const auditFailed = new Set(worker.audit_failed);
   const deductedIds = new Set(worker.deductions.map((d) => d.id_group));

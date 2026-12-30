@@ -7,7 +7,8 @@
 //   hiện, kiểm soát viên chấm lại thì ghi đè. Phải trả lời hết mới xác nhận được phiếu.
 // - Điểm chỉ trừ người được chọn là không đạt ở tiêu chí trả lời Không. Không thì phải chọn ít nhất một
 //   người mới khoá được phiếu.
-// - Mọi nhóm tiêu chí áp dụng cho mọi NLĐ. Chức vụ (daily.roles.js) chốt vào phiếu.
+// - Tiêu chí chỉ ghi lỗi cho người có chức vụ của nhóm áp dụng (appliesTo); tạm thời nhóm áp dụng chỉ gồm tổ
+//   trưởng, quản lý thì chưa vào phiếu (isScored ở daily.checklist.js). Chức vụ (daily.roles.js) chốt vào phiếu.
 // - Người làm tạm ở bộ phận khác: nơi đó dò được và ghi lỗi. Ghi lỗi thì họ chuyển tạm sang phiếu của
 //   nơi ghi trong ngày đó, bỏ hết lỗi thì về lại bộ phận gốc. Người đã có lỗi ở phiếu khác và tổ
 //   trưởng, quản lý thì không chuyển: lỗi nằm trong phiếu đang có họ, chỉ nơi ghi và kiểm soát viên,
@@ -77,7 +78,7 @@ const {
   POINTS_RULE,
   parseEffectiveFrom,
 } = require("./daily.common");
-const { summarizeChecklists } = require("./daily.checklist");
+const { appliesTo, summarizeChecklists } = require("./daily.checklist");
 const createChecklistService = require("./daily.checklist.service");
 const createScoreTable = require("./daily.scoreTable");
 const createSchedule = require("./daily.schedule");
@@ -826,7 +827,7 @@ const createDailyService = ({
   };
 
   // Người xem được ghi lỗi từ bộ phận này cho người của bộ phận khác không: phải chấm được tiêu chí
-  // đó ở chính bộ phận này
+  // đó ở chính bộ phận này → tiêu chí đó
   const assertCanScoreFrom = async (access, idBoPhan, date, idCriteria) => {
     assertCanScore(access);
     const sheet = await repository.findSheet(repository.db, date, idBoPhan);
@@ -841,9 +842,9 @@ const createDailyService = ({
       criteria = await checklists.criteriaOn(date, units, idBoPhan);
     }
     assertCanEditDate(date, sheet);
-    if (!criteria.some((c) => c.id === idCriteria)) {
-      throw ApiError.badRequest("Tiêu chí không áp dụng cho bộ phận này.");
-    }
+    const criterion = criteria.find((c) => c.id === idCriteria);
+    if (!criterion) throw ApiError.badRequest("Tiêu chí không áp dụng cho bộ phận này.");
+    return criterion;
   };
 
   // Người của các bộ phận khác cũng được chấm tiêu chí này trong ngày, để ghi lỗi khi họ sang làm tạm:
@@ -853,7 +854,7 @@ const createDailyService = ({
   const listOthers = async (user, idBoPhan, rawDate, idCriteria) => {
     const date = parseDate(rawDate);
     const access = await accessOf(user);
-    await assertCanScoreFrom(access, idBoPhan, date, idCriteria);
+    const criterion = await assertCanScoreFrom(access, idBoPhan, date, idCriteria);
     const units = await loadUnits();
     const [sheets, dayWorkers, criteriaOf, absences, foremen, placement] = await Promise.all([
       repository.findDaySheets(date),
@@ -906,7 +907,7 @@ const createDailyService = ({
         (!canEditDate(date, sheet) && "phiếu đã khoá") ||
         null;
       return roster
-        .filter((worker) => canScoreWorker(access, user, worker))
+        .filter((worker) => canScoreWorker(access, user, worker) && appliesTo(criterion, worker))
         .map(({ ma_nv, ten_nv, role, status, leave_label, declared_leave }) => ({
           ma_nv,
           ten_nv,
@@ -973,6 +974,11 @@ const createDailyService = ({
     const chosen = [...itemsOf].map(([code, items]) => {
       const worker = findWorkerOrThrow(workers, code);
       assertCanScoreWorker(access, user, worker);
+      if (!appliesTo(criterion, worker)) {
+        throw ApiError.badRequest(
+          `Tiêu chí ${criterion.codename} không áp dụng cho ${worker.ma_nv} - ${worker.ten_nv}.`
+        );
+      }
       // Người khác vừa ghi: không ghi đè mục con và ghi chú của họ
       if (failed.has(worker.ma_nv)) {
         throw ApiError.conflict(

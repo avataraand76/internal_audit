@@ -29,12 +29,16 @@ export const CodenameField = ({ idPrefix, value, onChange, ...itemProps }) => (
   </Form.Item>
 );
 
+// Tên dài thì ô tự cao lên để thấy hết, nhưng tên vẫn chỉ là một dòng: Enter không xuống dòng, dán nhiều dòng thì
+// nối lại
 export const NameField = ({ idPrefix, value, onChange, ...itemProps }) => (
   <Form.Item label="Tên tiêu chí" htmlFor={`${idPrefix}-name`} {...itemProps}>
-    <Input
+    <Input.TextArea
       id={`${idPrefix}-name`}
+      autoSize
       value={value}
-      onChange={(e) => onChange({ name_criteria: e.target.value })}
+      onChange={(e) => onChange({ name_criteria: e.target.value.replace(/\s*\n\s*/g, " ") })}
+      onPressEnter={(e) => e.preventDefault()}
     />
   </Form.Item>
 );

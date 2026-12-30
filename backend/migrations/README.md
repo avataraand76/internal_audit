@@ -33,7 +33,7 @@ dùng tên cũ: `tb_phase_test` nay là `tb_phase`, `tb_daily_sheet_test` nay l�
 | `2026_12_28_ksnb_daily_score_response.sql` | NLĐ đồng ý / không đồng ý điểm, gửi từ Tiện ích nội bộ: bảng mới `tb_daily_score_response` |
 | `2026_12_28b_ksnb_daily_checklist.sql` | Checklist chấm cá nhân 3 cấp: checklist (phạm vi) > nhóm (điểm trừ) > tiêu chí. Bảng mới `tb_daily_checklist`, `tb_daily_group`, `tb_daily_group_point`, `tb_daily_checklist_version`; thêm `id_group`, `sort_order` vào `tb_daily_criteria`. Tiêu chí mẫu cũ đã xoá, không chuyển sang. Đã chạy ngày 28/12/2026 |
 | `2026_12_28c_ksnb_daily_criteria_items.sql` | Mục con a, b, c của tiêu chí cá nhân: thêm cột `items` vào `tb_daily_criteria`, `failed_items` vào `tb_daily_violation`. Đã chạy ngày 28/12/2026 |
-| `2026_12_28d_ksnb_daily_group_roles.sql` | Đối tượng áp dụng của nhóm tiêu chí cá nhân: thêm cột `roles` vào `tb_daily_group`, `role` vào `tb_daily_sheet_worker`. Đã chạy ngày 28/12/2026. Từ 29/12/2026 bỏ đối tượng áp dụng: cột `roles` không còn dùng, cột `role` vẫn dùng để hiện chức vụ |
+| `2026_12_28d_ksnb_daily_group_roles.sql` | Đối tượng áp dụng của nhóm tiêu chí cá nhân: thêm cột `roles` vào `tb_daily_group`, `role` vào `tb_daily_sheet_worker`. Đã chạy ngày 28/12/2026. Từ 29/12/2026 bỏ đối tượng áp dụng: cột `roles` không còn dùng, cột `role` vẫn dùng để hiện chức vụ. |
 | `2026_12_29_ksnb_daily_checklist_schedule.sql` | Lịch chấm của checklist cá nhân: thêm cột `schedule` (`daily` hằng ngày, `session` theo đợt) vào `tb_daily_checklist`, bảng mới `tb_daily_checklist_day` (ngày chấm đã mở, từng phòng ban). Đã chạy ngày 29/12/2026 |
 | `2026_12_29b_ksnb_daily_violation_from.sql` | Ghi lỗi cho người của bộ phận khác: thêm cột `from_bo_phan` (nơi ghi lỗi) vào `tb_daily_violation`. Đã chạy ngày 29/12/2026 |
 | `2026_12_29c_ksnb_daily_answer.sql` | Trả lời Có / Không từng tiêu chí: thêm bảng `tb_daily_answer`, cột `side` (bên ghi lỗi) vào `tb_daily_violation`. Đã chạy ngày 29/12/2026 |
@@ -43,6 +43,9 @@ dùng tên cũ: `tb_phase_test` nay là `tb_phase`, `tb_daily_sheet_test` nay l�
 | `2026_12_29h_ksnb_daily_review.sql` | Xem xét lại khi NLĐ không đồng ý điểm: thêm cột `*_reviewed_*`, `sent_at`, `send_error` vào `tb_daily_score_response`. Cần `TIEN_ICH_API_URL`, `TRAT_TU_INTEGRATION_KEY` trong `backend/.env`. Đã chạy ngày 29/12/2026 |
 | `2026_12_29i_ksnb_daily_self_lock_only.sql` | Tạm bỏ khoá của KSNB: chốt điểm các phiếu mà tổ trưởng đã khoá, đang chờ KSNB. Đã chạy ngày 29/12/2026 (38 phiếu mẫu) |
 | `2026_12_29e_ksnb_daily_guest_worker.sql` | Người chuyển tạm sang bộ phận khác: thêm cột `home_bo_phan` (bộ phận gốc) vào `tb_daily_sheet_worker`. Đã chạy ngày 29/12/2026 |
+| `2026_12_30_ksnb_daily_audience.sql` | Nhóm áp dụng của checklist cá nhân: bảng mới `tb_daily_audience` (tên, các chức vụ), thêm cột `id_audience` vào `tb_daily_group`. Nhóm tiêu chí để trống cột này thuộc nhóm mặc định "Công nhân / nhân viên". Đã chạy ngày 30/12/2026 |
+| `2026_12_30b_ksnb_daily_fail_text.sql` | Câu gửi sang Tiện ích khi không đạt: thêm cột `fail_text` vào `tb_daily_criteria`, trống = gửi tên tiêu chí. Không chốt vào phiếu, sửa là phiếu cũ cũng gửi câu mới. Đã chạy ngày 30/12/2026 |
+| `2026_12_30c_ksnb_daily_item_fail_texts.sql` | Câu gửi sang Tiện ích của từng mục con: thêm cột `item_fail_texts` vào `tb_daily_criteria`, cùng thứ tự với `items`, trống = gửi nguyên văn mục con. Đã chạy ngày 30/12/2026 |
 
 ## Cấu trúc mới làm gì
 
@@ -57,8 +60,10 @@ dùng tên cũ: `tb_phase_test` nay là `tb_phase`, `tb_daily_sheet_test` nay l�
   của các checklist đó. Mỗi tiêu chí trả lời Có / Không, một kết quả chung cho hai bên
   (`daily.answers.js`): người phụ trách cam kết đã thực hiện, kiểm soát viên (admin) chấm lại thì ghi đè và người phụ
   trách không đổi được nữa. Phải trả lời hết mới xác nhận được phiếu, Không thì phải chọn ít nhất một NLĐ không đạt, chỉ
-  người được chọn bị trừ điểm (không tự trừ tổ trưởng như trước, `AUDIT_DEDUCTS_LEADERS`). Mọi nhóm tiêu chí áp dụng
-  cho mọi NLĐ của bộ phận. Chức vụ hiện cạnh tên: tổ trưởng, tổ phó theo mã `KH` của `Hr_NhanVien`, quản đốc
+  người được chọn bị trừ điểm (không tự trừ tổ trưởng như trước, `AUDIT_DEDUCTS_LEADERS`). Mỗi checklist chia
+  thành các nhóm áp dụng (`tb_daily_audience`: tên và các chức vụ), mỗi nhóm áp dụng có các nhóm tiêu chí riêng; tiêu
+  chí chỉ ghi lỗi được cho người có chức vụ đó. **Tạm thời nhóm áp dụng chỉ gồm tổ trưởng, quản đốc, quản lý thì mới cấu
+  hình trước, chưa vào phiếu** (`isScored` ở `daily.checklist.js`). Chức vụ hiện cạnh tên: tổ trưởng, tổ phó theo mã `KH` của `Hr_NhanVien`, quản đốc
   theo `pm_xac_nhan_cong.pm_phan_quyen_cong_luong` của Tiện ích nội bộ (chỉ đọc), chốt vào phiếu; quy tắc ở
   `src/modules/daily/daily.roles.js`. Người phụ trách bộ phận chỉ chấm công nhân (gồm tổ phó); tổ trưởng, quản đốc, quản
   lý và chính người phụ trách thì chỉ kiểm soát viên và admin chấm.

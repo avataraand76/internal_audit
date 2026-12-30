@@ -1,5 +1,5 @@
 // frontend/src/components/daily/ChecklistEditor.js
-// Thông tin, phạm vi áp dụng và các nhóm tiêu chí của một checklist. Sửa trên bản nháp, bấm Lưu mới
+// Thông tin, phạm vi áp dụng, các nhóm áp dụng và nhóm tiêu chí của một checklist. Sửa trên bản nháp, bấm Lưu mới
 // gửi cả checklist lên máy chủ: mỗi lần lưu là một phiên bản.
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Button, Card, Form, Input, Modal, Radio, Switch, message } from "antd";
@@ -170,11 +170,12 @@ const ChecklistEditor = ({
       </Card>
 
       <ChecklistGroups
+        audiences={draft.audiences}
         groups={draft.groups}
         savedGroups={checklist.groups}
         maxScore={maxScore}
         defaultDeduct={defaultDeduct}
-        onChange={(groups) => change({ groups })}
+        onChange={change}
         onPointsSaved={onPointsSaved}
         onToggleGroup={onToggleGroup}
       />

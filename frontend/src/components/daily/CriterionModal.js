@@ -21,6 +21,7 @@ import { toPhotoForm } from "../../utils/images";
 import OutsiderConfirm from "./OutsiderConfirm";
 import PersonName, { OUTSIDE, PersonOption, otherUnitOf } from "./PersonName";
 import ViolationModal, { MAX_IMAGES } from "./ViolationModal";
+import { appliesTo, describeRoles } from "./audiences";
 import { itemLetter, normalize, recordedBy } from "./format";
 import { ReviewTag } from "./ReviewList";
 import { TITLES } from "./roles";
@@ -224,9 +225,9 @@ const CriterionModal = ({
   // Người vừa đổi bộ phận giữa ngày có thể có ở cả hai nơi: ưu tiên bộ phận đang chấm
   const workerOf = new Map([...others, ...workers].map((w) => [w.ma_nv, w]));
   const failedCodes = new Set(violations.map((v) => v.ma_nv));
-  // Người phụ trách bộ phận chỉ chấm công nhân
+  // Người phụ trách bộ phận chỉ chấm công nhân, trong các chức vụ mà tiêu chí áp dụng
   const candidates = workers.filter(
-    (w) => w.can_score && !failedCodes.has(w.ma_nv)
+    (w) => w.can_score && appliesTo(criterion, w) && !failedCodes.has(w.ma_nv)
   );
   const ownCodes = new Set(workers.map((w) => w.ma_nv));
   const outsiders = others.filter(
@@ -531,6 +532,11 @@ const CriterionModal = ({
               {othersError && (
                 <div className="tw-text-sm tw-text-red-600 tw-mt-1">
                   Chưa tải được người của bộ phận khác: {othersError}
+                </div>
+              )}
+              {criterion.roles && (
+                <div className="tw-text-sm tw-text-gray-500 tw-mt-1">
+                  Tiêu chí này chỉ áp dụng cho: {describeRoles(criterion.roles)}.
                 </div>
               )}
               {workers.some((w) => !w.can_score) && (

@@ -39,6 +39,15 @@ Ví dụ `?date=2026-12-01&ma_nv=00533`:
         "score": 10,
         "bonus": 8000,
         "leave": null,
+        "additions": [
+          {
+            "id_checklist": 4,
+            "name_checklist": "Tiêu chí tuân thủ trong chuyền",
+            "id_group": 7,
+            "name_group": "Nhóm trật tự nội vụ",
+            "add_points": 4
+          }
+        ],
         "deductions": [],
         "response": null
       }
@@ -49,6 +58,9 @@ Ví dụ `?date=2026-12-01&ma_nv=00533`:
 
 - `score`: điểm trong ngày. `bonus`: tiền thưởng trong ngày (đồng).
 - `leave`: lý do nghỉ. Người nghỉ có `score` = `null`, `bonus` = 0.
+- `additions`: nhóm tiêu chí NLĐ đạt hết, `add_points` là điểm được cộng của nhóm. Mỗi nhóm trong phiếu chỉ nằm ở
+  `additions` hoặc `deductions`. Người nghỉ, tổ trưởng, quản lý: mảng rỗng. **Tổng điểm luôn lấy từ `score`**, không
+  tự cộng `add_points`: hai số chỉ bằng nhau khi điểm của các nhóm trong phiếu cộng lại đúng 10.
 - `deductions`: nhóm tiêu chí bị trừ, kèm `criteria` là các tiêu chí không đạt của nhóm đó:
 
   ```json
@@ -62,8 +74,8 @@ Ví dụ `?date=2026-12-01&ma_nv=00533`:
       {
         "id_criteria": 20,
         "codename": "4.4",
-        "name_criteria": "Công nhân có thực hiện đúng quy định về đồng phục không?",
-        "failed_items": ["a. Đeo thẻ", "d. Đeo khẩu trang"]
+        "name_criteria": "Công nhân không thực hiện đúng quy định về đồng phục",
+        "failed_items": ["a. Không đeo thẻ", "d. Không đeo khẩu trang"]
       }
     ]
   }
@@ -71,7 +83,10 @@ Ví dụ `?date=2026-12-01&ma_nv=00533`:
 
   `codename` là số thứ tự của tiêu chí trong checklist lúc mở phiếu (nhóm 1, tiêu chí 2 → `1.2`).
   Phiếu chỉ có một nhóm của checklist thì nhóm đó luôn là số 1.
-  `failed_items` là các mục con không đạt, mảng rỗng nếu tiêu chí không có mục con.
+  `name_criteria` là câu nói rõ lỗi, KSNB nhập ở trang Cấu hình tiêu chí ("Câu gửi sang Tiện ích"); chưa nhập thì là
+  câu hỏi chấm điểm. KSNB sửa câu này thì ngày cũ cũng đổi theo, điểm không đổi.
+  `failed_items` là các mục con không đạt, mảng rỗng nếu tiêu chí không có mục con. Câu của từng mục cũng nhập ở
+  trang Cấu hình tiêu chí; chưa nhập thì là nguyên văn mục con ("a. Đeo thẻ" nghĩa là chưa đeo thẻ).
   `deduct_points` là điểm trừ của **cả nhóm**: không đạt nhiều tiêu chí cùng nhóm cũng chỉ trừ một lần.
   Phiếu chấm trước khi có checklist (28/12/2026): `id_checklist`, `name_checklist` là `null`, `name_group` là tên
   hạng mục cũ.

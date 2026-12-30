@@ -4,7 +4,7 @@
 // NLĐ xem điểm rồi đồng ý, hoặc không đồng ý kèm lý do; KSNB chỉ lưu lại, không tự đổi điểm.
 const moment = require("moment");
 const ApiError = require("../../utils/ApiError");
-const { MAX_SCORE, scoreSheets } = require("../daily/daily.score");
+const { MAX_SCORE, parseJson, scoreSheets } = require("../daily/daily.score");
 
 const MAX_DAYS = 31;
 const MAX_REASON = 1000;
@@ -22,7 +22,9 @@ const parseMaNv = (value) => {
   return value.trim();
 };
 
-const toItem = ({ sheet, ma_nv, ten_nv, score, bonus, leave, deductions, response }) => ({
+const toItem = ({
+  sheet, ma_nv, ten_nv, score, bonus, leave, additions, deductions, response,
+}) => ({
   date: sheet.score_date,
   ma_nv,
   ten_nv,
@@ -31,12 +33,48 @@ const toItem = ({ sheet, ma_nv, ten_nv, score, bonus, leave, deductions, respons
   score,
   bonus,
   leave,
+  additions,
   deductions,
   response,
 });
 
 // onRejected(điểm, lý do): gọi khi NLĐ không đồng ý điểm
 const createIntegrationService = (repository, { onRejected } = {}) => {
+  // NLĐ đọc câu nói rõ lỗi (fail_text, item_fail_texts ở trang Cấu hình tiêu chí) thay cho câu hỏi và mục con.
+  // Chỉ là câu chữ nên lấy theo cấu hình hiện tại, không chốt vào phiếu; chưa cấu hình thì vẫn gửi như cũ.
+  // Mục con tìm theo nội dung, vì thứ tự a, b, c có thể đã đổi sau khi mở phiếu
+  const withFailTexts = async (rows) => {
+    const ids = rows.flatMap(({ deductions }) =>
+      deductions.flatMap((d) => d.criteria.map((c) => c.id_criteria))
+    );
+    const failTexts = await repository.findFailTexts([...new Set(ids)]);
+    const configOf = new Map(
+      failTexts.map((c) => {
+        const itemTexts = parseJson(c.item_fail_texts) || [];
+        const items = new Map((parseJson(c.items) || []).map((item, i) => [item, itemTexts[i]]));
+        return [c.id_daily_criteria, { text: c.fail_text, items }];
+      })
+    );
+    // "a. Đeo thẻ" → "a. Không đeo thẻ"
+    const toFailItem = (value, items) => {
+      const [, letter, item] = /^([a-z]\. )([\s\S]*)$/.exec(value) || [];
+      return items?.get(item) ? `${letter}${items.get(item)}` : value;
+    };
+    return rows.map((row) => ({
+      ...row,
+      deductions: row.deductions.map((d) => ({
+        ...d,
+        criteria: d.criteria.map((c) => ({
+          ...c,
+          name_criteria: configOf.get(c.id_criteria)?.text || c.name_criteria,
+          failed_items: c.failed_items.map((item) =>
+            toFailItem(item, configOf.get(c.id_criteria)?.items)
+          ),
+        })),
+      })),
+    }));
+  };
+
   // Điểm trong các phiếu đã xác nhận, kèm response = phản hồi mới nhất của NLĐ (null = chưa có).
   // maNv bỏ trống = mọi NLĐ
   const loadScores = async (from, to, maNv) => {
@@ -54,11 +92,12 @@ const createIntegrationService = (repository, { onRejected } = {}) => {
         { agreed: Number(agreed) === 1, reason, at, reviewed_at: reviewed_at || null },
       ])
     );
-    return scoreSheets(
+    const rows = scoreSheets(
       sheets,
       maNv ? workers.filter((worker) => worker.ma_nv === maNv) : workers,
       failures
-    ).map((row) => ({
+    );
+    return (await withFailTexts(rows)).map((row) => ({
       ...row,
       response: responseOf.get(`${row.sheet.id_sheet}|${row.ma_nv}`) || null,
     }));

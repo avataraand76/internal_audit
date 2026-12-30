@@ -40,6 +40,7 @@ const {
   buildRoster,
 } = require("../src/modules/daily/daily.roster");
 const { itemLetter } = require("../src/modules/daily/daily.score");
+const { appliesTo } = require("../src/modules/daily/daily.checklist");
 
 const ACTOR = "MAU";
 const NOTE = "Dữ liệu mẫu";
@@ -212,11 +213,16 @@ const scoreSheet = ({ criteria, roster, guests, target }, isPartial) => {
   const violations = new Map();
   const fail = (maNv, criterion, side) =>
     violations.set(`${maNv}|${criterion.id}`, [maNv, criterion, side]);
+  // Một tiêu chí bất kỳ áp dụng cho chức vụ của người này
+  const failAny = (worker, side) => {
+    const own = criteria.filter((c) => appliesTo(c, worker));
+    if (own.length) fail(worker.ma_nv, pick(own), side);
+  };
   // Người chuyển tạm phải có lỗi ở nơi chuyển tới
-  guests.forEach((maNv) => fail(maNv, pick(criteria), SELF));
+  guests.forEach((maNv) => failAny(roster.find((w) => w.ma_nv === maNv), SELF));
   // Tổ trưởng, quản lý chỉ KSNB ghi lỗi được
   if (target && (AUDIT_SCORES || !isLeader(target.role)))
-    fail(target.ma_nv, pick(criteria), isLeader(target.role) ? AUDIT : SELF);
+    failAny(target, isLeader(target.role) ? AUDIT : SELF);
   const isFailedBy = (criterion, side) =>
     [...violations.values()].some(
       ([, x, by]) => x === criterion && by === side
@@ -224,7 +230,8 @@ const scoreSheet = ({ criteria, roster, guests, target }, isPartial) => {
 
   const answers = [];
   criteria.forEach((c) => {
-    present.forEach((w) => chance(WORKER_FAIL) && fail(w.ma_nv, c, SELF));
+    const own = present.filter((w) => appliesTo(c, w));
+    own.forEach((w) => chance(WORKER_FAIL) && fail(w.ma_nv, c, SELF));
     const isFailed = isFailedBy(c, SELF);
     // Phiếu đang chấm dở: còn vài câu chưa trả lời
     if (isFailed || !isPartial || chance(0.5)) {
@@ -232,8 +239,8 @@ const scoreSheet = ({ criteria, roster, guests, target }, isPartial) => {
     }
     // Câu trả lời của KSNB ghi đè tổ trưởng nên chỉ có ở những câu KSNB chấm lại
     if (!isFailedBy(c, AUDIT)) {
-      if (!AUDIT_SCORES || !present.length || !chance(AUDIT_NO)) return;
-      const worker = pick(present);
+      if (!AUDIT_SCORES || !own.length || !chance(AUDIT_NO)) return;
+      const worker = pick(own);
       if (violations.has(`${worker.ma_nv}|${c.id}`)) return;
       fail(worker.ma_nv, c, AUDIT);
     }

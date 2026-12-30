@@ -15,6 +15,7 @@ const LEVELS = {
   text: "tw-whitespace-pre-wrap",
   scope: "tw-text-sm",
   schedule: "tw-text-sm",
+  audience: "tw-font-semibold tw-text-base",
   group: "tw-font-medium",
   criterion: "tw-text-sm",
   detail: "tw-text-sm tw-pl-4 tw-whitespace-pre-wrap",
@@ -36,7 +37,9 @@ const VersionContent = ({ lines, scope }) => (
       const color =
         kind?.className || (MUTED.includes(line.level) ? "tw-text-gray-500" : undefined);
       // Nhóm cách nhau một khoảng; tên cũ và tên mới của cùng một nhóm thì liền nhau
-      const isNewBlock = line.level === "group" && lines[i - 1]?.level !== "group";
+      const isNewBlock =
+        (line.level === "audience" && lines[i - 1]?.level !== "audience") ||
+        (line.level === "group" && !["group", "audience"].includes(lines[i - 1]?.level));
       return (
         <div
           key={i}

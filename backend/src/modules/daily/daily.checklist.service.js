@@ -1,6 +1,6 @@
 // backend/src/modules/daily/daily.checklist.service.js
 // Cấu hình checklist chấm điểm cá nhân (admin / kiểm soát viên) và tiêu chí áp dụng theo ngày.
-// - Lưu cả checklist một lần (thông tin, phạm vi, nhóm, tiêu chí); có thay đổi thì thêm MỘT phiên
+// - Lưu cả checklist một lần (thông tin, phạm vi, nhóm áp dụng, nhóm, tiêu chí); có thay đổi thì thêm MỘT phiên
 //   bản, chỉ áp dụng cho phiếu mở sau đó. Phiếu đã mở giữ bản chốt của mình.
 // - Checklist chấm hằng ngày, hoặc theo đợt: chỉ chấm ở phòng ban và ngày đã mở (daily.schedule.js).
 // - Điểm trừ thuộc về nhóm và có ngày áp dụng riêng, không nằm trong phiên bản.
@@ -13,6 +13,7 @@ const {
   DAILY,
   SESSION,
   SCHEDULE_LABELS,
+  DEFAULT_AUDIENCE,
   isUsed,
   boPhanOf,
   toSnapshot,
@@ -21,8 +22,10 @@ const {
   criteriaFor,
 } = require("./daily.checklist");
 const { diffVersion } = require("./daily.checklist.diff");
+const { ROLES } = require("./daily.roles");
 
 const MAX_NAME = 255;
+const MAX_FAIL_TEXT = 500;
 
 // Mức đang dùng ngày `date` (nếu có) rồi tới các mức sau đó
 const pointsFrom = (rows, date) =>
@@ -84,8 +87,9 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
     };
   };
 
-  // current: nhóm hiện có của checklist ([] khi tạo mới)
-  const validate = (body, units, current) => {
+  // current: checklist đang có, NEW_CHECKLIST khi tạo mới
+  const NEW_CHECKLIST = { audiences: [DEFAULT_AUDIENCE], groups: [] };
+  const validate = (body, units, { audiences: currentAudiences, groups: current }) => {
     const input = body || {};
     const name = requireName(input.name_checklist, "tên checklist");
     const scope = normalizeScope(input, units.phongBan);
@@ -102,8 +106,76 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
       current.flatMap((group) => group.criteria.map((c) => c.id_daily_criteria))
     );
     const listOf = (value) => (Array.isArray(value) ? value : []);
+    // Câu gửi sang Tiện ích khi không đạt, trống = gửi tên tiêu chí / mục con. Giao diện cũ không gửi thì giữ như
+    // đang có
+    const criterionById = new Map(
+      current.flatMap((group) => group.criteria.map((c) => [c.id_daily_criteria, c]))
+    );
+    const parseFailText = (value, label) => {
+      const failText = text(value).replace(/\s+/g, " ");
+      if (failText.length > MAX_FAIL_TEXT) {
+        throw ApiError.badRequest(`Câu gửi sang Tiện ích của ${label} tối đa ${MAX_FAIL_TEXT} ký tự.`);
+      }
+      return failText;
+    };
+    const failTextOf = (c, number) =>
+      parseFailText(
+        c?.fail_text ?? criterionById.get(c?.id_daily_criteria)?.fail_text,
+        `tiêu chí ${number}`
+      );
+    // items: mục con đã kiểm tra → câu của từng mục, [] nếu không mục nào có
+    const itemFailTextsOf = (c, items, number) => {
+      const old = criterionById.get(c?.id_daily_criteria);
+      const sent = c?.item_fail_texts;
+      const failTexts = items.map((item, n) =>
+        parseFailText(
+          Array.isArray(sent) ? sent[n] : old?.item_fail_texts[old.items.indexOf(item)],
+          `mục ${itemLetter(n)} của tiêu chí ${number}`
+        )
+      );
+      return failTexts.some(Boolean) ? failTexts : [];
+    };
 
-    const groups = listOf(input.groups).map((group, i) => {
+    const audienceId = createIdChecker(
+      currentAudiences.map((item) => item.id_audience).filter((id) => id !== null)
+    );
+    // Giao diện cũ, file nhập checklist không gửi nhóm áp dụng: giữ như đang có, nhóm mới vào nhóm đầu tiên
+    // có công nhân
+    const keepsAudiences = input.audiences === undefined;
+    const audiences = keepsAudiences
+      ? currentAudiences
+      : listOf(input.audiences).map((item, i) => {
+          const nameAudience = requireName(item?.name_audience, `tên nhóm áp dụng ${i + 1}`);
+          const chosen = listOf(item.roles);
+          if (!chosen.length || chosen.some((role) => !ROLES.includes(role))) {
+            throw ApiError.badRequest(
+              `Vui lòng chọn chức vụ cho nhóm áp dụng "${nameAudience}".`
+            );
+          }
+          return {
+            id_audience: audienceId(item.id_audience),
+            name_audience: nameAudience,
+            roles: ROLES.filter((role) => chosen.includes(role)),
+          };
+        });
+    if (!audiences.length) throw ApiError.badRequest("Checklist cần ít nhất một nhóm áp dụng.");
+    const audienceById = new Map(current.map((group) => [group.id_group, group.audience]));
+    const forWorkers = Math.max(
+      0, audiences.findIndex(({ roles }) => roles.includes("cong_nhan"))
+    );
+    const audienceOf = (group) => {
+      if (keepsAudiences) return audienceById.get(group?.id_group) ?? forWorkers;
+      if (!Number.isInteger(group?.audience) || !audiences[group.audience]) {
+        throw ApiError.badRequest("Nhóm tiêu chí chưa thuộc nhóm áp dụng nào.");
+      }
+      return group.audience;
+    };
+    // Số nhóm đánh tiếp từ nhóm áp dụng này sang nhóm áp dụng kia
+    const ordered = listOf(input.groups)
+      .map((group) => ({ ...group, audience: audienceOf(group) }))
+      .sort((a, b) => a.audience - b.audience);
+
+    const groups = ordered.map((group, i) => {
       const id = groupId(group?.id_group);
       const nameGroup = requireName(group?.name_group, `tên nhóm ${i + 1}`);
       if (id === null && !isPoints(group.deduct_points)) {
@@ -112,22 +184,25 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
       return {
         id_group: id,
         name_group: nameGroup,
+        audience: group.audience,
         ...(id === null ? { deduct_points: group.deduct_points } : {}),
         criteria: listOf(group.criteria).map((c, k) => {
           const number = `${i + 1}.${k + 1}`;
-          const items = listOf(c?.items);
-          if (items.length > MAX_ITEMS) {
+          if (listOf(c?.items).length > MAX_ITEMS) {
             throw ApiError.badRequest(`Tiêu chí ${number} có quá ${MAX_ITEMS} mục con.`);
           }
+          const items = listOf(c?.items).map((item, n) =>
+            requireName(item, `mục ${itemLetter(n)} của tiêu chí ${number}`)
+          );
           return {
             id_daily_criteria: criterionId(c?.id_daily_criteria),
             // Số thứ tự theo vị trí: nhóm 2, tiêu chí 1 → "2.1"
             codename: number,
             name_criteria: requireName(c?.name_criteria, `tên tiêu chí ${number}`),
+            fail_text: failTextOf(c, number),
             description: text(c?.description),
-            items: items.map((item, n) =>
-              requireName(item, `mục ${itemLetter(n)} của tiêu chí ${number}`)
-            ),
+            items,
+            item_fail_texts: itemFailTextsOf(c, items, number),
           };
         }),
       };
@@ -137,23 +212,29 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
       description: text(input.description),
       ...scope,
       schedule,
+      audiences,
       groups,
     };
   };
 
   // ---- tạo, sửa ----
   const saveContent = async (conn, id, input, current, versionNo, actor) => {
-    const groups = await repository.saveGroups(conn, id, input.groups, current, today(), actor);
-    const snapshot = toSnapshot({ ...input, groups });
+    const audiences = await repository.saveAudiences(
+      conn, id, input.audiences, current.audiences, actor
+    );
+    const groups = await repository.saveGroups(
+      conn, id, { audiences, groups: input.groups }, current.groups, today(), actor
+    );
+    const snapshot = toSnapshot({ ...input, audiences, groups });
     await repository.insertVersion(conn, id, versionNo, hashOf(snapshot), snapshot, actor);
   };
 
   // → id checklist mới
   const create = async (body, actor) => {
-    const input = validate(body, await loadUnits(), []);
+    const input = validate(body, await loadUnits(), NEW_CHECKLIST);
     return inTransaction(async (conn) => {
       const id = await repository.insert(conn, input, actor);
-      await saveContent(conn, id, input, [], 1, actor);
+      await saveContent(conn, id, input, NEW_CHECKLIST, 1, actor);
       return id;
     });
   };
@@ -170,11 +251,11 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
           "Checklist vừa được người khác sửa. Vui lòng tải lại trang rồi sửa lại."
         );
       }
-      const input = validate(body, units, current.groups);
+      const input = validate(body, units, current);
       if (hashOf(toSnapshot(input)) === (await repository.findLatestHash(conn, id))) return null;
       const versionNo = current.version_no + 1;
       await repository.update(conn, id, input, actor);
-      await saveContent(conn, id, input, current.groups, versionNo, actor);
+      await saveContent(conn, id, input, current, versionNo, actor);
       return versionNo;
     });
   };
@@ -260,9 +341,12 @@ const createChecklistService = ({ repository, criteriaRepository, loadUnits, inT
         );
         return {
           ...checklist,
-          schedule: DAILY, // ảnh chụp không ghi lịch chấm khi là hằng ngày
+          // Ảnh chụp không ghi lịch chấm khi là hằng ngày, nhóm áp dụng khi chỉ có nhóm mặc định
+          schedule: DAILY,
+          audiences: [DEFAULT_AUDIENCE],
           ...content,
           groups: content.groups.map((group) => ({
+            audience: 0,
             ...group,
             is_active: !hidden.has(group.id_group),
           })),

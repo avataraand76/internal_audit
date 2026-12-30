@@ -2,6 +2,8 @@
 // Hàm thuần (không SQL): điểm và tiền thưởng của NLĐ trong ngày.
 // Mỗi người có 10 điểm. Nhóm có tiêu chí không đạt thì trừ điểm của cả nhóm MỘT LẦN, dù không
 // đạt một hay nhiều tiêu chí. Không trừ xuống dưới 0.
+const { isLeader, appliesTo } = require("./daily.roles");
+
 const MAX_SCORE = 10;
 const DEFAULT_DEDUCT = 2; // nhóm chưa có điểm trừ
 
@@ -79,6 +81,30 @@ const scoreOf = (criteria, failed) => {
   return { score: Math.max(0, MAX_SCORE - total), deductions };
 };
 
+// Các nhóm người này đạt hết, được giữ điểm của nhóm: [{ id_checklist, name_checklist, id_group, name_group,
+// add_points }]. Tổng add_points chỉ bằng điểm trong ngày khi điểm trừ của các nhóm trong phiếu cộng lại đúng
+// MAX_SCORE. Tổ trưởng, quản lý hiện chưa ai chấm nên không có nhóm nào.
+const additionsOf = (criteria, failed, worker) => {
+  if (isLeader(worker.role)) return [];
+  const own = criteria.filter((c) => appliesTo(c, worker));
+  const failedGroups = new Set(
+    criteria.filter((c) => failed.has(c.id)).map((c) => c.id_group)
+  );
+  const passed = new Map();
+  own
+    .filter((c) => !failedGroups.has(c.id_group) && !passed.has(c.id_group))
+    .forEach((c) =>
+      passed.set(c.id_group, {
+        id_checklist: c.id_checklist,
+        name_checklist: c.name_checklist,
+        id_group: c.id_group,
+        name_group: c.name_group,
+        add_points: c.deduct_points ?? DEFAULT_DEDUCT,
+      })
+    );
+  return [...passed.values()];
+};
+
 // bands: [{ min_score, amount }]. Lấy mức cao nhất đạt được; dưới mọi mức thì không thưởng.
 const bonusOf = (bands, score) =>
   bands
@@ -102,7 +128,7 @@ const indexFailures = (failures) => {
 
 // Điểm của từng NLĐ trong các phiếu, theo tiêu chí, mức trừ và mức thưởng đã chốt trong phiếu.
 // workers, failures: dòng NLĐ và lỗi của các phiếu đó. Người nghỉ: có leave, không có điểm.
-// → [{ sheet, ma_nv, ten_nv, role, leave, score, bonus, deductions }]
+// → [{ sheet, ma_nv, ten_nv, role, leave, score, bonus, additions, deductions }]
 const scoreSheets = (sheets, workers, failures) => {
   const failedOf = indexFailures(failures);
   const sheetOf = new Map(
@@ -124,6 +150,7 @@ const scoreSheets = (sheets, workers, failures) => {
         leave: leave_label || "Nghỉ",
         score: null,
         bonus: 0,
+        additions: [],
         deductions: [],
       };
     }
@@ -134,6 +161,7 @@ const scoreSheets = (sheets, workers, failures) => {
       leave: null,
       score,
       bonus: bonusOf(bands, score),
+      additions: additionsOf(criteria, failed, worker),
       deductions,
     };
   });
