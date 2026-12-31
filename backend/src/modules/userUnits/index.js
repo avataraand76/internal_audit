@@ -97,6 +97,16 @@ const createUserUnits = (pool) => {
     };
   };
 
+  // Phòng ban của các bộ phận: Map id bộ phận → id phòng ban
+  const findParents = async (boPhanIds) => {
+    if (!boPhanIds.length) return new Map();
+    const [rows] = await db.query(
+      `SELECT id, id_phong_ban FROM ${HR}.sync_bo_phan WHERE id IN (?)`,
+      [boPhanIds]
+    );
+    return new Map(rows.map((r) => [r.id, r.id_phong_ban]));
+  };
+
   // ---- phạm vi hiệu lực ----
   // → { full: Set<phòng ban>, boPhan: Set<bộ phận> } hoặc null nếu không phụ trách gì
   const findUnit = async (user) => {
@@ -109,17 +119,9 @@ const createUserUnits = (pool) => {
     const full = new Set(auto.filter((r) => r.kind === "pb").map((r) => r.id));
     const boPhan = new Set(auto.filter((r) => r.kind === "bp").map((r) => r.id));
     if (manual) {
-      const narrowedPb = new Set();
-      if (manual.bo_phan_ids.length) {
-        const [rows] = await db.query(
-          `SELECT id, id_phong_ban FROM ${HR}.sync_bo_phan WHERE id IN (?)`,
-          [manual.bo_phan_ids]
-        );
-        rows.forEach((r) => {
-          narrowedPb.add(r.id_phong_ban);
-          boPhan.add(r.id);
-        });
-      }
+      const parents = await findParents(manual.bo_phan_ids);
+      const narrowedPb = new Set(parents.values());
+      [...parents.keys()].forEach((id) => boPhan.add(id));
       manual.phong_ban_ids.filter((id) => !narrowedPb.has(id)).forEach((id) => full.add(id));
     }
     return full.size || boPhan.size ? { full, boPhan } : null;
@@ -135,9 +137,12 @@ const createUserUnits = (pool) => {
       ...manual.filter((r) => r.bo_phan_ids.includes(idBoPhan)),
     ];
     if (direct.length) return direct.map(toUser);
+    // Phân công cả phòng ban này: không thu hẹp vào bộ phận nào của nó, dù có thu hẹp ở phòng ban khác
+    const assigned = manual.filter((r) => r.phong_ban_ids.includes(idPhongBan));
+    const parents = await findParents(assigned.flatMap((r) => r.bo_phan_ids));
     return [
       ...auto.filter((r) => r.kind === "pb" && r.id === idPhongBan),
-      ...manual.filter((r) => r.phong_ban_ids.includes(idPhongBan) && !r.bo_phan_ids.length),
+      ...assigned.filter((r) => !r.bo_phan_ids.some((id) => parents.get(id) === idPhongBan)),
     ].map(toUser);
   };
 

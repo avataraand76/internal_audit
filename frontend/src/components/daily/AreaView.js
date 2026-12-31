@@ -2,9 +2,8 @@
 // Chọn chỗ chấm theo checklist của từng xưởng, cho người đi kiểm tra cả xưởng (kiểm soát viên, admin).
 // Lỗi vẫn ghi vào phiếu của bộ phận.
 import React, { useState } from "react";
-import { Modal, Segmented, Select, Tag } from "antd";
+import { Modal, Select, Tag } from "antd";
 import { CheckCircleFilled, RightOutlined } from "@ant-design/icons";
-import { useIsMobile } from "../../hooks/useMediaQuery";
 import { statusOf } from "./UnitList";
 import { buildChecklists, disabledText, isLine } from "./areas";
 
@@ -41,7 +40,6 @@ const noteOf = (area, isToday) => {
 // idPhongBan: xưởng đang xem, null = xưởng đầu tiên. onSelect(idBoPhan, idChecklist)
 const AreaView = ({ data, idPhongBan, onPhongBan, onSelect }) => {
   const [picking, setPicking] = useState({ area: null, open: false });
-  const isMobile = useIsMobile();
 
   // Xưởng chỉ có checklist theo đợt mà ngày này không chấm thì không có bộ phận nào, vẫn hiện
   const workshops = new Map();
@@ -78,27 +76,17 @@ const AreaView = ({ data, idPhongBan, onPhongBan, onSelect }) => {
 
   return (
     <div className="tw-flex tw-flex-col tw-gap-4">
-      {/* Điện thoại: nhiều xưởng không vừa một hàng nên dùng ô chọn */}
-      {workshops.size > 1 &&
-        (isMobile ? (
-          <Select
-            aria-label="Chọn xưởng"
-            size="large"
-            className="tw-w-full"
-            value={current}
-            onChange={onPhongBan}
-            options={workshopOptions}
-          />
-        ) : (
-          <div className="tw-overflow-x-auto">
-            <Segmented
-              aria-label="Chọn xưởng"
-              value={current}
-              onChange={onPhongBan}
-              options={workshopOptions}
-            />
-          </div>
-        ))}
+      {/* Nhiều phòng ban, không vừa một hàng nên máy tính cũng dùng ô chọn */}
+      {workshops.size > 1 && (
+        <Select
+          aria-label="Chọn xưởng"
+          size="large"
+          className="tw-w-full md:tw-w-[360px]"
+          value={current}
+          onChange={onPhongBan}
+          options={workshopOptions}
+        />
+      )}
 
       {areas.length > 0 && (
         <section>

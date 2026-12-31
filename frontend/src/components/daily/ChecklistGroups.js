@@ -11,9 +11,11 @@ import {
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
+  TeamOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import AudienceFormModal from "./AudienceFormModal";
+import AudiencePreviewModal from "./AudiencePreviewModal";
 import CriterionFormModal from "./CriterionFormModal";
 import { CriterionItemList } from "./CriterionItems";
 import GroupFormModal from "./GroupFormModal";
@@ -38,9 +40,11 @@ const describePoints = (sets) => {
     .join(", ");
 };
 
+// scope: { phong_ban_ids, bo_phan_ids } đang sửa, để xem trước người được áp dụng
 // savedGroups: nhóm trên máy chủ (để lấy điểm trừ theo ngày áp dụng)
 // onChange({ audiences, groups }): chỉ gửi phần thay đổi
 const ChecklistGroups = ({
+  scope,
   audiences,
   groups,
   savedGroups,
@@ -51,6 +55,7 @@ const ChecklistGroups = ({
   onToggleGroup,
 }) => {
   const [audienceForm, setAudienceForm] = useState(null);
+  const [preview, setPreview] = useState(null); // nhóm áp dụng đang xem danh sách người
   const [groupForm, setGroupForm] = useState(null);
   const [criterionForm, setCriterionForm] = useState(null);
   const [pointsOf, setPointsOf] = useState(null); // id nhóm
@@ -257,6 +262,17 @@ const ChecklistGroups = ({
               Áp dụng cho: {describeRoles(roles)}
             </div>
           </div>
+          <Tooltip
+            title={scope.phong_ban_ids.length ? "" : "Chọn phạm vi áp dụng trước"}
+          >
+            <Button
+              icon={<TeamOutlined />}
+              disabled={!scope.phong_ban_ids.length}
+              onClick={() => setPreview(audience)}
+            >
+              Xem danh sách
+            </Button>
+          </Tooltip>
           <Button
             icon={<PlusOutlined />}
             onClick={() => setGroupForm({ audienceKey: key })}
@@ -368,6 +384,11 @@ const ChecklistGroups = ({
         editing={audienceForm}
         onClose={() => setAudienceForm(null)}
         onSubmit={submitAudience}
+      />
+      <AudiencePreviewModal
+        audience={preview}
+        scope={scope}
+        onClose={() => setPreview(null)}
       />
       <GroupFormModal
         editing={groupForm}

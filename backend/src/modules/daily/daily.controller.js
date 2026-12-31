@@ -61,6 +61,9 @@ const createDailyController = (service) => ({
   listChecklistVersions: handleErrors(async (req, res) =>
     ok(res, await service.checklists.listVersions(toId(req.params.id, "Mã checklist")))
   ),
+  previewAudience: handleErrors(async (req, res) =>
+    ok(res, await service.previewAudience(req.body))
+  ),
   saveGroupPoints: handleErrors(async (req, res) =>
     ok(
       res,

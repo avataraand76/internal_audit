@@ -54,6 +54,8 @@ const createDailyRouter = (pool, { requireSupervisor, findRolesFor, drive }) => 
   router.put("/checklists/:id", requireSupervisor, controller.updateChecklist);
   router.patch("/checklists/:id/active", requireSupervisor, controller.setChecklistActive);
   router.get("/checklists/:id/versions", controller.listChecklistVersions);
+  // Người thuộc nhóm áp dụng đang sửa: { phong_ban_ids, bo_phan_ids, roles }. Chỉ đọc
+  router.post("/audience-preview", requireSupervisor, controller.previewAudience);
   router.patch("/groups/:id/active", requireSupervisor, controller.setGroupActive);
   router.put("/groups/:id/points", requireSupervisor, controller.saveGroupPoints);
   router.delete("/groups/:id/points/:date", requireSupervisor, controller.cancelGroupPoints);

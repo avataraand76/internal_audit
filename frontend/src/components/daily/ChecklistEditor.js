@@ -170,6 +170,7 @@ const ChecklistEditor = ({
       </Card>
 
       <ChecklistGroups
+        scope={draft}
         audiences={draft.audiences}
         groups={draft.groups}
         savedGroups={checklist.groups}

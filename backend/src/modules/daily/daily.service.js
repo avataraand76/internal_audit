@@ -39,7 +39,7 @@ const ApiError = require("../../utils/ApiError");
 const { toUnitTree } = require("../criteria/criteria.service");
 const { indexAbsences, applyAbsences, buildRoster } = require("./daily.roster");
 const { createReviews, isReviewing } = require("./daily.review");
-const { roleOf, isLeader } = require("./daily.roles");
+const { roleOf, isLeader, ROLES } = require("./daily.roles");
 const {
   SELF,
   AUDIT,
@@ -78,7 +78,7 @@ const {
   POINTS_RULE,
   parseEffectiveFrom,
 } = require("./daily.common");
-const { appliesTo, summarizeChecklists } = require("./daily.checklist");
+const { appliesTo, boPhanOf, summarizeChecklists } = require("./daily.checklist");
 const createChecklistService = require("./daily.checklist.service");
 const createScoreTable = require("./daily.scoreTable");
 const createSchedule = require("./daily.schedule");
@@ -370,6 +370,43 @@ const createDailyService = ({
       repository.findQuit(date),
     ]);
     return indexAbsences({ leaveCodes, quit });
+  };
+
+  // Xem trước người thuộc một nhóm áp dụng, theo phạm vi và chức vụ đang sửa (có thể chưa lưu):
+  // [{ ma_nv, ten_nv, role, ten_bo_phan, ten_phong_ban }], đúng thứ tự phòng ban, bộ phận.
+  // Gồm cả người đang nghỉ và người đang làm tạm nơi khác: tính theo bộ phận gốc.
+  const previewAudience = async (body) => {
+    const roles = Array.isArray(body?.roles) ? body.roles : [];
+    if (!roles.length || roles.some((role) => !ROLES.includes(role))) {
+      throw ApiError.badRequest("Vui lòng chọn chức vụ cho nhóm áp dụng.");
+    }
+    const units = await loadUnits();
+    const inScope = new Set(
+      boPhanOf({ phong_ban_ids: body.phong_ban_ids, bo_phan_ids: body.bo_phan_ids }, units)
+    );
+    const [found, foremen, quit] = await Promise.all([
+      findWorkers([...inScope], today()),
+      loadForemen(),
+      repository.findQuit(today()),
+    ]);
+    const hasQuit = new Set(quit);
+    const byUnit = groupBy(
+      withRoles(found, foremen).filter(
+        (worker) => roles.includes(worker.role) && !hasQuit.has(worker.ma_nv)
+      ),
+      (worker) => worker.id_bo_phan
+    );
+    return units.phongBan.flatMap((pb) =>
+      pb.boPhan.flatMap((bp) =>
+        (byUnit.get(bp.id) || []).map(({ ma_nv, ten_nv, role }) => ({
+          ma_nv,
+          ten_nv,
+          role,
+          ten_bo_phan: bp.name,
+          ten_phong_ban: pb.name,
+        }))
+      )
+    );
   };
 
   // ---- danh sách bộ phận trong ngày ----
@@ -1461,6 +1498,7 @@ const createDailyService = ({
       dayOffOn,
     }),
     checklists,
+    previewAudience,
     getOptions,
     bonusBands,
     listUnits,
